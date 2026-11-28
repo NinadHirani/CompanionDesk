@@ -132,3 +132,16 @@ predates its grantedAt as internally contradictory state, like every other
 invalid row. An already-expired but internally consistent row still
 restores: it is legitimate history, and authorize() denies it. The door
 gets stricter, never looser.
+
+## ADR-0017 - Credential refresh requires a finite clock; the store's open path fails closed
+IMPLEMENTED in batch 65 (28 Nov 2026), red-first
+(tests/connector-tokens-clock-hardening.test.js). applyRefresh refuses a
+non-finite now with clock_invalid instead of minting expires_at NaN (which
+needsRefresh treats as "no known expiry": a silently dead credential), and
+needsRefresh falls back to the 60-second default for a negative or
+non-finite skew instead of letting a caller error delay every refresh past
+the real expiry. Same batch, guard sims
+(tests/db-open-fault-sims.test.js) pin the local store's load side: a
+corrupt saved image is refused by open (sql.js: "file is not a database")
+and a throwing storage.load fails the open, never silently starting an
+empty store that a later flush would persist over the real file.

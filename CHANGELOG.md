@@ -1,5 +1,12 @@
 # Changelog
 
+## M8 batch 65 (28 Nov 2026, two lanes) - token lifecycle clock hardening + offline fault sims for the store's open path
+
+- Ran as two file-disjoint lanes in one sandbox (the workspace cap was still held by the batch-64 sandboxes winding down), sequential merge into main after main verified clean at f443707 with no in-flight branches. Branches batch65a-db-faults (3ee4ba0) and batch65b-token-hardening (a6e90b0).
+- Token lane (red-first, tests/connector-tokens-clock-hardening.test.js, 3 tests): applyRefresh accepted a non-finite now and minted expires_at NaN, which needsRefresh then treats as "no known expiry" - a silently dead credential that never refreshes again; it now refuses with clock_invalid. And needsRefresh accepted a negative skew, which moves the refresh window AFTER the real expiry (every refresh fires late); an unusable skew now falls back to the documented 60-second default. A finite clock still mints a real expiry (no over-tightening).
+- Fault-sims lane (tests/db-open-fault-sims.test.js, 2 guard sims; defect-hunt verdict CLEAN): the load side of the local store had no pinned invariants - a corrupt / non-SQLite saved image must never hand back a writable store whose first flush would overwrite the real file, and a throwing storage.load must fail the open, never silently start an empty store. Both already hold (sql.js refuses the corrupt image outright; a throwing load rejects the open); kept as guard sims for the offline-fault-simulations roadmap lane. Schema-neutral: no course or planner rows involved.
+- Docs-only follow-up in the central changelog batch: ARCHITECTURE_DECISIONS.md ADR-0017 records the clock invariant and the open-path invariants (committed with the integration).
+
 ## M8 batch 64 (28 Nov 2026, parallel lanes) - policy-engine grant-expiry hardening + the connector run-params bridge + docs
 
 - Ran as three concurrent isolated lanes (separate workspaces, separate branches, sequential merge into main), launched after verifying main at 2a1310e with no in-flight branches. Branches batch64a-policy-engine (b4300db), batch64b-tool-bridge (7ab8531) and batch64c-docs (382be28) merged no-ff.
