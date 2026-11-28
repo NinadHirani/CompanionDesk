@@ -110,7 +110,16 @@
           if (requests.has(r.id)) { problems.push('duplicate_id'); continue; }
           const n = parseInt(r.id.slice(3), 10);
           if (n > seq) seq = n;
-          requests.set(r.id, { id: r.id, connectorId: r.connectorId, reason: r.reason, requestedAt: r.requestedAt, status: r.status, repeats: typeof r.repeats === 'number' ? r.repeats : 0, resolvedAt: typeof r.resolvedAt === 'number' ? r.resolvedAt : null });
+          requests.set(r.id, { id: r.id, connectorId: r.connectorId, reason: r.reason, requestedAt: r.requestedAt, status: r.status, repeats: (typeof r.repeats === 'number' && isFinite(r.repeats) && r.repeats >= 0) ? r.repeats : 0, resolvedAt: typeof r.resolvedAt === 'number' ? r.resolvedAt : null });
+        }
+        // Same cap list() enforces: a snapshot carrying more than MAX_TOTAL
+        // records (an older version's shape) keeps the newest MAX_TOTAL and
+        // drops the oldest, so a restored center is always a shape the live
+        // API could have produced.
+        if (requests.size > MAX_TOTAL) {
+          const all = Array.from(requests.values()).sort(function (a, b) { return a.requestedAt - b.requestedAt; });
+          const excess = all.slice(0, requests.size - MAX_TOTAL);
+          for (const r of excess) requests.delete(r.id);
         }
         return { ok: problems.length === 0, problems: problems };
       },
