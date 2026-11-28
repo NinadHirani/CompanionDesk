@@ -87,6 +87,15 @@
     return canonicalJson(clean);
   }
 
+  // A true copy of a stored entry: the detail object is copied too, so a
+  // caller mutating a read/export/snapshot result cannot reach the live
+  // entry and break its recorded hash.
+  function copyEntry(e) {
+    const c = { ...e };
+    if (c.detail) c.detail = { ...c.detail };
+    return c;
+  }
+
   function chainHash(seq, prevHash, canonicalEntry) {
     return sha256Hex('companiondesk.audit.v1|' + seq + '|' + prevHash + '|' + canonicalEntry);
   }
@@ -103,7 +112,7 @@
 
     const log = {
       snapshot() {
-        return { base: { ...base }, entries: entries.map((e) => ({ ...e })), lastHash: prevHash };
+        return { base: { ...base }, entries: entries.map(copyEntry), lastHash: prevHash };
       },
       // Adopt a persisted, already-verified state. Fails closed: any invalid
       // entry or broken chain leaves the log untouched.
@@ -127,7 +136,7 @@
         if (!check.ok) return { ok: false, reason: check.reason || 'chain_broken', brokenAt: check.brokenAt };
         base = { seq: newBase.seq, hash: newBase.hash };
         entries.length = 0;
-        for (const e of list) entries.push(Object.freeze({ ...e }));
+        for (const e of list) entries.push(Object.freeze({ ...e, detail: e.detail ? Object.freeze({ ...e.detail }) : undefined }));
         seq = list.length ? list[list.length - 1].seq : base.seq;
         prevHash = list.length ? list[list.length - 1].hash : base.hash;
         return { ok: true, count: entries.length, base: { ...base } };
@@ -165,6 +174,7 @@
         for (const f of ['tool', 'decision', 'reason', 'grantId', 'approvalId', 'detail']) {
           if (entry[f] !== undefined) clean[f] = entry[f];
         }
+        if (clean.detail) clean.detail = Object.freeze({ ...clean.detail });
         seq += 1;
         const canonicalEntry = toCanonicalEntry(clean);
         const hash = chainHash(seq, prevHash, canonicalEntry);
@@ -192,7 +202,7 @@
         const out = [];
         for (const e of entries) {
           if (e.seq >= fromSeq) {
-            out.push({ ...e });
+            out.push(copyEntry(e));
             if (limit !== undefined && out.length >= limit) break;
           }
         }
@@ -202,7 +212,7 @@
       // Full copy for persistence or an external checker. Copies only: the
       // caller cannot reach the stored entries from here.
       exportAll() {
-        return entries.map((e) => ({ ...e }));
+        return entries.map(copyEntry);
       },
 
       get lastHash() { return prevHash; },
