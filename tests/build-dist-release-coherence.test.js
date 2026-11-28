@@ -77,7 +77,13 @@ test('release notes can be anchored at a ref instead of drifting with HEAD', () 
     const notes = releaseNotesFromGit({ ref: 'HEAD~1', cwd: tmp });
     assert.ok(notes.includes('Built from commit ' + anchor), 'the built-from line names the anchored ref (' + anchor + ')');
     assert.ok(notes.includes('- ' + anchor + ' c2'), 'the anchored list starts at the anchored commit');
-    assert.ok(!notes.includes('c3'), 'later commits do not leak into anchored notes');
+    // The negative check must name the exact list entry, not a bare
+    // substring: 'c3' also occurs inside 7-hex-char short hashes (about
+    // 2.3% of them contain it), which made this assertion flake whenever
+    // a generated hash happened to carry the pair (ubuntu CI run
+    // 46154535264 tripped it; the rerun passed on fresh hashes).
+    const later = run(['rev-parse', '--short', 'HEAD']).trim();
+    assert.ok(!notes.includes('- ' + later + ' c3'), 'later commits do not leak into anchored notes');
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
