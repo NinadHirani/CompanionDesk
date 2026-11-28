@@ -1,5 +1,18 @@
 # Changelog
 
+## M8 side lane 67w (ollama disk verdict): an unknown model size now fails the disk check closed
+
+- diskVerdict() previously computed `Math.ceil(Number(null) * 1.2) = 0` when a model had no listed
+  size (anything outside MODEL_SIZES gets `bytes: null`), so the disk-space check silently counted
+  a huge download as "enough" and bypassed the size-and-space confirmation the user is meant to
+  see before any pull starts.
+- Now a neededBytes that is not a finite positive number returns `{ ok: false, reason:
+  'unknown_needed_bytes', enough: false }` instead of an always-true verdict; the UI refuses to
+  show a pass state for a model it cannot size. Valid sizes keep the exact headroom math.
+- Mirrored to web/core/ollama-setup.js. Red-first test added (null, undefined, 0, negative,
+  non-numeric, NaN, Infinity all fail closed; a real 2 GB size still passes with headroom).
+
+
 ## M8 batch 66 (28 Nov 2026, two lanes) - notification clock discipline + consent-record restore hardening
 
 - Ran as two lanes in two live workspaces (true parallelism: separate sandboxes, file-disjoint branches, sequential merge into main after main verified clean at f35ce3e with no in-flight branches). Branches batch66a-notify-clock (2a3385d) and batch66b-connector-restore (c03d7fe).
