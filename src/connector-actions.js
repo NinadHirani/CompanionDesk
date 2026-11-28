@@ -49,6 +49,16 @@
 
   const DEFAULT_MAX_RESPONSE_CHARS = 20000;
   const MAX_AUDIT = 500;
+  // Batch 62 lane A: a read-only action that hits a TRANSIENT failure
+  // (transport error, or provider 429/502/503/504) is retried a bounded
+  // number of times. Writes and sends are never retried: they are not
+  // idempotent and a single-use approval must never multiply. 401 is an
+  // auth failure with its own single refresh-and-retry below, not a
+  // transient one, so it never enters this loop.
+  const DEFAULT_MAX_RETRIES = 2;
+  const MAX_RETRIES = 5;
+  const RETRY_BACKOFF_MS = 100;
+  const RETRYABLE_STATUS = { 429: true, 502: true, 503: true, 504: true };
   // Credential-shaped URL parameters that must never survive into a result.
   const SECRET_QUERY_RE = /((?:key|token|access_token|client_secret|api_?key|sig|signature)=)[^&\s"'<>]+/gi;
 
@@ -90,6 +100,19 @@
     const clock = opts.clock || function () { return 0; };
     const maxResponseChars = opts.maxResponseChars || DEFAULT_MAX_RESPONSE_CHARS;
     const auditLog = [];
+    const sleep = opts.sleep || function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+    const defaultMaxRetries = (typeof opts.maxRetries === 'number' && isFinite(opts.maxRetries) && opts.maxRetries >= 0)
+      ? Math.min(Math.floor(opts.maxRetries), MAX_RETRIES) : DEFAULT_MAX_RETRIES;
+    function resolveMaxRetries(runOpts) {
+      const v = runOpts && runOpts.maxRetries;
+      if (typeof v === 'number' && isFinite(v) && v >= 0) return Math.min(Math.floor(v), MAX_RETRIES);
+      return defaultMaxRetries;
+    }
+    function retryableFailure(out) {
+      if (out.ok) return false;
+      if (out.reason === 'transport_error') return true;
+      return typeof out.status === 'number' && RETRYABLE_STATUS[out.status] === true;
+    }
 
     function pushAudit(entry) {
       auditLog.push(entry);
@@ -230,6 +253,16 @@
 
       let out = await requestOnce(id, action, params, credentialForBuild);
       if (out.builtFailed) return { ok: false, reason: out.reason };
+      let attempts = 1;
+      const maxRetries = resolveMaxRetries(runOpts);
+      while (action.kind === 'read_only' && attempts <= maxRetries && retryableFailure(out)) {
+        await sleep(RETRY_BACKOFF_MS * attempts);
+        const next = await requestOnce(id, action, params, credentialForBuild);
+        attempts++;
+        if (next.builtFailed) break;
+        out = next;
+      }
+      out.attempts = attempts;
       // A provider 401 on the action itself earns exactly ONE
       // refresh-and-retry when the blob is refreshable; a second 401 (or
       // any non-refreshable credential) is reported as-is.
