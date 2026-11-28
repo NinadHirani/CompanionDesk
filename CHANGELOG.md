@@ -1,5 +1,12 @@
 # Changelog
 
+## M8 side lane 67t (persistence re-arm): a restart that invalidated pending approvals left lastPersistedSeq one entry behind the persisted chain, so the next save() re-inserted the invalidation audit row against the seq primary key and every later save failed forever; and load() counted pre-existing invalidated approvals as newly invalidated, appending a count-0 invalidation audit entry on later restarts
+
+- src/agent-persistence.js load(): after the pending-approval invalidation transaction commits and flushes, the verified tail `last` now advances to the appended entry (seq + hash) before the final lastPersistedSeq assignment, instead of being overwritten with the stale phase-1 tail. Same never-converges class batch 62 lane B fixed for a failed flush, reached through the restart path instead.
+- src/agent-persistence.js load(): invalidatedApprovals now reports only approvals this load actually invalidated (pending rows read in phase 3), not the desk's pre-existing-invalidated total, so the approvals.invalidated_on_restart audit entry fires only when something was pending and its detail count is truthful.
+- tests/agent-persistence-restart-save.test.js: red-first, three sessions. Session 1 saves one audit entry and one pending approval; session 2 restarts (invalidated 1) and its FIRST save must succeed with agent_audit seqs [1, 2] persisted exactly once; session 3 reloads the saved bytes clean with 0 newly invalidated. Contract: load() -> save() converges; each seq lands once; round-trip verification stays clean.
+
+
 ## M8 batch 66 (28 Nov 2026, two lanes) - notification clock discipline + consent-record restore hardening
 
 - Ran as two lanes in two live workspaces (true parallelism: separate sandboxes, file-disjoint branches, sequential merge into main after main verified clean at f35ce3e with no in-flight branches). Branches batch66a-notify-clock (2a3385d) and batch66b-connector-restore (c03d7fe).

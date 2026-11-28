@@ -427,9 +427,15 @@
           if (!h.ok || h.skipped > 0) { fail('grant_hydrate_refused'); problems.push('grant_hydrate_refused'); }
         }
         if (approvals) {
+          // Honesty (lane67t): the desk's hydrate counts pre-existing
+          // 'invalidated' rows in its total, but load() must report only the
+          // approvals IT invalidated this restart, and the audit entry in
+          // phase 6 must fire only when something was actually pending.
+          // Derive the pending set from the rows read in phase 3.
+          const pendingRows = approvalRecords.filter((r) => r.state === 'pending');
           const h = approvals.hydrate(approvalRecords);
           if (!h.ok) { fail('approval_hydrate_refused'); problems.push('approval_hydrate_refused'); }
-          invalidatedApprovals = h.invalidated;
+          invalidatedApprovals = h.ok ? pendingRows.length : 0;
         }
         if (emergencyStop && stopSnap) {
           const h = emergencyStop.hydrate(stopSnap);
@@ -495,6 +501,14 @@
               });
               db.flush();
               lastPersistedSeq = appended.seq;
+              // Re-arm the tail: the persisted chain now ends at the
+              // invalidation entry, not at the phase-1 verified tail.
+              // Advance `last` so the assignment below does not rewind
+              // lastPersistedSeq and make the next save() re-insert this
+              // entry against the seq primary key (the same never-converges
+              // class batch 62 lane B fixed for a failed flush, reached
+              // through the restart path instead).
+              last = { seq: appended.seq, hash: appended.hash };
             }
           } catch (err) {
             if (appended && appended.ok) {
