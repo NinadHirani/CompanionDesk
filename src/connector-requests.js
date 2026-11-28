@@ -107,6 +107,10 @@
           if (typeof r.reason !== 'string' || r.reason.length === 0 || r.reason.length > REASON_MAX) { problems.push('bad_reason'); continue; }
           if (r.status !== 'pending' && r.status !== 'approved' && r.status !== 'dismissed') { problems.push('bad_status'); continue; }
           if (typeof r.requestedAt !== 'number' || !isFinite(r.requestedAt)) { problems.push('bad_ts'); continue; }
+          // Batch 66: resolvedAt follows its sibling's rule - a finite
+          // number or null, nothing else. The bare typeof check restored
+          // NaN/Infinity timestamps from a hostile or damaged snapshot.
+          if (typeof r.resolvedAt === 'number' && !isFinite(r.resolvedAt)) { problems.push('bad_ts'); continue; }
           if (requests.has(r.id)) { problems.push('duplicate_id'); continue; }
           const n = parseInt(r.id.slice(3), 10);
           if (n > seq) seq = n;
