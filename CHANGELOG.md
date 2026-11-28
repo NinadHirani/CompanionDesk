@@ -1,5 +1,13 @@
 # Changelog
 
+## M8 batch 63 (28 Nov 2026) - audit-log encapsulation + offline posture survey
+
+- Ran under the sandbox workspace cap as one sandbox with file-disjoint branch directories, sequentially: regression/security lane, offline fault-simulation survey, docs lane. Branches batch63b-regression-security (a2b21e5) and batch63c-docs (0dd0385) merged no-ff.
+- Security lane (red-first, tests/audit-detail-encapsulation.test.js, 4 tests): read(), exportAll() and snapshot() on the audit log shallow-copied entries, so a caller mutating the returned copy's detail object reached the live entry and permanently broke chain verification; exportAll()'s own "copies only" promise was violated. Every outbound path now returns a true copy (detail deep-copied via copyEntry) and the stored detail object is frozen at append and hydrate. Full suite 1733/1733, selftest pass on the lane branch.
+- Offline fault-simulation survey (two inspection passes over agent-orchestrator.js and agent-runtime.js, within the fresh-candidate budget): verdict CLEAN. The audit-poisoning contract ("any append failure poisons the orchestrator, every further op returns audit_failed") is documented and pinned by gate2-orchestrator-durable; beforeQuit reports a failed save as non-convergence rather than claiming it; agent-runtime has no automatic retry loop by design (documented header) and provider fault behavior is pinned by provider-faults.test.js. No narrow defect in scope; no branch pushed.
+- Docs lane (docs only, no src, no CHANGELOG): ARCHITECTURE_DECISIONS.md gains ADR-0015 recording the audit entry encapsulation guarantee.
+- Test-only hardening of pure modules plus a docs-only change: no network, no credentials, no external actions, no release.
+
 ## M8 batch 62 (28 Nov 2026, parallel lanes) - connector-action retry + save() flush-failure compensation + docs
 
 - Ran as four concurrent isolated lanes (separate workspaces, separate branches, sequential merge into main), per Ninad's split: connector actions resilience, persistence/window-state/migration robustness, UI polish, docs-only. Branches batch62a-connector-resilience (6853321), batch62b-persistence-migrations (032764a) and batch62d-docs (ca3a7a5) merged no-ff; the UI lane came back CLEAN (agent-panel.js, dom.js, format.js and the workspace-panel a11y surface inspected within their two-inspection budget, aria-labels and focus-strand handling verified, no defect; the five UI test files pass, 21/21; no branch pushed).
