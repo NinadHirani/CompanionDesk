@@ -111,3 +111,14 @@ its file again and the next healthy save converges. A failure before the
 commit still rolls back with no compensation. Desk-state tables are
 DELETE+INSERT idempotent, so leaving their committed state is safe. Every
 load() integrity check still fails closed on any residue.
+
+## ADR-0015 - Audit log: entry bodies are encapsulated on every outbound path
+IMPLEMENTED in batch 63 (28 Nov 2026), red-first
+(tests/audit-detail-encapsulation.test.js). The tamper-evident chain is only
+as good as the copies that leave the log: read(), exportAll() and
+snapshot() used to shallow-copy entries, so a caller mutating the returned
+copy's detail object reached the live entry and permanently broke chain
+verification, with exportAll()'s own "copies only" promise violated. Now
+every outbound path returns a true copy (detail deep-copied), and the stored
+detail object is frozen at append and at hydrate, so the entry a hash was
+computed over is immutable in place as well as unreachable by reference.
