@@ -1,5 +1,12 @@
 # Changelog
 
+## M8 side lane 67x (28 Nov 2026) - model-selection probe faults degrade to typed failures
+
+- Side lane run file-disjoint from the batch 67 work: branch lane67x-probe-faults off main 3bb2868; src/model-selection.js is untouched by batches 60-66 and outside the closed set.
+- Red-first (tests/model-selection-probe-faults.test.js, 3 tests): one throwing /api/show probe rejected the whole Promise.all in resolveModelSelection, so a single flaky capability read crashed the entire chat/vision resolution for every installed model; callers got an exception, never a typed fault.
+- Fix: the probe loop now catches per model. A failed probe records caps null (the documented unreadable contract) plus a typed, sanitized fault via provider-faults classifyFailure; healthy probes land unchanged, and the detailed probe path is caught identically. provider-status's fail-closed reading of caps/capsFaults is unchanged; no caller files edited.
+- Tests: focused 3/3 green and original model-selection 19/19; full suite 1752/1752, benchmark selftest clean.
+
 ## M8 batch 66 (28 Nov 2026, two lanes) - notification clock discipline + consent-record restore hardening
 
 - Ran as two lanes in two live workspaces (true parallelism: separate sandboxes, file-disjoint branches, sequential merge into main after main verified clean at f35ce3e with no in-flight branches). Branches batch66a-notify-clock (2a3385d) and batch66b-connector-restore (c03d7fe).
