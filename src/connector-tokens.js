@@ -52,7 +52,11 @@
   function needsRefresh(blob, nowMs, skewMs) {
     if (!isPlainObject(blob)) return false;
     if (typeof blob.expires_at !== 'number' || !isFinite(blob.expires_at)) return false;
-    var skew = typeof skewMs === 'number' && isFinite(skewMs) ? skewMs : DEFAULT_SKEW_MS;
+    // Batch 65: an unusable skew falls back to the documented default. A
+    // negative skew would move the refresh window AFTER the real expiry
+    // (every refresh fires late) and a non-finite one would fire it
+    // immediately and forever; both are caller errors, not policies.
+    var skew = (typeof skewMs === 'number' && isFinite(skewMs) && skewMs >= 0) ? skewMs : DEFAULT_SKEW_MS;
     return nowMs >= blob.expires_at - skew;
   }
 
@@ -90,6 +94,14 @@
   function applyRefresh(oldBlob, token, nowMs) {
     if (!isPlainObject(oldBlob) || !isPlainObject(token) || !hasText(token.access_token)) {
       return { ok: false, reason: 'token_response_invalid' };
+    }
+    // Batch 65: a new expiry is only minted from a finite clock. A NaN
+    // now would mint expires_at NaN, which needsRefresh then treats as
+    // "no known expiry" - a silently dead credential that never
+    // refreshes again. Fail closed instead: the caller's clock is broken,
+    // so nothing is merged.
+    if (typeof token.expires_in === 'number' && (typeof nowMs !== 'number' || !isFinite(nowMs))) {
+      return { ok: false, reason: 'clock_invalid' };
     }
     var next = Object.assign({}, oldBlob, {
       access_token: token.access_token,
