@@ -38,6 +38,12 @@
         connector_id: { type: 'string', maxLength: 64 },
         action_id: { type: 'string', maxLength: 64 },
         reason: { type: 'string', maxLength: 280 },
+        // Batch 64: params is a declared, bounded object field. The
+        // registry refuses unknown argument fields, so without this row a
+        // run call carrying params could never pass validation and the
+        // params path was dead in production. execute() keeps its own
+        // bounds (plain object, at most 20 keys, JSON at most 2000 chars).
+        params: { type: 'object', maxKeys: 20 },
       },
     },
   };
