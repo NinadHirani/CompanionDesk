@@ -520,10 +520,13 @@
       const stopSnap = emergencyStop ? emergencyStop.snapshot() : null;
       const notificationRecords = notifications ? notifications.exportAll() : [];
       const reminderRecords = reminders ? reminders.exportAll() : [];
+      let committed = false;
+      let prevAnchor = null;
       try {
         const lastEntry = snap.entries.length ? snap.entries[snap.entries.length - 1] : null;
         const lastSeq = lastEntry ? lastEntry.seq : snap.base.seq;
         const lastHash = lastEntry ? lastEntry.hash : snap.base.hash;
+        prevAnchor = readAnchor();
         tx(() => {
           for (const e of fresh) insertAuditRow(e);
           putAnchor(snap.base.seq, snap.base.hash, lastSeq, lastHash);
@@ -560,17 +563,42 @@
             }
           }
         });
-        lastPersistedSeq = lastSeq;
+        committed = true;
         // A successful save is durable NOW: file bytes written, not left to
-        // a delayed persist timer a crash could cancel.
+        // a delayed persist timer a crash could cancel. lastPersistedSeq
+        // advances only after the flush: on a flush failure the fresh seqs
+        // must stay retryable (batch 62 lane B).
         db.flush();
+        lastPersistedSeq = lastSeq;
         return { ok: true, entries: fresh.length, base: { ...snap.base }, lastSeq, lastHash };
       } catch (err) {
-        // The transaction rolled back: the database is exactly as it was
-        // before this save. Audit entries are unaffected (each was already
-        // durably appended and flushed at its acknowledged append); only the
-        // desk state convergence is pending, and the next successful save
-        // converges it.
+        if (committed) {
+          // Batch 62 lane B: the flush failed AFTER the transaction
+          // committed. The fresh rows and the advanced anchor exist only
+          // in the database image while the file never received them, and
+          // lastPersistedSeq never advanced, so the next save would
+          // re-insert the same seqs into a table keyed by seq and fail
+          // the same way forever. Compensate: delete the fresh rows and
+          // restore the anchor that was current before this save, so the
+          // store matches its (stale) file again and a later healthy save
+          // converges. Desk-state tables are DELETE+INSERT idempotent, so
+          // leaving their committed state is safe.
+          try {
+            tx(() => {
+              for (const e of fresh) db.run('DELETE FROM agent_audit WHERE seq = ?', [e.seq]);
+              if (prevAnchor) {
+                db.run('INSERT OR REPLACE INTO agent_audit_anchor (id, base_seq, base_hash, last_seq, last_hash, updated_at) VALUES (1, ?, ?, ?, ?, ?)', [prevAnchor.base_seq, prevAnchor.base_hash, prevAnchor.last_seq, prevAnchor.last_hash, nowIso()]);
+              } else {
+                db.run('DELETE FROM agent_audit_anchor WHERE id = 1');
+              }
+            });
+          } catch (e3) { /* best effort; load-time verification still fails closed on any residue */ }
+        }
+        // A failure BEFORE the commit left the transaction rolled back:
+        // the database is exactly as it was. Audit entries are unaffected
+        // (each was already durably appended and flushed at its
+        // acknowledged append); only the desk state convergence is
+        // pending, and the next successful save converges it.
         return { ok: false, reason: 'persist_failure', error: String((err && err.message) || err) };
       }
     }
