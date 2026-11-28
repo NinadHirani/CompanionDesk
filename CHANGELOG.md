@@ -1,5 +1,13 @@
 # Changelog
 
+## M8 batch 61 (28 Nov 2026, parallel lanes) - connector-request invariants + secure-store atomicity + docs
+
+- Ran as four concurrent isolated lanes (separate workspaces, separate branches, sequential merge into main), per Ninad's split: connector engine, persistence, UI polish, docs-only. Branches batch61a-connector-engine (23e8716), batch61b-persistence (6e63c44) and batch61d-docs (478e470) merged no-ff; the UI lane came back CLEAN (agent-notifications-view.js and agent-notifications-display.js inspected, both within their two-inspection budget, no defect; no branch pushed).
+- Connector lane (red-first, tests/connector-requests-restore-invariants.test.js): restore() admitted a snapshot with more than MAX_TOTAL records (list() always trims to that cap, so a restored center could hold a shape the live API can never produce) and let a non-finite or negative repeats counter through, which then poisons the repeat refresh on the next request. restore() now keeps the newest MAX_TOTAL, dropping the oldest exactly as list() does, and normalizes repeats to a finite non-negative count.
+- Persistence lane (red-first, tests/secure-store-atomic-write.test.js): the secure store's saveKey wrote the encrypted key file with a direct writeFileSync at the key path; a crash or disk error mid-write could leave torn partial bytes that report configured=true while readKey fails closed to null forever. The write now publishes atomically (temp file beside the target + rename); a failed write leaves no partial file and never touches an existing key. The test harness's fake fs grows a renameSync to match the real fs.
+- Docs lane (docs only, no src, no CHANGELOG): DISTRIBUTION.md now states what batch 57 (0ca8516) actually enforces: a stable publish whose STABLE_TAG is missing, malformed, or disagrees with package.json's version is refused with an explicit error before anything builds, and stable release notes are cut at the tag.
+- Test-only hardening of pure modules plus a docs-only change: no network, no credentials, no external actions, no release.
+
 ## M8 batch 60 (28 Nov 2026, parallel lanes) - runtime reliability + token lifecycle hardening
 
 - Ran as three concurrent isolated lanes (separate workspaces, separate branches, sequential merge into main): runtime reliability, token lifecycle, release-doc coherence. Branches batch60-runtime-reliability (89fa69f) and batch60-token-lifecycle (ad2fe91) merged no-ff; the docs lane came back CLEAN (connector-catalog-doc and docs tests pass; no drift).
