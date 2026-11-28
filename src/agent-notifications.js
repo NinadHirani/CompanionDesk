@@ -38,6 +38,13 @@
     return {
       // Create one notification record. Nothing is delivered here.
       create({ title, body, priority } = {}) {
+        // Batch 66: the clock's return is validated before anything is
+        // stored. A non-finite or non-number timestamp would create a
+        // record this desk's own validate() refuses on hydrate and the
+        // delivery bridge refuses at delivery: undeliverable state that
+        // poisons the queue. Fail closed at creation instead.
+        const ts = now();
+        if (typeof ts !== 'number' || !Number.isFinite(ts)) return { ok: false, reason: 'clock_invalid' };
         if (!validText(title, MAX_TITLE)) return { ok: false, reason: 'title_invalid' };
         if (!validText(body, MAX_BODY)) return { ok: false, reason: 'body_invalid' };
         if (queue.length >= MAX_QUEUE) return { ok: false, reason: 'queue_full' };
@@ -49,7 +56,7 @@
           title,
           body,
           priority: p,
-          createdAt: now(),
+          createdAt: ts,
           read: false,
         };
         queue.push(rec);
