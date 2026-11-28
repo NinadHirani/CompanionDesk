@@ -76,7 +76,18 @@ function createSecureStore({ safeStorage, fs = require('fs'), filePath, log = ()
       return { ok: false, error: 'encryption_unavailable' };
     }
     try {
-      fs.writeFileSync(filePath, Buffer.from(cipher), { mode: 0o600 });
+      // Atomic publish: write to a temp file beside the target, then
+      // rename over it. A crash or disk error mid-write can never leave
+      // torn partial bytes at the key path (bytes that would report
+      // configured=true while readKey fails closed to null forever).
+      const tmp = filePath + '.tmp';
+      try {
+        fs.writeFileSync(tmp, Buffer.from(cipher), { mode: 0o600 });
+        fs.renameSync(tmp, filePath);
+      } catch (err2) {
+        try { fs.unlinkSync(tmp); } catch (e3) { /* already gone: fine */ }
+        throw err2;
+      }
     } catch {
       log('secure-store: could not write the key file');
       return { ok: false, error: 'key_file_write_failed' };
