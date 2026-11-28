@@ -22,6 +22,17 @@ trail. Definition-only catalog entries have no adapter and stay refused at
    encrypted at rest, never rendered, logged or returned. The user enters
    them in the app; they never travel through chat or logs.
 
+## The connector_status tool's params field (batch 64, lane B)
+
+The agent-facing connector tool (src/agent-tool-connectors.js) takes a
+bounded `params` object on its `run` action. It is a declared schema field
+with the registry's bounded object type (`maxKeys: 20`), which is why a run
+call carrying params now passes the policy engine's argument validation;
+before this, the registry's unknown-field refusal made the params path dead
+in production. The tool still applies its own stricter bounds inside
+execute (plain object, at most 20 keys, JSON at most 2000 chars): defense
+in depth, never a relaxation.
+
 ## Transient-failure retry (batch 62, lane A)
 
 The action engine (src/connector-actions.js) retries a failed action only

@@ -122,3 +122,13 @@ verification, with exportAll()'s own "copies only" promise violated. Now
 every outbound path returns a true copy (detail deep-copied), and the stored
 detail object is frozen at append and at hydrate, so the entry a hash was
 computed over is immutable in place as well as unreachable by reference.
+
+## ADR-0016 - Policy engine: grant expiry is validated at both doors
+IMPLEMENTED in batch 64 (28 Nov 2026), red-first
+(tests/policy-engine-grant-expiry-hardening.test.js). grantTool refuses an
+expiresAt at or before now (dead on arrival; the ttlMs path already refused
+ttlMs <= 0 for the same reason), and hydrateGrants skips a row whose expiry
+predates its grantedAt as internally contradictory state, like every other
+invalid row. An already-expired but internally consistent row still
+restores: it is legitimate history, and authorize() denies it. The door
+gets stricter, never looser.
