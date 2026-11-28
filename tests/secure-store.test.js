@@ -23,6 +23,7 @@ function fakeFs() {
     existsSync: (f) => files.has(f),
     readFileSync: (f) => { const v = files.get(f); if (v == null) { const e = new Error('no'); e.code = 'ENOENT'; throw e; } return v; },
     writeFileSync: (f, data, opts) => { calls.writes.push({ f, data, opts }); files.set(f, data); },
+    renameSync: (a, b) => { if (!files.has(a)) { const e = new Error('no'); e.code = 'ENOENT'; throw e; } files.set(b, files.get(a)); files.delete(a); },
     unlinkSync: (f) => { calls.unlinks.push(f); if (!files.delete(f)) { const e = new Error('no'); e.code = 'ENOENT'; throw e; } },
     files, calls,
   };
