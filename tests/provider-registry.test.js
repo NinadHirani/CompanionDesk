@@ -76,6 +76,21 @@ test('verified metadata: the three current ids carry their checked facts and ope
   assert.ok(gemini.verified.sources.some((s) => s.includes('discuss.ai.google.dev')));
 });
 
+test('getModel/getProvider: inherited property names are never entries', () => {
+  // The registry contract is exact ids only. A plain-object lookup hands
+  // back Object.prototype members ('constructor', 'toString') as if they
+  // were real entries; they must be null like any other unknown id.
+  assert.equal(Registry.getModel('ollama', 'constructor'), null);
+  assert.equal(Registry.getModel('ollama', 'toString'), null);
+  assert.equal(Registry.getModel('constructor', 'llama3.2:latest'), null);
+  assert.equal(Registry.getProvider('constructor'), null);
+  assert.equal(Registry.getProvider('toString'), null);
+  assert.deepEqual(Registry.listModels('constructor'), []);
+  // Exact ids still resolve.
+  assert.ok(Registry.getModel('ollama', 'llama3.2:latest'));
+  assert.ok(Registry.getProvider('ollama'));
+});
+
 test('isSelectable: retired ids can never be selected as a working provider', () => {
   assert.equal(Registry.isSelectable('gemini', 'gemini-2.0-flash'), false);
   assert.equal(Registry.isSelectable('ollama', 'llama3.2:latest'), true);

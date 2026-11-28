@@ -149,15 +149,19 @@
   function isLocalOnlyTask(task) { return LOCAL_ONLY_TASKS.includes(task); }
   function isCloudEligibleTask(task) { return CLOUD_ELIGIBLE_TASKS.includes(task); }
 
+  // Own-property lookups only: a plain-object index would serve inherited
+  // names ('constructor', 'toString') as if they were real entries, and the
+  // registry contract is exact ids only.
+  function hasOwn(obj, key) { return Object.prototype.hasOwnProperty.call(obj, key); }
   function listProviders() { return Object.keys(PROVIDERS).map((k) => PROVIDERS[k]); }
-  function getProvider(id) { return PROVIDERS[id] || null; }
+  function getProvider(id) { return hasOwn(PROVIDERS, id) ? PROVIDERS[id] : null; }
   function listModels(providerId) {
-    const m = MODELS[providerId];
+    const m = hasOwn(MODELS, providerId) ? MODELS[providerId] : null;
     return m ? Object.keys(m).map((k) => m[k]) : [];
   }
   function getModel(providerId, modelId) {
-    const m = MODELS[providerId];
-    return (m && m[modelId]) || null; // exact id only; no family fallback
+    const m = hasOwn(MODELS, providerId) ? MODELS[providerId] : null;
+    return (m && hasOwn(m, modelId)) ? m[modelId] : null; // exact id only; no family fallback, no inherited names
   }
   function isKnownTask(task) { return TASKS.includes(task); }
   function isKnownCapability(cap) { return CAPABILITIES.includes(cap); }
