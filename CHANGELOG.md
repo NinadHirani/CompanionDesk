@@ -1,5 +1,13 @@
 # Changelog
 
+## M8 batch 64 (28 Nov 2026, parallel lanes) - policy-engine grant-expiry hardening + the connector run-params bridge + docs
+
+- Ran as three concurrent isolated lanes (separate workspaces, separate branches, sequential merge into main), launched after verifying main at 2a1310e with no in-flight branches. Branches batch64a-policy-engine (b4300db), batch64b-tool-bridge (7ab8531) and batch64c-docs (382be28) merged no-ff.
+- Policy-engine lane (red-first, tests/policy-engine-grant-expiry-hardening.test.js, 3 tests): grantTool accepted an already-past expiresAt (dead on arrival; its own ttlMs path refuses ttlMs <= 0, so the symmetry was broken), and hydrateGrants silently restored rows whose expiry predates their grantedAt instead of skipping them like every other invalid row. Both are now refused/skipped; an already-expired but internally consistent row still restores (legitimate history, authorize() denies it). The door gets stricter, never looser.
+- Tool-bridge lane (red-first, tests/connector-tool-params-schema.test.js, 2 tests): the registry refuses unknown argument fields and the connector_status schema declared no params property, so any run call carrying params (repo_read needing a repo, for example) was refused as invalid_args before execute's own params checks could run; the params path was dead in production. The registry gains a bounded object field type ('object' with maxKeys, plain JSON-like data already enforced by the existing plain-data gate) and the tool schema declares params { type: 'object', maxKeys: 20 }. execute keeps its own stricter bounds, defense in depth. The item-9 contract pin is updated for the newly declared field.
+- Docs lane (docs only, no src, no CHANGELOG): CONNECTOR_ADAPTERS.md documents the connector_status params contract; ARCHITECTURE_DECISIONS.md gains ADR-0016 recording the grant-expiry invariants.
+- Test-only hardening of pure modules plus a docs-only change: no network, no credentials, no external actions, no release.
+
 ## M8 batch 63 (28 Nov 2026) - audit-log encapsulation + offline posture survey
 
 - Ran under the sandbox workspace cap as one sandbox with file-disjoint branch directories, sequentially: regression/security lane, offline fault-simulation survey, docs lane. Branches batch63b-regression-security (a2b21e5) and batch63c-docs (0dd0385) merged no-ff.
