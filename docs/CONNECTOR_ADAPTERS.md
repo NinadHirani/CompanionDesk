@@ -22,6 +22,24 @@ trail. Definition-only catalog entries have no adapter and stay refused at
    encrypted at rest, never rendered, logged or returned. The user enters
    them in the app; they never travel through chat or logs.
 
+## Transient-failure retry (batch 62, lane A)
+
+The action engine (src/connector-actions.js) retries a failed action only
+when it is safe to do so:
+
+- Only `read_only` actions are retried. `write` and `send` actions are never
+  retried: they are not idempotent, and a single-use approval must never
+  multiply into extra provider calls.
+- Only transient failures are retried: a transport error, or a provider
+  status of 429, 502, 503 or 504. A 401 is an authentication failure, not a
+  transient one; for OAuth connectors it keeps its own single
+  refresh-and-retry semantics and is excluded from the retry loop.
+- The budget is bounded: 2 retries by default, hard-capped at 5, with a
+  per-call `maxRetries` override that is clamped the same way. Each attempt
+  waits 100 ms times the attempt number (injectable sleep in tests).
+- Every attempt is audited with the same safe-key shape (no URLs, headers,
+  tokens or param values), and the result carries an `attempts` count.
+
 ## Credential wiring fix shipped with this batch
 
 The credential vault keys files by `companiondesk-<id>` but the panel
