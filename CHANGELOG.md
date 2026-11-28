@@ -1,5 +1,9 @@
 # Changelog
 
+## M8 side lane 67y (provider-fault totality): the sanitizer can no longer be crashed by a crafted detail object
+
+`fault()` is the one funnel every hostile fault object passes through on the way to the Settings line, so it must be total: it returns a sanitized fault or null and never throws. It called `String(detail)` directly, so a crafted detail with a throwing `toString()` crashed it instead of degrading. Only plain strings and finite numbers are coerced now; every other shape drops to `detail: null` fail-closed (arrays, `NaN`, exotic objects). No whitelisted detail carrier (3-digit HTTP status, strict errno allowlist) changed behavior. Red-first tests: tests/provider-faults-totality.test.js.
+
 ## M8 batch 66 (28 Nov 2026, two lanes) - notification clock discipline + consent-record restore hardening
 
 - Ran as two lanes in two live workspaces (true parallelism: separate sandboxes, file-disjoint branches, sequential merge into main after main verified clean at f35ce3e with no in-flight branches). Branches batch66a-notify-clock (2a3385d) and batch66b-connector-restore (c03d7fe).
