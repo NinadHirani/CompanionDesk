@@ -94,3 +94,20 @@ OpenAI-compatible adapter that also serves the Android-to-desktop gateway.
 No private prompt, file, screenshot, or memory reaches any cloud provider
 without explicit consent; the existing `cloudArgs` stripping and
 `cloud_personal: false` default remain the backbone.
+
+## ADR-0014 - Persistence: a post-commit flush failure is compensated, not claimed as rollback
+IMPLEMENTED in batch 62 (28 Nov 2026), lane B, red-first
+(tests/agent-persistence-flush-failure.test.js). Previously save()'s catch
+treated every failure as a rolled-back transaction. That is false when
+db.flush() fails after the COMMIT: the fresh audit rows and the advanced
+anchor existed only in the database image, the file never received them, and
+because lastPersistedSeq had already advanced, every later save re-inserted
+the same seqs into agent_audit (keyed by seq) and failed the same way, a
+silent persistence death loop after one disk-full or permission error. Now:
+lastPersistedSeq advances only after a successful flush, and the catch
+distinguishes the post-commit case and compensates (delete the fresh rows,
+restore the anchor that was current before the save), so the store matches
+its file again and the next healthy save converges. A failure before the
+commit still rolls back with no compensation. Desk-state tables are
+DELETE+INSERT idempotent, so leaving their committed state is safe. Every
+load() integrity check still fails closed on any residue.
