@@ -1,5 +1,13 @@
 # Changelog
 
+## M8 batch 66 (28 Nov 2026, two lanes) - notification clock discipline + consent-record restore hardening
+
+- Ran as two lanes in two live workspaces (true parallelism: separate sandboxes, file-disjoint branches, sequential merge into main after main verified clean at f35ce3e with no in-flight branches). Branches batch66a-notify-clock (2a3385d) and batch66b-connector-restore (c03d7fe).
+- Lane A (red-first, tests/agent-notifications-clock.test.js, 3 tests): create() never validated what the clock returned, so a non-finite or non-number timestamp was stored as createdAt on a record that the desk's own validate() refuses on hydrate and the delivery bridge refuses at delivery - undeliverable state that poisons the whole queue's hydrate. create() now fails closed with clock_invalid before anything is stored, matching the batch-65 token clock invariant. A finite clock still creates normally.
+- Lane B (red-first, tests/connector-requests-restore-resolvedat.test.js, 3 tests): restore() validated requestedAt with an isFinite check but validated resolvedAt with a bare typeof check, so a hostile or damaged snapshot carrying resolvedAt NaN or Infinity restored an invalid consent record. resolvedAt now follows its sibling's rule: a finite number or null, anything else refused as bad_ts. A finite resolvedAt and null still restore normally.
+- Docs: ADR-0018 records both invariants (committed with the integration).
+- Test-only hardening of pure modules plus docs: no network, no credentials, no external actions, no release.
+
 ## M8 batch 65 (28 Nov 2026, two lanes) - token lifecycle clock hardening + offline fault sims for the store's open path
 
 - Ran as two file-disjoint lanes in one sandbox (the workspace cap was still held by the batch-64 sandboxes winding down), sequential merge into main after main verified clean at f443707 with no in-flight branches. Branches batch65a-db-faults (3ee4ba0) and batch65b-token-hardening (a6e90b0).

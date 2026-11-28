@@ -145,3 +145,16 @@ the real expiry. Same batch, guard sims
 corrupt saved image is refused by open (sql.js: "file is not a database")
 and a throwing storage.load fails the open, never silently starting an
 empty store that a later flush would persist over the real file.
+
+## ADR-0018 - Record timestamps are validated at every door, not only on restore
+IMPLEMENTED in batch 66 (28 Nov 2026), red-first in two lanes.
+(tests/agent-notifications-clock.test.js) The notification desk's create()
+validates the clock's return (a finite number, else clock_invalid) before
+storing anything: a non-finite createdAt used to pass creation and then be
+refused by the desk's own validate() on hydrate and by the delivery bridge
+at delivery, poisoning the whole queue's hydrate.
+(tests/connector-requests-restore-resolvedat.test.js) The connector
+request center's restore() validates resolvedAt like its sibling
+requestedAt: a finite number or null, anything else refused as bad_ts; the
+bare typeof check used to restore NaN/Infinity timestamps from a hostile
+or damaged snapshot.
