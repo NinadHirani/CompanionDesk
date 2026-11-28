@@ -45,11 +45,15 @@ test('the definition registers on the strict registry, reversible_write, no cred
   // list is a read, request_connect writes a dismissible user-facing
   // request row, and run executes read-only actions behind the tool's own
   // consent gate. params is validated inside the tool (plain object, at
-  // most 20 keys) because the registry schema types have no object form.
+  // most 20 keys); batch 64 added the bounded object field type, and
+  // params is now declared in the schema as well as checked in execute.
   assert.equal(CONNECTORS_TOOL_DEFINITION.capability, 'reversible_write');
   assert.equal(CONNECTORS_TOOL_DEFINITION.critical, false);
   const fields = Object.keys(CONNECTORS_TOOL_DEFINITION.schema.properties);
-  assert.deepEqual(fields, ['action', 'connector_id', 'action_id', 'reason']);
+  // Batch 64: params is a declared, bounded object field, so the run
+  // path with params passes argument validation (see
+  // tests/connector-tool-params-schema.test.js).
+  assert.deepEqual(fields, ['action', 'connector_id', 'action_id', 'reason', 'params']);
   const blob = JSON.stringify(CONNECTORS_TOOL_DEFINITION);
   assert.equal(/keychain:|vault:|credential-store:/i.test(blob), false, 'no credential material in the definition');
   assert.ok(CONNECTORS_TOOL_DEFINITION.description.length <= 400, 'description within the registry limit');

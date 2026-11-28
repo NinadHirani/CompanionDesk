@@ -31,7 +31,7 @@
 
   const CAPABILITIES = ['read_only', 'reversible_write', 'sensitive', 'forbidden'];
   const NAME_RE = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){0,3}$/;
-  const TYPES = ['string', 'number', 'integer', 'boolean', 'string_array'];
+  const TYPES = ['string', 'number', 'integer', 'boolean', 'string_array', 'object'];
 
   const LIMITS = {
     name: 64,
@@ -41,6 +41,7 @@
     maxArray: 32,
     maxProperties: 32,
     maxEnum: 16,
+    maxObjectKeys: 32,
   };
 
   // Conservative, explicit critical-name matching. Tool names in these
@@ -82,7 +83,7 @@
   }
 
   const DEF_FIELDS = ['name', 'description', 'capability', 'schema', 'critical'];
-  const SPEC_FIELDS = ['type', 'description', 'required', 'enum', 'maxLength', 'maxItems'];
+  const SPEC_FIELDS = ['type', 'description', 'required', 'enum', 'maxLength', 'maxItems', 'maxKeys'];
 
   function validateDefinition(def) {
     if (!isPlainObject(def)) return ['definition_not_object'];
@@ -115,6 +116,7 @@
       if (spec.required !== undefined && spec.required !== true) errors.push('bad_field_required:' + field);
       if (spec.maxLength !== undefined && (typeof spec.maxLength !== 'number' || !Number.isInteger(spec.maxLength) || spec.maxLength < 1 || spec.maxLength > LIMITS.maxString)) errors.push('bad_field_maxLength:' + field);
       if (spec.maxItems !== undefined && (typeof spec.maxItems !== 'number' || !Number.isInteger(spec.maxItems) || spec.maxItems < 1 || spec.maxItems > LIMITS.maxArray)) errors.push('bad_field_maxItems:' + field);
+      if (spec.maxKeys !== undefined && (typeof spec.maxKeys !== 'number' || !Number.isInteger(spec.maxKeys) || spec.maxKeys < 1 || spec.maxKeys > LIMITS.maxObjectKeys)) errors.push('bad_field_maxKeys:' + field);
       if (spec.enum !== undefined && (!Array.isArray(spec.enum) || spec.enum.length === 0 || spec.enum.length > LIMITS.maxEnum || spec.enum.some((e) => typeof e !== 'string' || e.length > 64))) errors.push('bad_field_enum:' + field);
     }
     return errors;
@@ -164,6 +166,14 @@
           const max = spec.maxItems !== undefined ? spec.maxItems : LIMITS.maxArray;
           if (v.length > max) { errors.push('array_too_long:' + k); break; }
           if (v.some((e) => typeof e !== 'string' || e.length > LIMITS.maxString)) errors.push('array_element_wrong_type:' + k);
+          break;
+        }
+        case 'object': {
+          // Plain JSON-like data is already enforced by plainDataProblem
+          // above, so no hostile structure reaches here; only the key
+          // count is bounded. Values keep their own plainData checks.
+          const max = spec.maxKeys !== undefined ? spec.maxKeys : LIMITS.maxObjectKeys;
+          if (Object.keys(v).length > max) errors.push('too_many_keys:' + k);
           break;
         }
         default:
