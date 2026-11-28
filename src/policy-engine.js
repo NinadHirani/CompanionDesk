@@ -66,6 +66,12 @@
         if (typeof ttlMs !== 'number' || !Number.isFinite(ttlMs) || ttlMs <= 0) return { ok: false, reason: 'grant_expiry_invalid' };
         exp = now() + ttlMs;
       }
+      // Batch 64: a grant whose expiry is already at or before now is dead
+      // on arrival; refusing it here matches the ttlMs path, which refuses
+      // ttlMs <= 0 for the same reason. authorize() would deny it anyway,
+      // but a grant record that can never authorize is state noise in the
+      // security door.
+      if (exp !== null && exp <= now()) return { ok: false, reason: 'grant_expiry_invalid' };
       if (audit) {
         // Audit-first: the entry must be accepted BEFORE the grant exists.
         // Detail carries the tool name and expiry only, never arguments.
@@ -159,6 +165,11 @@
           const def = registry.get(g.tool);
           if (!def || g.capability !== def.capability) { skipped += 1; continue; }
           if (!Number.isFinite(g.grantedAt) || !(g.expiresAt === null || Number.isFinite(g.expiresAt)) || typeof g.revoked !== 'boolean') { skipped += 1; continue; }
+          // Batch 64: an expiry that predates the grant is internally
+          // contradictory state; skip it like every other invalid row.
+          // An already-expired (but internally consistent) row still
+          // restores: it is legitimate history and authorize() denies it.
+          if (g.expiresAt !== null && g.expiresAt <= g.grantedAt) { skipped += 1; continue; }
           valid.push({ tool: g.tool, capability: g.capability, grantedAt: g.grantedAt, expiresAt: g.expiresAt, revoked: g.revoked });
         }
         if (audit && skipped > 0) {
