@@ -58,7 +58,11 @@ page. The app will never claim to self-update on an unsigned Mac.
    and upload as workflow artifacts, nothing reaches Releases.
 3. Stable releases: create a tag `vX.Y.Z` matching `package.json`'s version.
    The workflow builds and creates a DRAFT release. Review it, then publish.
-   Nothing goes public by itself.
+   Nothing goes public by itself. A stable publish whose `STABLE_TAG` is
+   missing, malformed (not `vX.Y.Z`), or disagrees with `package.json`'s
+   version is refused with an explicit error before anything builds, and
+   stable release notes are cut at the tag itself so the same tag always
+   produces the same notes.
 
 ## Required secrets and costs
 
