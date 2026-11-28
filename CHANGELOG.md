@@ -1,5 +1,11 @@
 # Changelog
 
+## M8 side lane 67z (28 Nov 2026) - hotkey prototype-chain hardening
+
+- Red-first (tests/hotkey-prototype-safety.test.js, 3 tests): the modifier and named-key tables are plain objects, so a token naming an inherited property ('constructor', '__proto__') resolved to a truthy inherited value and slipped past validation: 'Constructor+Space' normalized to a bare modifier-less 'Space' and '__proto__+A' to a bare 'A' (exactly the system-wide-hijack shortcuts this module exists to refuse), and 'Ctrl+constructor' accepted garbage as the key.
+- Fix: both table lookups now go through an own-properties-only helper; anything else is refused as invalid_hotkey. Real modifiers, keys, aliases, canonical ordering, and the reserved-shortcut checks are unchanged.
+- Tests: focused red 2/3 then green 3/3; original hotkey suite green; full suite 1752/1752. File-disjoint from the batch-67 lane and from side lanes 67x/67y.
+
 ## M8 batch 66 (28 Nov 2026, two lanes) - notification clock discipline + consent-record restore hardening
 
 - Ran as two lanes in two live workspaces (true parallelism: separate sandboxes, file-disjoint branches, sequential merge into main after main verified clean at f35ce3e with no in-flight branches). Branches batch66a-notify-clock (2a3385d) and batch66b-connector-restore (c03d7fe).

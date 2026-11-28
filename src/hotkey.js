@@ -23,11 +23,22 @@ const PUNCTUATION = new Set(['-', '=', '[', ']', ';', "'", ',', '.', '/', '`']);
 // Plain Cmd/Ctrl + one of these is an editing or window shortcut in most apps.
 const RESERVED_WITH_CMD = new Set(['C', 'V', 'X', 'A', 'Z', 'Y', 'S', 'Q', 'W']);
 
+// Own-properties-only lookup (prototype-chain hardening, 28 Nov 2026): the
+// tables are plain objects, so a token naming an inherited property
+// ('constructor', '__proto__') otherwise resolves to a truthy inherited
+// value and slips through validation — 'Constructor+Space' normalized to a
+// bare modifier-less 'Space'. Lookup must see only the table's own keys.
+function ownLookup(table, key) {
+  if (Object.prototype.hasOwnProperty.call(table, key)) return table[key];
+  return undefined;
+}
+
 function normalizeKey(raw) {
   const k = String(raw).trim();
   if (/^[a-z0-9]$/i.test(k)) return k.toUpperCase();
   if (/^f([1-9]|1\d|2[0-4])$/i.test(k)) return k.toUpperCase();
-  if (NAMED_KEYS[k.toLowerCase()]) return NAMED_KEYS[k.toLowerCase()];
+  const named = ownLookup(NAMED_KEYS, k.toLowerCase());
+  if (named) return named;
   if (PUNCTUATION.has(k)) return k;
   return null;
 }
@@ -43,7 +54,7 @@ function normalize(input) {
 
   const mods = new Set();
   for (const p of parts.slice(0, -1)) {
-    const m = MODIFIERS[p.toLowerCase()];
+    const m = ownLookup(MODIFIERS, p.toLowerCase());
     if (!m || mods.has(m)) return { ok: false, error: 'invalid_hotkey' };
     mods.add(m);
   }
