@@ -1,3 +1,25 @@
+## 2026-11-29 - lane68av: companion orb wiring (Electron-side composition)
+
+- **Scope:** the companion orb's desktop wiring (src/companion-orb.js + tests),
+  composing the shell state machine, config, privacy framework and hotkey
+  validation with the desktop through INJECTED adapters (BrowserWindow, Tray
+  and globalShortcut stay thin call-throughs owned by their own lanes; no
+  Electron import here).
+- **Hotkey:** start() registers the configured accelerator (visibility.hotkeySummon,
+  falling back to the safe default) through the shortcuts adapter only after
+  src/hotkey.js validation; a hijacking combination (Shift alone, reserved
+  keys) refuses before anything is registered, with the validator's own
+  reason. stop() unregisters everything.
+- **State to pixels:** every shell transition is forwarded to the window
+  adapter (the NEW state), which renders the orb's visual for that state.
+- **Tray from state:** rebuildTray() derives the menu from the CURRENT state:
+  Show chat, Pause when active, Resume when paused, and Emergency stop wired
+  to the privacy framework; handlers drive the shell through its legal edges
+  only, so an illegal click is a no-op, never a forced transition.
+- **Tests:** tests/companion-orb.test.js (4 cases): hotkey registration +
+  state forwarding, invalid-hotkey refusal, tray-state mapping + handler
+  behavior, stop teardown.
+
 ## 2026-11-29 - lane68ap: companion floating shell state machine
 
 - **Scope:** the companion shell's state machine (src/companion-shell.js +
