@@ -1,4 +1,6 @@
-## Lane 67bi (memory file persist durability): the About me atomic swap is fsync-durable
+## Lane 67bj (memory file persist durability): the About me atomic swap is fsync-durable
+
+- Renumbered from 67bi on integration: the M4 memory forget write-failure lane landed on main first under 67bi (68f188b), so this lane takes the next free number. Branch name keeps lane67bi-memory-persist-durability.
 
 - Gap found in src/memory.js: writeText published the user's "About me" markdown (their memory source of truth) through a temp-then-rename swap but wrote the temp with writeFileSync and renamed WITHOUT an fsync, the exact defect class lanes 67aq/67be/67bg fixed in the store, secure-store and connector vault. A power loss right after the rename could leave the "new" file with pages the OS never committed, silently replacing good memory with a truncated one.
 - writeText now: writes the temp through open/write/fsync/close, fsyncs the temp BEFORE the rename (a failing fsync fails closed: the previous file byte-for-byte intact, no temp left behind, the error propagates unchanged), renames, then fsyncs the containing directory best-effort after the swap so the swap itself survives (refused on platforms without directory fsync). A failed write never leaves its temp behind. No format, bullet, section or sensitive-memory behavior changed.
