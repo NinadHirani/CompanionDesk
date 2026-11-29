@@ -43,8 +43,28 @@ function createWorkspaceStore(opts) {
   var rows = [];
   var seq = 0;
 
+  // Structural allowlist (29 Nov 2026, lane 67bl): only plain-object,
+  // own, enumerable, non-symbol data keys may enter a store row. The check
+  // runs BEFORE any value is read, so an accessor's getter is never invoked
+  // by validation and a nondeterministic getter cannot pass as one value and
+  // be stored as another (same class the audit entry allowlist and the
+  // ipc-contract request validator already refuse).
+  function structuralRowErrors(row) {
+    var keys = Reflect.ownKeys(row);
+    for (var i = 0; i < keys.length; i++) {
+      var k = keys[i];
+      if (typeof k === 'symbol') return ['row_symbol_key'];
+      var d = Object.getOwnPropertyDescriptor(row, k);
+      if (d.get || d.set) return ['row_accessor_property:' + String(k)];
+      if (d.enumerable === false) return ['row_non_enumerable:' + k];
+    }
+    return [];
+  }
+
   function add(row) {
     if (!isPlainObject(row)) return { ok: false, reason: 'row_invalid' };
+    var structural = structuralRowErrors(row);
+    if (structural.length) return { ok: false, reason: structural[0] };
     // Own enumerable keys only: a row is judged on the data it owns,
     // never on inherited properties (house convention across the repo's
     // validators; for...in would also visit inherited enumerable keys).
