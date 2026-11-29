@@ -1,3 +1,10 @@
+## Lane 67cg (file-output root config: bare-root refusal): the least-privilege root can no longer be the filesystem root itself
+
+- Gap found in src/file-output-config.js: set() validated only absolute-path shape, length and control characters, so a bare filesystem root ("/" or "//") or a bare Windows drive root ("C:\\", "C:/") was accepted. The file_write gate's containment is fullPath = root + '/' + name (the name regex forbids separators), so such a root designated the filesystem root itself as the writable folder: every allowed call would write directly at the system root, defeating the config's stated least-privilege intent. No test pinned either behaviour.
+- The fix: set() now refuses bare roots with a distinct reason, bare_root_refused, via a shared BARE_ROOT pattern alongside ABSOLUTE_PATH; the store stays unset after the refusal. Real folder paths (including drive-letter paths like C:\Users\...) store exactly as before, and clearing/case rules are untouched.
+- Red-first: both refusal tests in tests/file-output-config-bare-root.test.js failed first (all five bare roots stored cleanly); the real-folder pin passed before and after.
+- Focused set 33/33 (6 new + 27 file-output neighbours: config base, gate2-file-output-gate). Full suite, benchmark selftest PASS, web build, doc-reference-check and release-check all green.
+
 ## Lane 67cf (connector-requests restore reason parity): a restored reason obeys the same rule the live API enforces
 
 - Gap found in src/connector-requests.js: request() refuses a reason containing control characters (reason_invalid, c < 32 or 127), but restore() only checked the reason's length, so a hostile or damaged snapshot could restore a request whose reason carries control characters - a shape no live request() call can ever have produced, violating the module's own stated restore invariant ("always a shape the live API could have produced"). The Workspace panel would then display that reason.
