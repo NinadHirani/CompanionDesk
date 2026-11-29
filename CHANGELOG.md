@@ -1,3 +1,35 @@
+## 2026-11-29 - lane68ac: M7 capture engine orchestration core (gates reopened)
+
+- **Change:** The engine that drives the M7 screen-observation stack now exists
+  as pure code: `src/capture-engine.js` runs a screen-observation session
+  (src/screen-observation.js) through the mode policy (src/screen-mode.js), so
+  nothing it does can bypass either layer's pinned rules. It captures only
+  through an injected driver (`listWindows() -> [{title, windowId}]`,
+  `captureWindow(windowId) -> frame`); the real Electron window source is the
+  device-validation lane's job, adapting src/screen-capture.js behind this same
+  contract. Consent model, fail closed: an observation starts only through
+  `policy.startObservation` whose only accepted source is an explicit user
+  action (a refused start rolls the policy back, so it activates nothing);
+  session mode additionally spends one `grantOnce()` per capture, so a visible
+  session still asks before each look and grants never stack into multiple
+  captures on one tick; background mode needs the policy's separate standing
+  consent plus a valid `backgroundConfig` (30 s floor, at least one exclusion)
+  before it starts and its ticks need no per-tick grant. Every lifecycle
+  change, capture and capture failure writes a bounded audit entry (default
+  1000, oldest dropped) and totals stay exact. Zero retention: a frame is
+  dropped the moment its handler returns and the engine's snapshot exposes no
+  window references and reports `framesRetained: 0` always. `LOCAL_ONLY` is
+  re-exported from the observation contract.
+- **Tests:** 8 new tests in tests/capture-engine.test.js (policy-refusal
+  passthrough incl. no policy residue after a refused start, session/policy
+  sync across pause/resume/stop, grant spending incl. no stacking, zero
+  retention, driver-failure audit without session death, background standing
+  consent, bounded audit ring under a 1200-tick hammer, constructor refusals).
+  `capture-engine.js` added to the web bundle manifest as desktop-only with the
+  screen-engine reason. Full suite 2042 pass / 0 fail; selftest PASS;
+  doc-reference-check ok (36 files, 8 scripts, 5 workflows, web build ok);
+  release-check ok.
+
 ## 2026-11-29 - lane68aa: workspace Settings view wired (gates reopened)
 
 - **Change:** The workspace Settings view is wired. Ninad reopened the m84-closed
