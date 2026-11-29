@@ -105,6 +105,10 @@
       "reason": "Companion settings/configuration architecture: desktop-only module, not wrappable for the web bundle."
     },
     {
+      "file": "companion-connectors.js",
+      "reason": "Companion connector hub policy: desktop-only module, not wrappable for the web bundle."
+    },
+    {
       "file": "companion-context.js",
       "reason": "Companion context/device-awareness abstractions: desktop-only module, not wrappable for the web bundle."
     },
