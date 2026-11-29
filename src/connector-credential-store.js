@@ -126,18 +126,41 @@ function createConnectorCredentialStore({ safeStorage, fs = require('fs'), dir, 
       // rename over it. A crash or disk error mid-write can never leave a
       // torn partial credential behind (a file that makes hasCredential
       // say yes while readCredential returns null).
-      const tmp = fileFor(id) + '.tmp';
+      const target = fileFor(id);
+      const tmp = target + '.tmp';
+      // A stale temp from an earlier run must not survive: the write's
+      // mode only applies at creation, so a pre-existing wider-permission
+      // temp would keep its mode through the rename.
+      try { fs.unlinkSync(tmp); } catch (e0) { /* not there: fine */ }
+      let fd = null;
       try {
-        fs.writeFileSync(tmp, Buffer.from(cipher), { mode: 0o600 });
-        fs.renameSync(tmp, fileFor(id));
-      } catch (err) {
-        try { fs.unlinkSync(tmp); } catch (e2) { /* already gone: fine */ }
-        throw err;
+        fd = fs.openSync(tmp, 'w', 0o600);
+        fs.writeSync(fd, Buffer.from(cipher));
+        // Durability (67bg, the 67aq/67be contract): fsync the temp BEFORE
+        // the rename. Without an fsync, a power loss right after the
+        // rename can leave the credential file holding bytes the OS never
+        // committed; hasCredential then reports true for a credential
+        // readCredential can never decrypt. A failing fsync fails closed
+        // below, the previous credential file untouched.
+        fs.fsyncSync(fd);
+      } finally {
+        if (fd !== null) { try { fs.closeSync(fd); } catch (e1) { /* already closed */ } }
       }
+      fs.renameSync(tmp, target);
     } catch {
+      try { fs.unlinkSync(fileFor(id) + '.tmp'); } catch (e2) { /* already gone: fine */ }
       log('connector-credential-store: could not write the credential file');
       return { ok: false, reason: 'credential_file_write_failed' };
     }
+    // Durability (67bg, the 67aq/67be contract): best-effort fsync of the
+    // containing directory after the swap so the rename itself survives a
+    // crash. Not every platform supports fsync on a directory fd (Windows
+    // refuses), so this stays best-effort by contract: the swap itself is
+    // already atomic.
+    try {
+      const dfd = fs.openSync(dir, 'r');
+      try { fs.fsyncSync(dfd); } finally { fs.closeSync(dfd); }
+    } catch (e3) { /* directory fsync unsupported here: fine */ }
     return { ok: true, ref: refFor(id), hasCredential: true };
   }
 

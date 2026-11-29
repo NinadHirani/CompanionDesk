@@ -20,9 +20,12 @@ test('a write failure mid-write leaves no torn credential file', () => {
   const real = { ...fs };
   let threw = false;
   const fake = Object.assign({}, real, {
-    writeFileSync(file, data, opts) {
+    // Lane 67bg: the saver writes through an fd (open/write/fsync/close)
+    // so the temp cipher can be fsynced before the atomic rename; the
+    // mid-write ENOSPC sim fires on writeSync, the call the saver makes.
+    writeSync(fd, data, opts) {
       // Simulate a crash after the file exists with partial content.
-      real.writeFileSync(file, Buffer.from('partial'), opts);
+      real.writeSync(fd, Buffer.from('partial'), opts);
       threw = true;
       throw Object.assign(new Error('ENOSPC mid-write'), { code: 'ENOSPC' });
     },
