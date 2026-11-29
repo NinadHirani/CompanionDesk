@@ -1,3 +1,25 @@
+## 2026-11-29 - lane68ap: companion floating shell state machine
+
+- **Scope:** the companion shell's state machine (src/companion-shell.js +
+  tests), foundation item 2 of section 18 in Ninad's 29 Nov spec, as a pure
+  core over an injected persistence store (the Electron window chrome,
+  hotkeys, and tray keep their own wiring; this module governs STATES and
+  persisted appearance).
+- **The eight UI states of section 2** (idle, listening, thinking, speaking,
+  working, paused, awaiting_approval, error) with a legal-edge table:
+  illegal transitions are refused and the state holds; every accepted
+  transition is announced to subscribers so the orb's visual follows the
+  machine.
+- **Approval gating lives in the machine:** an awaiting_approval shell holds
+  the line until approved (working) or declined (idle); error recovers only
+  to idle.
+- **Appearance persistence:** position, size, opacity, always-on-top and
+  theme persist through the injected store and restore on a fresh shell;
+  before anything is stored it reads null, never invented defaults.
+- **Tests:** tests/companion-shell.test.js (4 cases): the full state ring
+  with announcements, illegal-transition refusal, the working/approval/
+  pause/error branch, appearance round-trip.
+
 ## 2026-11-29 - lane68at: companion modular connector integration
 
 - **Scope:** the companion's connector hub policy (src/companion-connectors.js

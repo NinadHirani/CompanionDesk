@@ -141,6 +141,10 @@
       "reason": "Companion screen-awareness policy: desktop-only module, not wrappable for the web bundle."
     },
     {
+      "file": "companion-shell.js",
+      "reason": "Companion floating shell state machine: desktop-only module, not wrappable for the web bundle."
+    },
+    {
       "file": "companion-state.js",
       "reason": "Companion persistent state core: desktop-only module, not wrappable for the web bundle."
     },
