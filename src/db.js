@@ -234,7 +234,21 @@ CREATE TABLE IF NOT EXISTS agent_schema (
           }
           tmp = file + '.' + process.pid + '.tmp';
           try {
-            fs.writeFileSync(tmp, Buffer.from(bytes));
+            const buf = Buffer.from(bytes);
+            const fd = fs.openSync(tmp, 'w');
+            try {
+              let written = 0;
+              while (written < buf.length) written += fs.writeSync(fd, buf, written, buf.length - written);
+              // Durability (29 Nov 2026): commit the temp image to the
+              // platter BEFORE the atomic rename. Without an fsync, a power
+              // loss right after the rename could leave the "new" store
+              // image with pages the OS never wrote, silently replacing a
+              // good store with a truncated one. A failing fsync fails
+              // closed: the previous file stays byte-for-byte intact.
+              fs.fsyncSync(fd);
+            } finally {
+              fs.closeSync(fd);
+            }
           } catch (err) {
             throw new Error('persist_failed_write (' + String((err && err.code) || 'write_failed') + ')');
           }
@@ -256,6 +270,14 @@ CREATE TABLE IF NOT EXISTS agent_schema (
               throw new Error('persist_failed_rename (' + lastCode + ')');
             }
           }
+          // Durability (29 Nov 2026): best-effort fsync of the containing
+          // directory so the swap itself survives a power loss. Not every
+          // platform supports fsync on a directory fd (Windows refuses), so
+          // a failure here is swallowed by design.
+          try {
+            const dfd = fs.openSync(path.dirname(file), 'r');
+            try { fs.fsyncSync(dfd); } finally { fs.closeSync(dfd); }
+          } catch (dirErr) { /* best effort by design */ }
         } finally {
           if (tmp) { try { if (fs.existsSync(tmp)) fs.unlinkSync(tmp); } catch (err3) { /* cleanup is best effort */ } }
         }

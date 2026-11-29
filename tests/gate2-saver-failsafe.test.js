@@ -55,15 +55,20 @@ for (const code of ['EPERM', 'EACCES', 'EEXIST']) {
 test('fsSaver sanitizes a non-rename write failure too', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cd-saver-'));
   const file = path.join(dir, 'store.db');
-  const realWrite = fs.writeFileSync;
+  // The durability lane (29 Nov 2026) writes the temp image through
+  // openSync/writeSync/fsyncSync instead of writeFileSync, so the simulated
+  // ENOSPC now fires on the write call the saver actually makes. Same
+  // intent: a non-rename write failure is sanitized, the old target stays
+  // byte-for-byte intact, no temp file lingers.
+  const realWrite = fs.writeSync;
   let db = null;
   try {
     db = await LocalDb.open({ file });
     await db.flush();
     const before = fs.readFileSync(file);
     let patched = false;
-    fs.writeFileSync = function (f) {
-      if (patched && String(f).endsWith('.tmp')) {
+    fs.writeSync = function () {
+      if (patched) {
         const err = new Error('ENOSPC: no space left on device, write ' + file);
         err.code = 'ENOSPC';
         throw err;
@@ -82,7 +87,7 @@ test('fsSaver sanitizes a non-rename write failure too', async () => {
     const leftovers = fs.readdirSync(dir).filter((f) => f.endsWith('.tmp'));
     assert.equal(leftovers.length, 0, 'the temp file was cleaned up');
   } finally {
-    fs.writeFileSync = realWrite;
+    fs.writeSync = realWrite;
     if (db) { try { db.close(); } catch (e) { /* best effort */ } }
     fs.rmSync(dir, { recursive: true, force: true });
   }
