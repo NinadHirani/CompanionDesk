@@ -87,6 +87,21 @@
 
   function validateDefinition(def) {
     if (!isPlainObject(def)) return ['definition_not_object'];
+    // Structural allowlist (29 Nov 2026, lane 67bm): a definition must be
+    // plain data BEFORE any value is read, so validation judges exactly the
+    // object define() will store. Without this, an accessor property was
+    // read once here and again by define()'s storage reads and the
+    // def.schema JSON round-trip, so a nondeterministic getter could pass
+    // validation as one value (capability 'sensitive' on a critical-name
+    // tool, maxLength 5) and be stored as another ('read_only', 100000);
+    // a throwing getter even crashed define() with a raw TypeError instead
+    // of a typed refusal. plainDataProblem checks descriptors at every
+    // level before it recurses, so getters are never invoked. Same class
+    // already refused for tool args (plainDataProblem in
+    // validateArgsAgainst), audit entries (lane 67bk) and workspace store
+    // rows (lane 67bl).
+    const defProblem = plainDataProblem(def);
+    if (defProblem) return ['definition_not_plain_data:' + defProblem];
     const errors = [];
     for (const k of Object.keys(def)) {
       if (!DEF_FIELDS.includes(k)) errors.push('unknown_definition_field:' + k);
