@@ -121,6 +121,10 @@
       "reason": "Companion persistent state core: desktop-only module, not wrappable for the web bundle."
     },
     {
+      "file": "companion-task-cards.js",
+      "reason": "Companion task-engine exposure: desktop-only module, not wrappable for the web bundle."
+    },
+    {
       "file": "companion-window-state.js",
       "reason": "Electron shell / main-process module: desktop-only, not wrappable for the web bundle."
     },

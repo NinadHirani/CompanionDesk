@@ -1,3 +1,21 @@
+## 2026-11-29 - lane68al: companion task-engine exposure (task cards)
+
+- **Scope:** the companion's task-engine exposure (src/companion-task-cards.js
+  + tests), foundation item 8 of section 18 in Ninad's 29 Nov spec. Every task
+  exposes the section 11 card fields: goal, status, progress, current
+  activity, model/agent, relevant files, start time, elapsed time (live for
+  running tasks against the injected clock), errors, approval requirements,
+  result.
+- **Decision, never execution:** perform() returns what the orchestrator
+  should do (next status, approval required) and NEVER mutates the task;
+  destructive actions (stop/cancel/retry) on approval-gated tasks return
+  approval_required and change nothing. Tracked statuses match section 2
+  (running, paused, completed, failed, awaiting_approval, plus pending and
+  cancelled). Resume after restart is checkpoint-gated: no checkpoint, no
+  silent resume (no_safe_checkpoint).
+- **Tests:** tests/companion-task-cards.test.js (4 cases): full card + live
+  elapsed, per-status actions, approval gating, checkpoint-gated resume.
+
 ## 2026-11-29 - lane68ak: companion memory architecture (seven segments)
 
 - **Scope:** the companion's memory architecture (src/companion-memory.js +
