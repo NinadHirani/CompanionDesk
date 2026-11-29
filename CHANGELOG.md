@@ -1,3 +1,9 @@
+## M7 lane 67ap (local model reliability): an out-of-contract model list degrades to ollama_down instead of throwing
+
+- Gap found in src/model-selection.js: resolveModelSelection guarded list.models === null, but any other out-of-contract result (undefined from a broken loader, a non-array value) reached list.models.map and threw mid-resolution, killing the whole ask path instead of degrading.
+- The documented listModels contract is an array, or null when Ollama is unreachable. resolveModelSelection now treats any non-array result as the same ollama_down shape, fail closed: ollama false, installed/caps null, both models at their defaults with resolved 'ollama_down', and a typed sanitized fault (malformed) unless the loader supplied its own, which is kept. The genuine null path is unchanged (its existing test still passes untouched).
+- 1 red-first test added to tests/model-selection.test.js (undefined via the detailed loader, a string via the plain loader, and a detailed list carrying its own timeout fault). Focused 20/20; full suite 1842/1842; benchmark selftest PASS; web build clean; npm audit --omit=dev 0 vulnerabilities.
+
 ## M7 lane 67ao (offline fault vocabulary regression hardening): fault() can no longer carry an impossible HTTP status
 
 - Gap found in the lane67ao candidate inspection of src/provider-faults.js: classifyFailure bounds its own status detail to real statuses (100-599 via statusDetail), but the direct fault({ code: 'http_error', detail }) path only checked the 3-digit shape, so an impossible or fabricated status ('999', '099', '000', 999, 99, 0, '600', '700') could ride into the Settings line as a detail despite the classifier never being able to produce one.
