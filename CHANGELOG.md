@@ -1,3 +1,23 @@
+## 2026-11-29 - lane68aj: companion proactive notification framework
+
+- **Scope:** the companion's proactive notification decision policy
+  (src/companion-proactive.js + tests), foundation item 9 of section 18 in
+  Ninad's 29 Nov spec. Section 6 rules as a pure policy: the ten spec
+  categories carry individual on/off controls; default frequency is low with
+  per-day total caps (silent 0 / low 3 / normal 8 / high 20) and per-category
+  caps (0/2/4/8).
+- **Decision order:** emergency stop and pause-all first (nothing gets
+  through), then proactivity disabled, DND, quiet hours (overnight wrap
+  handled: 22:00-09:00 suppresses 23:00 and 07:30, allows 14:00), category
+  switch, then rate caps. Every suppression carries its reason so settings can
+  explain itself.
+- **Explain-why is required:** with explainWhy enabled (the default), a
+  notification without an explanation is suppressed (no_explanation), never
+  delivered mute; delivered notifications carry their explanation.
+- **Tests:** tests/companion-proactive.test.js (4 cases): hard suppressors,
+  quiet hours wrap + category controls, low-frequency caps, explain-why +
+  silent frequency.
+
 ## 2026-11-29 - lane68ai: companion persistent state core (state machine + crash recovery)
 
 - **Scope:** the companion's persistent state core (src/companion-state.js +
