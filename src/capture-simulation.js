@@ -20,10 +20,14 @@
   'use strict';
 
   function createCaptureSimulator(opts) {
-    const o = Object.assign({ enabled: false, autoResetConsent: true, auditCap: 1000 }, opts || {});
+    // Lane 67cn: consent is strictly per-call, so auto-reset is inherent
+    // and needs no option; the original never-read consent-reset option
+    // is removed from the accepted defaults.
+    const o = Object.assign({ enabled: false, auditCap: 1000 }, opts || {});
     let enabled = o.enabled === true;
     const audit = [];
     const auditCap = o.auditCap;
+    const MAX_LABEL_CHARS = 200;
     let captured = 0;
     let refused = 0;
     let processedTotal = 0;
@@ -41,9 +45,12 @@
 
     function process(event) {
       if (!event || typeof event !== 'object') throw new Error('event must be an object');
-      if (typeof event.ts !== 'number') throw new Error('event.ts must be a number');
-      if (typeof event.source !== 'string' || event.source.length === 0) throw new Error('event.source must be a non-empty string');
-      if (typeof event.kind !== 'string' || event.kind.length === 0) throw new Error('event.kind must be a non-empty string');
+      if (typeof event.ts !== 'number' || !Number.isFinite(event.ts)) throw new Error('event.ts must be a finite number');
+      // Lane 67cn: labels are bounded like every other retained input in
+      // this codebase - the audit window holds up to auditCap entries and
+      // an unbounded label would park megabytes in it forever.
+      if (typeof event.source !== 'string' || event.source.length === 0 || event.source.length > MAX_LABEL_CHARS) throw new Error('event.source length must be between 1 and ' + MAX_LABEL_CHARS + ' characters');
+      if (typeof event.kind !== 'string' || event.kind.length === 0 || event.kind.length > MAX_LABEL_CHARS) throw new Error('event.kind length must be between 1 and ' + MAX_LABEL_CHARS + ' characters');
       if (typeof event.consent !== 'boolean') throw new Error('event.consent must be a boolean');
       if (typeof event.sensitive !== 'boolean') throw new Error('event.sensitive must be a boolean');
 
