@@ -202,7 +202,75 @@ CREATE TABLE IF NOT EXISTS agent_schema (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
+-- Store schema version stamp (lane 67ch). One row, key 'schema_version'.
+-- Deliberately a SEPARATE table from agent_schema: that table and its
+-- 'version' key belong to the agent persistence layer, whose load() fails
+-- closed on any unknown key, so a second owner writing there would break
+-- the agent store on every open. An unversioned database is stamped
+-- additively on load; a database written by a NEWER build is never read,
+-- downgraded or repaired by an older one.
+CREATE TABLE IF NOT EXISTS app_meta (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
 `;
+  // Schema version of the store itself (lane 67ch). Bump only with an
+  // explicit, additive migration registered in DB_MIGRATIONS below; a
+  // newer version on disk fails closed at open().
+  const DB_SCHEMA_VERSION = 1;
+  // version -> migration function(dbHandle). Empty today; the hook exists
+  // so the first real bump has a home instead of an undocumented jump.
+  const DB_MIGRATIONS = {};
+  const STAMP_RE = /^[0-9]+$/;
+  // Structural integrity of a LOADED database (lane 67ch), before anything
+  // else touches it. A corrupt image can present with its version stamp row
+  // unreadable or missing (an index/data mismatch hides the row), which an
+  // 'absent means legacy' rule would silently restamp and thereby repair
+  // corruption instead of refusing it. integrity_check catches exactly
+  // that class, so a store is never opened, stamped or repaired while
+  // structurally damaged; agent-persistence keeps its own row-level checks.
+  function verifyStoreIntegrity(dbHandle) {
+    let rows;
+    try {
+      rows = dbHandle.exec('PRAGMA integrity_check');
+    } catch (e) {
+      return false;
+    }
+    if (!rows || rows.length === 0) return false;
+    for (let r = 0; r < rows.length; r++) {
+      const vals = (rows[r] && rows[r].values) || [];
+      for (let i = 0; i < vals.length; i++) {
+        if (String(vals[i][0]) !== 'ok') return false;
+      }
+    }
+    return true;
+  }
+  function readStoredVersion(dbHandle) {
+    let rows;
+    try {
+      rows = dbHandle.exec("SELECT key, value FROM app_meta WHERE key = 'schema_version'");
+    } catch (e) {
+      return { state: 'invalid' };
+    }
+    if (!rows || rows.length === 0 || !rows[0].values || rows[0].values.length === 0) return { state: 'absent' };
+    const values = rows[0].values;
+    if (values.length !== 1) return { state: 'invalid' };
+    const v = values[0][1];
+    if (typeof v !== 'string' || !STAMP_RE.test(v)) return { state: 'invalid' };
+    return { state: 'ok', value: Number(v) };
+  }
+  function stampVersion(dbHandle) {
+    dbHandle.exec("INSERT OR REPLACE INTO app_meta (key, value) VALUES ('schema_version', '" + DB_SCHEMA_VERSION + "')");
+  }
+  // Additive migrations from fromVersion (exclusive) up to the current
+  // version (inclusive). A missing entry is an empty migration: the stamp
+  // alone advances.
+  function applyDbMigrations(dbHandle, fromVersion) {
+    for (let v = fromVersion + 1; v <= DB_SCHEMA_VERSION; v++) {
+      const m = DB_MIGRATIONS[v];
+      if (typeof m === 'function') m(dbHandle);
+    }
+  }
 
   // Filesystem saver: the desktop default. Writes only on flush, never on
   // every query, so a failed write leaves the previous file intact.
@@ -290,6 +358,7 @@ CREATE TABLE IF NOT EXISTS agent_schema (
       this.db = new SQL.Database();
       this.saver = saver || null;
       this.db.exec(SCHEMA);
+      stampVersion(this.db);
       this._persistTimer = null;
     }
 
@@ -316,6 +385,26 @@ CREATE TABLE IF NOT EXISTS agent_schema (
         // version exist for people who already have a saved database. Every
         // statement is CREATE TABLE IF NOT EXISTS, so existing data is untouched.
         db.db.exec(SCHEMA);
+        // Fail closed on structural damage FIRST (lane 67ch): a corrupt
+        // image is never opened, stamped or repaired; error text is a code
+        // only. The runtime surfaces this as blocked mode and the store on
+        // disk stays byte-for-byte untouched.
+        if (!verifyStoreIntegrity(db.db)) throw new Error('store_integrity_failure');
+        // Version gate (lane 67ch): a database written by a NEWER build is
+        // never read, downgraded or repaired by an older one. Nothing here
+        // has touched data (SCHEMA is CREATE TABLE IF NOT EXISTS only), so
+        // refusing at open leaves the store byte-identical for the newer
+        // build. Error text is a code only: no paths, no contents.
+        const stored = readStoredVersion(db.db);
+        if (stored.state === 'invalid') throw new Error('schema_corrupt_version');
+        if (stored.state === 'ok' && stored.value > DB_SCHEMA_VERSION) throw new Error('schema_from_newer_build');
+        if (stored.state === 'absent') {
+          applyDbMigrations(db.db, 0);
+          stampVersion(db.db);
+        } else if (stored.value < DB_SCHEMA_VERSION) {
+          applyDbMigrations(db.db, stored.value);
+          stampVersion(db.db);
+        }
       }
       return db;
     }
@@ -724,5 +813,9 @@ CREATE TABLE IF NOT EXISTS agent_schema (
     }
   }
 
+  // Statics (lane 67ch): the version constant travels with the class so
+  // tests and the bridge can read the store's schema version without a
+  // second export surface (module.exports is the class itself by contract).
+  LocalDb.DB_SCHEMA_VERSION = DB_SCHEMA_VERSION;
   return LocalDb;
 });

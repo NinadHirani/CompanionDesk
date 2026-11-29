@@ -1,3 +1,38 @@
+## 2026-11-29 - lane67ch: db.js store schema-version + integrity gate (batch 61)
+
+- **Defect (found red-first):** `LocalDb.open()` had no store-level schema-version gate
+  and no structural integrity check. A database written by a NEWER build opened in an
+  older build ran its queries against an unknown schema (missing columns surface as
+  runtime SQL errors; writes can corrupt), and a structurally corrupt image whose
+  version-stamp row became unreadable (index/data mismatch hides the row) would have
+  been treated as "legacy, no stamp" and silently restamped - i.e. corruption
+  "repaired" instead of refused. Fail-closed contract mirrors agent-persistence:
+  a newer version on disk is never read, downgraded or repaired by an older build.
+- **Fix:** dedicated `app_meta` stamp table (deliberately separate from agent_schema:
+  that table and its `version` key belong to the agent persistence layer, whose load()
+  fails closed on any unknown key, so a second owner writing there would break the
+  agent store on every open). On every load: `PRAGMA integrity_check` first - a
+  structurally damaged image refuses with `store_integrity_failure` and is never
+  stamped, opened or repaired; then a version gate: newer than the build refuses with
+  `schema_from_newer_build`, a corrupt stamp refuses with `schema_corrupt_version`,
+  a legacy store (clean integrity, no stamp) is stamped additively, and an older
+  version runs registered additive migrations (`DB_MIGRATIONS` hook, empty today).
+  Fresh databases are stamped in the constructor. Error text is a code only: no
+  paths, no contents. `LocalDb.DB_SCHEMA_VERSION` (currently 1) travels with the
+  class so tests and the bridge can read it without a second export surface.
+- **Tests:** tests/db-schema-version.test.js, 5 tests, red-first (all red before the
+  fix): newer version fails closed; corrupt stamp fails closed; legacy store stamped
+  additively with data preserved; structurally corrupt bytes refuse with
+  `store_integrity_failure`, never flushed; fresh store stamped at open. The corrupt-
+  bytes case was originally exposed by tests/gate2-runtime.test.js (corrupt store must
+  stay blocked with the file byte-for-byte untouched), which the unstamped repair
+  would have silently turned into active mode.
+- **Gates:** focused 5/5; db + persistence neighbors 65/65 (storage, db-persist-
+  durability, chat-history-persist, stage-b-calendar-tool, gradebook, personal,
+  gate2-runtime, gate2-persistence-hardening, db-open-fault-sims, gate2-persistence);
+  full 1990/1984/6 (6 known env fails unchanged); SELFTEST PASS; web build ok;
+  doc-reference-check ok; release-check ok.
+
 ## Lane 67cg (file-output root config: bare-root refusal): the least-privilege root can no longer be the filesystem root itself
 
 - Gap found in src/file-output-config.js: set() validated only absolute-path shape, length and control characters, so a bare filesystem root ("/" or "//") or a bare Windows drive root ("C:\\", "C:/") was accepted. The file_write gate's containment is fullPath = root + '/' + name (the name regex forbids separators), so such a root designated the filesystem root itself as the writable folder: every allowed call would write directly at the system root, defeating the config's stated least-privilege intent. No test pinned either behaviour.
