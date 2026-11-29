@@ -1,3 +1,10 @@
+## M7 lane 67aq (store persist durability): the temp image is fsynced before the atomic rename
+
+- Gap found in src/db.js fsSaver: the atomic swap wrote the temp image with writeFileSync and renamed it WITHOUT ever fsyncing, so a power loss right after the rename could leave the "new" store image with pages the OS never committed, silently replacing a good store with a truncated one. The local-first backup promise (interview Q23) depends on the swap being durable, not just atomic.
+- fsSaver.save now writes the temp image through open/write-loop/fsync/close and commits it with fsyncSync BEFORE the rename. A failing fsync fails closed: persist_failed_write with a sanitized code only, the previous image byte-for-byte intact, the temp file cleaned up.
+- After a successful rename the containing directory is fsynced best-effort so the swap itself survives a power loss; platforms that refuse fsync on a directory fd (Windows) swallow the attempt by design.
+- 3 red-first offline fault sims in the new tests/db-persist-durability.test.js (fsync before first rename; failing fsync fails closed with the old image intact and no temp lingering; a directory fsync follows the swap, distinguished by fd type). One existing test updated for the changed write call: tests/gate2-saver-failsafe.test.js's ENOSPC sim now fires on writeSync, the call the saver actually makes, same intent (sanitized non-rename write failure, intact target, no temp leftover). Focused 4/4 + 3/3; full suite 1845/1845; benchmark selftest PASS; web build clean; npm audit --omit=dev 0 vulnerabilities.
+
 ## M7 lane 67ap (local model reliability): an out-of-contract model list degrades to ollama_down instead of throwing
 
 - Gap found in src/model-selection.js: resolveModelSelection guarded list.models === null, but any other out-of-contract result (undefined from a broken loader, a non-array value) reached list.models.map and threw mid-resolution, killing the whole ask path instead of degrading.
