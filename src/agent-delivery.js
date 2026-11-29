@@ -29,13 +29,21 @@
 //     bounded printable string before it is reported. A sink that throws
 //     is caught: the record stays undelivered and the drain stops with the
 //     code sink_error.
-//   - The drain stops at the first failure: records after a failed one stay
-//     unread and are picked up by a later drain.
+//   - The drain stops at the first TRANSIENT failure (a sink throw, a sink
+//     refusal or invalid verdict, or a failed acknowledgment): records after
+//     it stay unread and are picked up by a later drain.
+//   - A malformed record is a record-local PERMANENT fault, not a channel
+//     fault: it is refused unread (never reaches the sink, the desk is not
+//     mutated), SKIPPED, and reported as refusedInvalid. Skipping it cannot
+//     block the queue head forever: drains are oldest-first, so stopping on
+//     a refused record would re-refuse it on every later drain and starve
+//     every record behind it.
 //   - The batch is bounded: at most maxBatch records per drain. The wiring
 //     default is 10; a caller may only lower it.
-//   - A malformed record is refused unread (record_invalid) before it can
-//     reach the sink, even from a desk-shaped source that does not
-//     validate its own records.
+//   - A malformed record is refused unread before it can reach the sink,
+//     even from a desk-shaped source that does not validate its own
+//     records, and is skipped and counted (refusedInvalid) instead of
+//     stopping the drain.
 
 const ALLOWED = ['id', 'title', 'body', 'priority', 'createdAt'];
 const ID_RE = /^ntf-\d{6}$/;
@@ -90,13 +98,14 @@ function createDeliveryBridge({ notifications, sink, maxBatch } = {}) {
       n = Math.min(limit, cap);
     }
     const pending = notifications.pending();
-    if (!Array.isArray(pending)) return { ok: true, delivered: 0, stopped: 'desk_invalid', remainingPending: 0 };
+    if (!Array.isArray(pending)) return { ok: true, delivered: 0, refusedInvalid: 0, stopped: 'desk_invalid', remainingPending: 0 };
     const batch = pending.slice(0, n);
     let delivered = 0;
+    let refusedInvalid = 0;
     let stopped = null;
     for (const rec of batch) {
       const copy = deliverableCopy(rec);
-      if (!copy) { stopped = 'record_invalid'; break; }
+      if (!copy) { refusedInvalid += 1; continue; }
       let verdict;
       try { verdict = sink(copy); } catch (e) { stopped = 'sink_error'; break; }
       if (verdict === null || typeof verdict !== 'object' || Array.isArray(verdict)) { stopped = 'sink_invalid'; break; }
@@ -105,7 +114,7 @@ function createDeliveryBridge({ notifications, sink, maxBatch } = {}) {
       if (!ack || ack.ok !== true) { stopped = 'ack_failed'; break; }
       delivered += 1;
     }
-    return { ok: true, delivered, stopped, remainingPending: pending.length - delivered };
+    return { ok: true, delivered, refusedInvalid, stopped, remainingPending: pending.length - delivered };
   }
 
   return { drain, maxBatch: cap };
