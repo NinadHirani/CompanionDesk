@@ -42,3 +42,37 @@ test('a start after a synchronous engine failure works again', () => {
   assert.equal(res.ok, true, 'a retry must not be refused as already_speaking');
   assert.equal(m.isSpeaking(), true);
 });
+
+// Lane 67bu: the same wedge class on the stop path. stop() flips the phase
+// to cancelled, then calls engine.cancel() and only afterwards fires
+// onSettled. An engine whose cancel throws synchronously would propagate a
+// raw exception to the caller and never settle, wedging the visible
+// playback state exactly the way the speak throw once wedged the phase.
+test('a synchronous engine cancel failure must not wedge the machine', () => {
+  const settledCalls = [];
+  let throwing = true;
+  const handlers = [];
+  const engine = {
+    speak(t, h) { handlers.push(h); },
+    cancel() { if (throwing) throw new Error('cancel refused synchronously'); },
+  };
+  const m = createSpeechOutput({
+    engine, enabled: () => true, now: () => 0,
+    onSettled: (s) => settledCalls.push(s),
+  });
+  const started = m.start('hello', { userInitiated: true });
+  assert.equal(started.ok, true);
+  let res;
+  assert.doesNotThrow(() => { res = m.stop(); }, 'stop must not propagate an engine.cancel throw');
+  assert.equal(m.isSpeaking(), false, 'the machine must not stay in the speaking phase');
+  assert.equal(m.state().phase, 'cancelled', "the machine's own terminal decision stands");
+  assert.equal(settledCalls.length, 1, 'onSettled fires exactly once despite the engine throw');
+  // The machine's terminal decision must not resurrect from the engine.
+  handlers[0].onEnd();
+  assert.equal(m.state().phase, 'cancelled');
+  // A later start must work again: nothing is wedged.
+  throwing = false;
+  const again = m.start('second', { userInitiated: true });
+  assert.equal(again.ok, true, 'a retry must not be refused as already_speaking');
+  assert.equal(m.isSpeaking(), true);
+});

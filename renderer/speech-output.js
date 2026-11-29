@@ -163,7 +163,20 @@ function createSpeechOutput({ engine, enabled, now, maxText, onSettled } = {}) {
       if (phase !== 'speaking') return { ok: false, reason: 'nothing_speaking' };
       phase = 'cancelled';
       endedAt = t();
-      engine.cancel(); // the machine's phase is already terminal, so the engine's cancel callbacks cannot resurrect it
+      // The machine's phase is already terminal, so the engine's cancel
+      // callbacks cannot resurrect it (lane 67bu): the same totality rule
+      // the speak path follows (engine.speak can throw synchronously and
+      // must not wedge the machine) applies to engine.cancel. The machine's
+      // own decision stands, the settle still fires exactly once, and the
+      // raw engine failure is never propagated to the caller; there is no
+      // allowlisted code for a failed engine cancel and none is invented.
+      try {
+        engine.cancel();
+      } catch (e) {
+        // Swallowed deliberately: the phase is terminal, the late engine
+        // callbacks are already dead, and onSettled below resets the
+        // caller's visible state either way.
+      }
       if (settled) settled(state());
       return { ok: true, state: state() };
     }
