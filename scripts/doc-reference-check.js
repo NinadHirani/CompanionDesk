@@ -21,6 +21,10 @@
 // and prompts files, and a renamed file breaks `bash scripts/build-web.sh`
 // and the CI step that runs it. Paths under web/ (build output) and
 // node_modules/ (installed dependencies) are skipped by design.
+// Lane 67bb (29 Nov 2026) extends it to the web-wrap module list: a
+// wrapped src file that no longer exists, a require key pointing at a
+// module that is neither wrapped nor copied into web/core, and a module
+// both wrapped and separately copied all drift the bundle silently.
 // Nothing here builds, signs, publishes or distributes anything; it reads
 // files and reports, so a renamed script or moved doc cannot silently
 // break the documented install path before a release.
@@ -145,6 +149,69 @@ function checkBuildScript({ root, scriptPath }) {
   return { ok: problems.length === 0, problems };
 }
 
+const WRAP_SCRIPT = 'scripts/web-wrap.js';
+const WRAP_SRC = /src:\s*'([^']+)'/g;
+const WRAP_REQUIRES = /'(\.\/[\w.-]+)':\s*'/g;
+const PATH_SPLIT = /(?:^|\s)src\/([\w./-]+\.js)(?=\s|$)/g;
+
+function webCoreCopies({ root, buildScriptPath }) {
+  const rel = buildScriptPath || BUILD_SCRIPT;
+  const copied = new Set();
+  let text;
+  try {
+    text = fs.readFileSync(path.join(root, rel), 'utf8');
+  } catch (e) {
+    return copied;
+  }
+  const logical = text.replace(/\\\n/g, ' ');
+  for (const line of logical.split('\n')) {
+    if (!/^\s*cp\s+/.test(line)) continue;
+    const tokens = line.trim().split(/\s+/).slice(1);
+    if (tokens.length < 2) continue;
+    const dest = tokens[tokens.length - 1];
+    if (!dest.startsWith('web/core')) continue;
+    for (const token of tokens.slice(0, -1)) {
+      const m = token.match(/^src\/(.+\.js)$/);
+      if (m) copied.add('src/' + m[1]);
+    }
+  }
+  return copied;
+}
+
+function checkWebWrap({ root, wrapScriptPath }) {
+  const rel = wrapScriptPath || WRAP_SCRIPT;
+  let text;
+  try {
+    text = fs.readFileSync(path.join(root, rel), 'utf8');
+  } catch (e) {
+    // A repo without the wrap script has nothing to validate here; the
+    // web build reference check (67ba) already covers its invocation.
+    return { ok: true, problems: [] };
+  }
+  const copied = webCoreCopies({ root });
+  const problems = [];
+  const wrapped = new Set();
+  for (const m of text.matchAll(WRAP_SRC)) {
+    const src = m[1];
+    wrapped.add(src);
+    if (!fs.existsSync(path.join(root, src))) {
+      problems.push(rel + ' wraps "' + src + '", which does not exist');
+      continue;
+    }
+    if (copied.has(src)) {
+      problems.push(rel + ' and ' + (BUILD_SCRIPT) + ' both ship "' + src + '" into web/core');
+    }
+  }
+  for (const m of text.matchAll(WRAP_REQUIRES)) {
+    const key = m[1];
+    const candidate = 'src/' + key.slice(2) + '.js';
+    if (wrapped.has(candidate) || copied.has(candidate)) continue;
+    if (fs.existsSync(path.join(root, candidate)) && copied.has(candidate)) continue;
+    problems.push(rel + ' requires "' + key + '", which is neither wrapped nor copied into web/core');
+  }
+  return { ok: problems.length === 0, problems };
+}
+
 function checkWorkflows({ files, root, scripts }) {
   const problems = [];
   for (const rel of files || []) {
@@ -212,6 +279,8 @@ function run({ out }) {
   result.problems.push.apply(result.problems, workflowResult.problems);
   const buildScriptResult = checkBuildScript({ root });
   result.problems.push.apply(result.problems, buildScriptResult.problems);
+  const webWrapResult = checkWebWrap({ root });
+  result.problems.push.apply(result.problems, webWrapResult.problems);
   result.ok = result.problems.length === 0;
   if (result.ok) {
     (out || console).log('doc references ok (' + DOC_FILES.length + ' files, ' + Object.keys(pkg.scripts || {}).length + ' scripts, build config ok, ' + WORKFLOW_FILES.length + ' workflows, web build ok)');
@@ -222,7 +291,7 @@ function run({ out }) {
   return 1;
 }
 
-module.exports = { checkReferences, checkBuildConfig, checkBuildScript, checkWorkflows, collectRefs, DOC_FILES, WORKFLOW_FILES };
+module.exports = { checkReferences, checkBuildConfig, checkBuildScript, checkWebWrap, checkWorkflows, collectRefs, DOC_FILES, WORKFLOW_FILES };
 
 if (require.main === module) {
   process.exit(run({}));
