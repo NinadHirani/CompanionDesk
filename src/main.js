@@ -61,7 +61,7 @@ const { createDisplayDelivery } = require('./agent-display-delivery');
 const { createRunDriver } = require('./agent-run-driver');
 const { createApprovalSurface } = require('./approval-dialog');
 const { createRunEntry } = require('./agent-run-entry');
-const { SCHEDULING_TOOL_DEFINITION } = require('./agent-tool-scheduling');
+const { SCHEDULING_TOOL_DEFINITION, createSchedulingTool } = require('./agent-tool-scheduling');
 const { FILE_ACCESS_TOOL_DEFINITION, createFileAccessTool } = require('./agent-tool-file-access');
 const { CONNECTORS_TOOL_DEFINITION, createConnectorsTool } = require('./agent-tool-connectors');
 const { FILE_OUTPUT_TOOL_DEFINITION, createFileOutputTool } = require('./agent-tool-file-output');
@@ -264,6 +264,7 @@ let agentAudit = null;
   let agentApprovalSurface = null;
 let agentOrchestrator = null;
 let agentNotifications = null;
+let agentScheduling = null;
 let agentScheduler = null;
 let schedulerSurface = null;
 // Main-owned notification display store (blueprint 3j.3): separate from the
@@ -546,6 +547,17 @@ async function init() {
       // means a fresh one-time approval is required for every call - a
       // standing grant can never authorize it.
       agentRegistry.define(SCHEDULING_TOOL_DEFINITION);
+      // Stage B enable completion (29 Nov 2026, under Ninad's standing
+      // authorization): the scheduling tool INSTANCE is wired here, built
+      // exactly as the enable test's reference stack builds it - the runtime
+      // stack's schedule book and the persistence layer's durable audit
+      // writer. Registration (26 Nov) alone left the registered definition
+      // without an executor for a future plan-forming site to reach for.
+      // Nothing executes until that site exists (requestRun still has no
+      // caller in this build), the sensitive class still demands a fresh
+      // one-time approval bound to the exact arguments for every call, and
+      // the tool stays creation-only, reminder-scope-only.
+      agentScheduling = createSchedulingTool({ clock: () => Date.now(), book: stack.schedules, audit: stack.durableAudit });
       // Gate 4 file-access gate (approved by Ninad on 26 Nov 2026): the
       // second registered tool, mirroring the scheduling gate's enable step.
       // Registration alone lets no run start: requestRun still has no

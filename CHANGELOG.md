@@ -1,3 +1,39 @@
+## 2026-11-29 - lane68ad: run-driver Stage B review + schedule_create enable completion
+
+- **Stage B review (read end to end, gates reopened 29 Nov):** the approval
+  mechanics chain is CLEAN under the concrete-defect bar - the policy engine's
+  seven-step deny-by-default order (stop -> unknown -> forbidden -> bad args ->
+  grant -> expiry -> per-call approval) is enforced with verify-never-consume
+  at the door; the approval desk binds one action to a SHA-256 digest of the
+  exact tool and args, one-time consume, 2-minute default TTL, secure-random
+  ids with a fail-closed null when randomness is unavailable, non-plain args
+  refused in both request and verify, and hydrate invalidates pending
+  approvals so nothing survives a restart usable; the orchestrator pauses for
+  approval before execution, re-verifies exact tool+args on resume, consumes
+  the approval exactly once immediately before the step runs, sends a denied
+  authorization to an audited abort, sends a retry on a consumed approval back
+  to the approval pause instead of re-executing, and poisons itself on ANY
+  audit append failure; the run driver stays the only main-side caller with a
+  fire-and-forget Stage C approval hook that never changes a run outcome, and
+  the runtime rebuilds a fresh stack on recovery. No red-first defect found in
+  the read set this pass.
+- **One concrete gap fixed (red-first proven):** the schedule_create
+  definition was registered 26 Nov but the tool INSTANCE was never wired in
+  main.js - the registered tool had no executor for a future plan-forming site
+  to reach for, unlike the other four registered tools. main.js now
+  instantiates `createSchedulingTool({ clock, book: stack.schedules, audit:
+  stack.durableAudit })` right after the registration literal, exactly as the
+  enable test's reference stack builds it. Nothing executes until the
+  plan-forming site exists (requestRun still has no caller in this build);
+  the sensitive class still demands a fresh one-time approval bound to the
+  exact arguments per call, and the tool stays creation-only,
+  reminder-scope-only, creation-only, with the durable audit entry after the
+  create.
+- **Tests:** tests/gate2-scheduling-enable.test.js extended red-first with
+  three structural assertions (main instantiates the tool with the runtime
+  schedule book and the durable audit writer); the gate passes 9/9. Full suite
+  2042 pass / 0 fail; selftest PASS; doc-reference-check ok; release-check ok.
+
 ## 2026-11-29 - lane68ac: M7 capture engine orchestration core (gates reopened)
 
 - **Change:** The engine that drives the M7 screen-observation stack now exists
