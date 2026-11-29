@@ -16,6 +16,7 @@
   var MAX_ROOT_LENGTH = 512;
   // An absolute POSIX path, or a Windows drive-letter path (C:\ or C:/).
   var ABSOLUTE_PATH = /^([A-Za-z]:[\/\\]|\/)/;
+  var BARE_ROOT = /^(\/\/|\/|[A-Za-z]:[\/\\])$/;
   var CONTROL = /[\u0000-\u001f\u007f]/;
 
   function createFileOutputRootConfig(opts) {
@@ -44,6 +45,12 @@
       if (!trimmed.length || trimmed.length > MAX_ROOT_LENGTH) return { ok: false, reason: 'bad_root' };
       if (CONTROL.test(trimmed)) return { ok: false, reason: 'bad_root' };
       if (!ABSOLUTE_PATH.test(trimmed)) return { ok: false, reason: 'bad_root' };
+      // A bare filesystem root ("/", "//") or a bare Windows drive root
+      // ("C:\\", "C:/") is still an absolute path, but designating it as
+      // the writable folder defeats the gate's containment: every allowed
+      // call would land directly at the system root (lane 67cg). A real
+      // folder path one level deeper keeps storing exactly as before.
+      if (BARE_ROOT.test(trimmed)) return { ok: false, reason: 'bare_root_refused' };
       try { setSetting('file_output_root', trimmed); } catch (e) { return { ok: false, reason: 'setting_failed' }; }
       return { ok: true, configured: true, root: trimmed };
     }
