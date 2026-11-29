@@ -1,3 +1,28 @@
+## 2026-11-29 - lane68as: companion multi-model routing
+
+- **Scope:** the companion's multi-model intelligence routing
+  (src/companion-model-router.js + tests), foundation item 13 of section 18
+  in Ninad's 29 Nov spec, over an injected model registry (model-selection
+  health probes keep their own lane).
+- **Local first:** the smallest sufficient healthy local model wins; cloud is
+  only ever considered when models.cloudFallback is configured, and a
+  local-only failure refuses honestly (no_local_available) instead of
+  silently reaching for the cloud.
+- **Context-window awareness and health fallback:** oversized requests skip a
+  model with the reason recorded; unhealthy models are skipped with the
+  reason recorded; every decision carries considered[] so the chain is
+  transparent.
+- **Cost-conscious:** free tiers before paid; a paid model whose estimated
+  request cost exceeds models.maxCostPerRequestUsd is refused
+  (cost_cap_exceeded), never spent silently.
+- **Manual override:** an owner-set override is respected while healthy and
+  fitting; an unhealthy or overflowing override is reported honestly
+  (override_unhealthy / override_context_overflow), never silently
+  substituted.
+- **Tests:** tests/companion-model-router.test.js (6 cases): local-first,
+  context windows, health fallback chain, no-cloud-without-config,
+  cost cap, manual override.
+
 ## 2026-11-29 - lane68aq: companion permission and privacy framework
 
 - **Scope:** the companion's permission/privacy framework

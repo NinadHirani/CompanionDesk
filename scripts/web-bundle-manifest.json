@@ -113,6 +113,10 @@
       "reason": "Companion memory architecture: desktop-only module, not wrappable for the web bundle."
     },
     {
+      "file": "companion-model-router.js",
+      "reason": "Companion multi-model routing: desktop-only module, not wrappable for the web bundle."
+    },
+    {
       "file": "companion-personality.js",
       "reason": "Companion personality/behavior policy: desktop-only module, not wrappable for the web bundle."
     },
