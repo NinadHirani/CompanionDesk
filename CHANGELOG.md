@@ -1,3 +1,26 @@
+## 2026-11-29 - lane68an: companion voice architecture integration
+
+- **Scope:** the companion's voice contract layer (src/companion-voice.js +
+  tests), foundation item 10 of section 18 in Ninad's 29 Nov spec, composing
+  injected STT/TTS/wake engines (whisper, recorder and speech-output keep
+  their own lanes; nothing is hardwired here).
+- **Text always available:** the session always holds a text channel; voice is
+  additive and off by default, and refusals name it (voice_disabled) without
+  closing text.
+- **No covert recording:** capture happens only on an explicit request (the
+  mic button) or while push-to-talk is actively held; PTT configured but not
+  held refuses (ptt_required), a non-PTT session without an explicit request
+  refuses (not_listening), and isListening() is the visible indicator.
+- **Interrupt and switching:** stopSpeaking() cancels playback mid-utterance
+  through the engine's stop hook; transcribe/speak are both callable whenever
+  voice is on.
+- **Wake double gate:** the config flag AND a constructed engine from
+  src/wake-word-engine.js; the bridge routes scored frames through the engine
+  (cooldown and threshold intact) to the detection callback. Refuses cleanly
+  at either gate (wake_disabled / wake_engine_missing).
+- **Tests:** tests/companion-voice.test.js (4 cases): text-first defaults,
+  engine wiring + interrupt, no-covert-recording + PTT, wake gates + bridge.
+
 ## 2026-11-29 - lane68am: companion context and device-awareness abstractions
 
 - **Scope:** the companion's context/device-awareness abstractions
