@@ -86,5 +86,31 @@
     return 'memory: refused (' + (r.error || 'unknown') + ')' + detail;
   }
 
-  return { shapeItems, shapeSearch, shapeOutcome, MAX_ITEMS, MAX_RESULTS };
+  // Lane 68ax (interview Q2): the pause/clear control shaping for the memory
+  // dashboard. Input is the pause record the session reports (the
+  // memory-pause contract: { ok, paused, reason, since, error? }); output is
+  // one human line plus the single next action the button offers. The
+  // fail-closed rule from memory-pause holds here too: a malformed or
+  // unreadable pause state still reads capture-on (never silently paused),
+  // but the line says the state was unreadable instead of hiding it.
+  // Reason and since are clipped to the memory-pause bounds, never dropped.
+  function shapePauseControl(state) {
+    if (!state || typeof state !== 'object' || Array.isArray(state) || typeof state.paused !== 'boolean') {
+      return { ok: false, error: 'bad_input', line: null, action: null };
+    }
+    const clip = (v, n) => (typeof v === 'string' ? (v.length > n ? v.slice(0, n) : v) : null);
+    if (state.paused) {
+      const since = clip(state.since, 40);
+      const reason = clip(state.reason, 200);
+      let line = 'memory capture: paused';
+      if (since) line += ' since ' + since;
+      if (reason) line += ' (' + reason + ')';
+      return { ok: true, line, action: 'resume' };
+    }
+    let line = 'memory capture: on';
+    if (state.error) line += ' (pause state unreadable)';
+    return { ok: true, line, action: 'pause' };
+  }
+
+  return { shapeItems, shapeSearch, shapeOutcome, shapePauseControl, MAX_ITEMS, MAX_RESULTS };
 });
