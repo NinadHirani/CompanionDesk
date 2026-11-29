@@ -154,3 +154,123 @@ test('keyless public connectors connect without a credential reference', () => {
   const secreted = c.connect('openalex', { scopes: ['works.read'], userInitiated: true, credentialRef: 'vault:oa-cred' });
   assert.equal(secreted.ok, true, 'a ref stays accepted when one is given');
 });
+
+// ---- batch 67aj (29 Nov 2026): restore() all-or-nothing atomicity ----
+// A snapshot is validated completely before anything mutates. A failed
+// restore leaves the catalog exactly as it was, including no audit entries
+// and no partially restored custom definitions; a valid snapshot restores
+// deterministically (same snapshot in, same catalog out, every time).
+
+function customDef(id, over) {
+  return Object.assign({ id: id, name: 'Custom ' + id, auth: 'api_key', scopes: [{ name: 'x.read', class: 'read_only' }] }, over || {});
+}
+
+function assertUntouched(c, beforeAudit, beforeCustomCount) {
+  assert.equal(c.state('rss'), 'discovered', 'the failed restore left no state behind');
+  assert.deepEqual(c.snapshot(), { states: [], grants: [], customs: c.snapshot().customs }, 'snapshot stays self-consistent');
+  assert.equal(c.audit().length, beforeAudit, 'a refused restore appends no audit entries');
+  assert.equal(c.snapshot().customs.length, beforeCustomCount, 'a failed restore added no custom definitions');
+}
+
+test('restore is all-or-nothing: one invalid record refuses the whole snapshot', () => {
+  const c = cc.createConnectorCatalog({ clock: () => 9 });
+  const beforeAudit = c.audit().length;
+  const snap = {
+    states: [{ id: 'rss', state: 'connected' }, { id: 'github', state: 'laser-mode' }],
+    grants: [{ id: 'rss', scopes: ['feed.read'] }],
+  };
+  const r = c.restore(snap);
+  assert.equal(r.ok, false);
+  assert.ok(r.problems.includes('bad_state'));
+  assertUntouched(c, beforeAudit, 0);
+});
+
+test('restore rejects duplicate state entries atomically, last-wins is gone', () => {
+  const c = cc.createConnectorCatalog({ clock: () => 9 });
+  const beforeAudit = c.audit().length;
+  const r = c.restore({ states: [{ id: 'rss', state: 'connected' }, { id: 'rss', state: 'disconnected' }], grants: [{ id: 'rss', scopes: ['feed.read'] }] });
+  assert.equal(r.ok, false);
+  assert.ok(r.problems.includes('duplicate_state'));
+  assertUntouched(c, beforeAudit, 0);
+});
+
+test('restore rejects duplicate grant entries atomically', () => {
+  const c = cc.createConnectorCatalog({ clock: () => 9 });
+  const beforeAudit = c.audit().length;
+  const r = c.restore({ states: [{ id: 'rss', state: 'connected' }], grants: [{ id: 'rss', scopes: ['feed.read'] }, { id: 'rss', scopes: ['feed.read'] }] });
+  assert.equal(r.ok, false);
+  assert.ok(r.problems.includes('duplicate_grant'));
+  assertUntouched(c, beforeAudit, 0);
+});
+
+test('restore rejects duplicate custom ids within one snapshot atomically', () => {
+  const c = cc.createConnectorCatalog({ clock: () => 9 });
+  const beforeAudit = c.audit().length;
+  const r = c.restore({ states: [], grants: [], customs: [customDef('my-tool'), customDef('my-tool', { name: 'My Tool Two' })] });
+  assert.equal(r.ok, false);
+  assert.ok(r.problems.includes('duplicate_custom'));
+  assertUntouched(c, beforeAudit, 0);
+  assert.equal(c.list().some(e => e.id === 'my-tool'), false);
+});
+
+test('a partially valid snapshot adds no custom definitions: good custom + bad state refuses everything', () => {
+  const c = cc.createConnectorCatalog({ clock: () => 9 });
+  const beforeAudit = c.audit().length;
+  const r = c.restore({ states: [{ id: 'rss', state: 'connected' }, { id: 'nope', state: 'connected' }], grants: [{ id: 'rss', scopes: ['feed.read'] }], customs: [customDef('my-tool')] });
+  assert.equal(r.ok, false);
+  assert.ok(r.problems.includes('unknown_connector'));
+  assertUntouched(c, beforeAudit, 0);
+  assert.equal(c.list().some(e => e.id === 'my-tool'), false, 'the valid custom is not kept while the snapshot fails');
+});
+
+test('a good custom plus a connected state without grants refuses the whole restore', () => {
+  const c = cc.createConnectorCatalog({ clock: () => 9 });
+  const beforeAudit = c.audit().length;
+  const r = c.restore({ states: [{ id: 'rss', state: 'connected' }], grants: [], customs: [customDef('my-tool')] });
+  assert.equal(r.ok, false);
+  assert.ok(r.problems.includes('connection_without_grants'));
+  assertUntouched(c, beforeAudit, 0);
+  assert.equal(c.list().some(e => e.id === 'my-tool'), false);
+});
+
+test('restore replaces a stale in-memory grant when the snapshot disconnects that connector', () => {
+  const c = cc.createConnectorCatalog({ clock: () => 9 });
+  assert.equal(c.connect('rss', { scopes: ['feed.read'], userInitiated: true, credentialRef: 'keychain:rss-1' }).ok, true);
+  const r = c.restore({ states: [{ id: 'rss', state: 'disconnected' }], grants: [] });
+  assert.equal(r.ok, true, JSON.stringify(r.problems));
+  assert.equal(c.state('rss'), 'disconnected');
+  assert.equal(c.authorizeCall('rss', 'feed.read').allowed, false, 'the stale grant is cleared with the state');
+  assert.deepEqual(c.snapshot().grants, [], 'no orphan grant survives the restore');
+});
+
+test('restore is deterministic: the same valid snapshot twice yields the same catalog', () => {
+  const snap = JSON.parse(JSON.stringify((() => {
+    const c = cc.createConnectorCatalog({ clock: () => 7 });
+    assert.equal(c.connect('github', { scopes: ['repos.read'], userInitiated: true, credentialRef: 'keychain:gh-1' }).ok, true);
+    return c;
+  })().snapshot()));
+  const a = cc.createConnectorCatalog({ clock: () => 9 });
+  const b = cc.createConnectorCatalog({ clock: () => 9 });
+  assert.equal(a.restore(snap).ok, true);
+  assert.equal(a.restore(snap).ok, true, 'a valid snapshot re-restores cleanly');
+  assert.equal(b.restore(snap).ok, true);
+  assert.deepEqual(a.snapshot(), b.snapshot(), 'restore outcome depends only on the snapshot');
+  assert.equal(a.authorizeCall('github', 'repos.read').allowed, true);
+  assert.equal(b.authorizeCall('github', 'repos.read').allowed, true);
+});
+
+test('a valid restore audits exactly the states it applied; customs restore with their grants', () => {
+  const c = cc.createConnectorCatalog({ clock: () => 9 });
+  const beforeAudit = c.audit().length;
+  const snap = { states: [{ id: 'rss', state: 'connected' }], grants: [{ id: 'rss', scopes: ['feed.read'] }], customs: [customDef('my-tool')] };
+  const r = c.restore(snap);
+  assert.equal(r.ok, true, JSON.stringify(r.problems));
+  assert.equal(c.state('rss'), 'connected');
+  assert.equal(c.list().some(e => e.id === 'my-tool'), true, 'a fully valid snapshot restores its customs');
+  assert.equal(c.connect('my-tool', { scopes: ['x.read'], userInitiated: true }).reason, 'credential_ref_required', 'a restored custom still gates connect behind the user and a vault ref');
+  const log = c.audit();
+  assert.equal(log.length, beforeAudit + 1, 'one accepted state change, one audit entry');
+  assert.equal(log[log.length - 1].action, 'restore');
+  assert.equal(log[log.length - 1].id, 'rss');
+  assert.deepEqual(log[log.length - 1].scopes, ['feed.read']);
+});

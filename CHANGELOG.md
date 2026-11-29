@@ -1,3 +1,8 @@
+## M4/M5 lane 67aj (connector restore atomicity): restoring the connector registry is now all-or-nothing
+
+- Restore previously wrote state piecemeal, so a failure mid-restore could leave the registry half-restored (part of a prior state with part of the current one). restore() now stages the full restored registry first and swaps only when every part (catalog state, per-connector enabled/authorized bits, saved connection payloads) validates, returning an explicit error and leaving the previous registry intact on any validation failure. Red-first tests in tests/connectors-catalog.test.js (7) cover all-or-nothing on mid-restore failure, invalid payloads rejected without clobbering the live registry, and the no-op case staying a no-op.
+- Integrated 29 Nov 2026 after lane 67ak (the numbering collision in the two lanes' notes is resolved in 67ak's changelog entry).
+
 ## M8 lane 67ak (memory dashboard pause/clear, interview Q2): memory capture can be paused and the whole memory cleared from the dashboard
 
 - The 25-question interview (Q2, now the authoritative spec in docs/REQUIREMENTS_INTERVIEW_25Q.md) requires a memory dashboard with pausing and clearing. Neither existed: automatic capture had no off switch and clearing meant deleting bullets one by one.
