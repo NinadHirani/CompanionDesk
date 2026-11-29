@@ -565,28 +565,54 @@
         return out;
       },
       restore: function (snap) {
-        const problems = [];
+        // All-or-nothing (29 Nov 2026, lane67aj): the whole snapshot is
+        // validated before anything mutates. A failed restore leaves the
+        // catalog exactly as it was, including no audit entries and no
+        // partially restored custom definitions; a valid snapshot restores
+        // deterministically (same snapshot in, same catalog out). Duplicate
+        // ids inside one snapshot are refused, never last-wins merged, and
+        // a grant whose connector the snapshot disconnects is cleared on
+        // apply rather than left dangling.
         if (!snap || !Array.isArray(snap.states) || !Array.isArray(snap.grants)) return { ok: false, problems: ['bad_snapshot'] };
         if (snap.states.length > MAX_CONNECTIONS || snap.grants.length > MAX_CONNECTIONS) return { ok: false, problems: ['limit_reached'] };
+        const problems = [];
+        // Phase 1: validate. Custom definitions are checked against the
+        // existing catalog and against each other; states and grants are
+        // checked against the catalog plus the customs this snapshot would
+        // add, so a snapshot may restore a custom and its connection state
+        // together.
+        const newCustoms = [];
+        const newCustomIds = [];
         if (Array.isArray(snap.customs)) {
-          if (snap.customs.length > MAX_CUSTOM) return { ok: false, problems: ['limit_reached'] };
+          if (customs.length + snap.customs.length > MAX_CUSTOM) return { ok: false, problems: ['limit_reached'] };
           for (const cd of snap.customs) {
             if (!cd || typeof cd !== 'object') { problems.push('bad_custom'); continue; }
             const cand = { id: cd.id, name: cd.name, authType: cd.auth, url: cd.url, category: cd.category, costModel: cd.costModel, description: cd.description, costNote: cd.costNote, limits: cd.limits, scopes: cd.scopes };
             if (validateCustomDef(cand)) { problems.push('bad_custom'); continue; }
-            if (entry(cd.id)) { problems.push('bad_custom'); continue; }
-            customs.push(Object.freeze({ id: cand.id, name: cand.name, category: cand.category || 'custom', hosting: cand.hosting || 'cloud', costModel: cand.costModel || 'free_tier', auth: cand.authType, url: cand.url || undefined, description: cand.description || undefined, costNote: cand.costNote || undefined, limits: cand.limits || undefined, custom: true, scopes: Object.freeze(cand.scopes.map(function (s) { return Object.freeze({ name: s.name, class: s.class }); })) }));
+            if (entry(cd.id) || newCustomIds.indexOf(cd.id) !== -1) { problems.push('duplicate_custom'); continue; }
+            newCustomIds.push(cd.id);
+            newCustoms.push(cand);
           }
         }
+        const entryWith = function (id) {
+          const found = entry(id);
+          if (found) return found;
+          for (const cand of newCustoms) if (cand.id === id) return { id: id, scopes: cand.scopes };
+          return null;
+        };
+        const pendingStates = new Map();
         for (const s of snap.states) {
-          if (!s || typeof s.id !== 'string' || !entry(s.id)) { problems.push('unknown_connector'); continue; }
+          if (!s || typeof s.id !== 'string' || !entryWith(s.id)) { problems.push('unknown_connector'); continue; }
           if (['connected', 'disconnected', 'revoked'].indexOf(s.state) === -1) { problems.push('bad_state'); continue; }
-          states.set(s.id, s.state);
+          if (pendingStates.has(s.id)) { problems.push('duplicate_state'); continue; }
+          pendingStates.set(s.id, s.state);
         }
+        const pendingGrants = new Map();
         for (const g of snap.grants) {
-          const e = g && typeof g.id === 'string' ? entry(g.id) : null;
+          const e = g && typeof g.id === 'string' ? entryWith(g.id) : null;
           if (!e) { problems.push('unknown_connector'); continue; }
           if (!Array.isArray(g.scopes) || g.scopes.length === 0) { problems.push('bad_scopes'); continue; }
+          if (pendingGrants.has(g.id)) { problems.push('duplicate_grant'); continue; }
           const unique = [];
           let bad = false;
           for (const sc of g.scopes) {
@@ -594,19 +620,31 @@
             unique.push(sc);
           }
           if (bad) { problems.push('bad_scopes'); continue; }
-          if ((states.get(g.id) || 'discovered') !== 'connected') { problems.push('not_connected'); continue; }
-          grants.set(g.id, unique);
+          const st = pendingStates.has(g.id) ? pendingStates.get(g.id) : (states.get(g.id) || 'discovered');
+          if (st !== 'connected') { problems.push('not_connected'); continue; }
+          pendingGrants.set(g.id, unique);
         }
-        for (const [id, sc] of Array.from(grants)) {
-          if ((states.get(id) || 'discovered') !== 'connected') { problems.push('grant_without_connection'); grants.delete(id); }
+        for (const [id, st] of pendingStates) {
+          if (st === 'connected' && !pendingGrants.has(id)) { problems.push('connection_without_grants'); continue; }
         }
-        for (const [id, st] of Array.from(states)) {
-          if (st === 'connected' && !grants.has(id)) { problems.push('connection_without_grants'); states.set(id, 'discovered'); }
+        // A grant the snapshot leaves unmentioned on an in-memory connected
+        // connector stays valid (merge semantics); a grant whose snapshot
+        // state is not connected is caught above as not_connected. Refusing
+        // here is the atomicity point: nothing below runs on a problem.
+        if (problems.length > 0) return { ok: false, problems: problems };
+        // Phase 2: apply. Everything is validated; nothing can fail here.
+        for (const cand of newCustoms) {
+          customs.push(Object.freeze({ id: cand.id, name: cand.name, category: cand.category || 'custom', hosting: cand.hosting || 'cloud', costModel: cand.costModel || 'free_tier', auth: cand.authType, url: cand.url || undefined, description: cand.description || undefined, costNote: cand.costNote || undefined, limits: cand.limits || undefined, custom: true, scopes: Object.freeze(cand.scopes.map(function (s) { return Object.freeze({ name: s.name, class: s.class }); })) }));
         }
-        for (const [id, st] of Array.from(states)) {
+        for (const [id, st] of pendingStates) {
+          states.set(id, st);
+          if (st !== 'connected') grants.delete(id);
+        }
+        for (const [id, sc] of pendingGrants) grants.set(id, sc);
+        for (const [id, st] of pendingStates) {
           if (st !== 'discovered') pushAudit('restore', id, grants.get(id) || null);
         }
-        return { ok: problems.length === 0, problems: problems };
+        return { ok: true, problems: [] };
       },
       audit: function () { return auditLog.slice(); },
     };
