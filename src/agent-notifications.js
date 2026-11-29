@@ -35,6 +35,37 @@
       return typeof v === 'string' && v.length > 0 && v.length <= max;
     }
 
+    // Lane 67bw (29 Nov 2026): the validation body lives in a local function
+    // so validate() and hydrate() stay binding-total: both must give the
+    // same fail-closed { ok: false } refusals when detached from the desk
+    // (destructured, aliased, or passed as a callback). hydrate() used to
+    // reach back through `this`, so a detached call escaped the contract
+    // with a TypeError instead of a refusal.
+    function validateRecords(records) {
+      const v = strictRecords(records);
+      if (!v.ok) return { ok: false, reason: v.reason };
+      const list = v.records;
+      if (list.length > MAX_QUEUE) return { ok: false, reason: 'queue_overflow' };
+      const clean = [];
+      for (const r of list) {
+        if (typeof r.id !== 'string' || !/^ntf-\d{6}$/.test(r.id)) return { ok: false, reason: 'invalid_record' };
+        if (!validText(r.title, MAX_TITLE) || !validText(r.body, MAX_BODY)) return { ok: false, reason: 'invalid_record' };
+        if (!PRIORITIES.includes(r.priority)) return { ok: false, reason: 'invalid_record' };
+        if (!Number.isFinite(r.createdAt)) return { ok: false, reason: 'invalid_record' };
+        if (typeof r.read !== 'boolean') return { ok: false, reason: 'invalid_record' };
+        clean.push({ id: r.id, title: r.title, body: r.body, priority: r.priority, createdAt: r.createdAt, read: r.read });
+      }
+      const ids = new Set();
+      let maxSeq = 0;
+      for (const r of clean) {
+        if (ids.has(r.id)) return { ok: false, reason: 'duplicate_id' };
+        ids.add(r.id);
+        const seqNo = parseInt(r.id.slice(4), 10);
+        if (seqNo > maxSeq) maxSeq = seqNo;
+      }
+      return { ok: true, count: clean.length, records: clean, maxSeq };
+    }
+
     return {
       // Create one notification record. Nothing is delivered here.
       create({ title, body, priority } = {}) {
@@ -86,32 +117,11 @@
       // prototypes) is refused without reading a single value: descriptors
       // are inspected before values.
       validate(records) {
-        const v = strictRecords(records);
-        if (!v.ok) return { ok: false, reason: v.reason };
-        const list = v.records;
-        if (list.length > MAX_QUEUE) return { ok: false, reason: 'queue_overflow' };
-        const clean = [];
-        for (const r of list) {
-          if (typeof r.id !== 'string' || !/^ntf-\d{6}$/.test(r.id)) return { ok: false, reason: 'invalid_record' };
-          if (!validText(r.title, MAX_TITLE) || !validText(r.body, MAX_BODY)) return { ok: false, reason: 'invalid_record' };
-          if (!PRIORITIES.includes(r.priority)) return { ok: false, reason: 'invalid_record' };
-          if (!Number.isFinite(r.createdAt)) return { ok: false, reason: 'invalid_record' };
-          if (typeof r.read !== 'boolean') return { ok: false, reason: 'invalid_record' };
-          clean.push({ id: r.id, title: r.title, body: r.body, priority: r.priority, createdAt: r.createdAt, read: r.read });
-        }
-        const ids = new Set();
-        let maxSeq = 0;
-        for (const r of clean) {
-          if (ids.has(r.id)) return { ok: false, reason: 'duplicate_id' };
-          ids.add(r.id);
-          const seqNo = parseInt(r.id.slice(4), 10);
-          if (seqNo > maxSeq) maxSeq = seqNo;
-        }
-        return { ok: true, count: clean.length, records: clean, maxSeq };
+        return validateRecords(records);
       },
 
       hydrate(records) {
-        const v = this.validate(records);
+        const v = validateRecords(records);
         if (!v.ok) return v;
         queue.length = 0;
         for (const r of v.records) queue.push(r);
