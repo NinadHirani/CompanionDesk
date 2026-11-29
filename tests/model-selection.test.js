@@ -162,3 +162,30 @@ test('the defaults in this module agree with screen.js', () => {
   assert.equal(MS.DEFAULT_VISION_MODEL, screen.DEFAULT_VISION_MODEL);
   assert.equal(MS.DEFAULT_CHAT_MODEL, 'llama3.2:latest');
 });
+
+// ---- resolution totality (29 Nov 2026) ---------------------------------------
+
+test('resolveModelSelection degrades an out-of-contract model list to ollama_down with a typed fault, never throws', async () => {
+  // The documented contract is an array, or null when Ollama is unreachable.
+  // Anything else (undefined, a string) used to hit list.models.map and
+  // throw mid-resolution, killing the whole ask path. It must degrade to
+  // the same ollama_down shape, fail closed, with a typed malformed fault.
+  const weird = { listModelsDetailed: async () => ({ models: undefined }), modelCapabilitiesDetailed: async () => ({ capabilities: [], fault: null }) };
+  let r = await MS.resolveModelSelection({ ai: weird });
+  assert.equal(r.ollama, false);
+  assert.equal(r.installed, null);
+  assert.equal(r.caps, null);
+  assert.deepEqual(r.capsFaults, {});
+  assert.deepEqual(r.chat, { model: MS.DEFAULT_CHAT_MODEL, resolved: 'ollama_down' });
+  assert.equal(r.vision.resolved, 'ollama_down');
+  assert.deepEqual(r.fault, { code: 'malformed', detail: null });
+  const plain = { listModels: async () => 'nope', modelCapabilities: async () => [] };
+  r = await MS.resolveModelSelection({ ai: plain });
+  assert.equal(r.ollama, false);
+  assert.deepEqual(r.fault, { code: 'malformed', detail: null });
+  // a detailed list that carries its own fault keeps that fault
+  const detailed = { listModelsDetailed: async () => ({ models: 7, fault: { code: 'timeout', detail: null } }) };
+  r = await MS.resolveModelSelection({ ai: detailed });
+  assert.deepEqual(r.fault, { code: 'timeout', detail: null });
+  assert.equal(r.ollama, false);
+});

@@ -101,6 +101,24 @@
         vision: { model: visionFallback, resolved: 'ollama_down', visionVerified: null },
       };
     }
+    // Resolution totality (29 Nov 2026): the documented listModels contract
+    // is an array, or null when Ollama is unreachable. Anything else
+    // (undefined from a broken loader, a non-array value) used to hit
+    // list.models.map and throw mid-resolution, killing the whole ask
+    // path. It degrades to the same ollama_down shape instead, fail
+    // closed, with a typed malformed fault unless the loader supplied its
+    // own.
+    if (!Array.isArray(list.models)) {
+      return {
+        ollama: false,
+        installed: null,
+        caps: null,
+        fault: list.fault || (F && F.fault({ code: 'malformed' })) || null,
+        capsFaults: {},
+        chat: { model: chatFallback, resolved: 'ollama_down' },
+        vision: { model: visionFallback, resolved: 'ollama_down', visionVerified: null },
+      };
+    }
     const names = list.models.map((m) => String((m && m.name) || '')).filter(Boolean);
     const caps = {};
     const capsFaults = {};
