@@ -44,6 +44,9 @@ function ndjson(pieces, { garbageAfter = [] } = {}) {
     lines.push(JSON.stringify({ message: { content: p } }));
     if (garbageAfter.includes(i)) lines.push('<<not json>>');
   });
+  // A successful Ollama chat stream always ends with its terminal
+  // { done: true } event; the fixture models the real contract (lane 67co).
+  lines.push(JSON.stringify({ done: true }));
   return rawNdjson(lines.map((l) => l + '\n'));
 }
 

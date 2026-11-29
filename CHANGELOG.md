@@ -3,6 +3,13 @@
   - **Fix:** event.ts must be a finite number (Number.isFinite); source and kind labels are bounded at 200 characters each (MAX_LABEL_CHARS), rejected with explicit length errors; the dead consent-reset option is removed from the accepted defaults. No decision rule changed: disabled-default refusal, sensitive-consent refusal, consent_reset, the audit window cap and the exact-forever totals are all pinned unchanged by the existing suites.
   - **Tests:** new tests/capture-simulation-bounds.test.js, 5 tests red-first (4 failed before the fix); combined capture-simulation suites 14/14. Full suite 2014 tests / 2008 pass / the 6 known env failures unchanged; SELFTEST PASS; doc references ok; release metadata ok.
 
+## Lane 67co: generation interruption detection (2026-11-29)
+
+- A local-model stream that ends without Ollama's terminal `{ done: true }` event is now a typed interruption (`stream_interrupted`, displayed as 'Response interrupted'), never a silent partial answer. The partial text rides `err.partial`; the consented cloud fallback still runs when armed.
+- An active stream that stalls between chunks fails fast on a bounded idle timeout (`streamIdleTimeoutMs`, default 30 s, measured from the last chunk) as a typed `timeout` fault, instead of holding the ask open until the full chat bound. Time-to-first-chunk stays bounded by the overall chat timeout, so cold model loads are unaffected.
+- `classifyFailure` now maps typed provider-layer reasons (frozen allowlist, detail forced null) through the fault vocabulary; no unknown code can ride in through `err.code`.
+- Fixtures model the real terminal event; 6 new interruption tests in `tests/ai-stream-interruption.test.js`. Suite 2027/2027 under Node 22, audits and selftest pass.
+
 ## 2026-11-29 - lane67cm: agent panel acknowledge button's accessible name follows its state (batch 63)
   - **Defect (narrow, red-first proven):** in renderer/agent-panel.js the per-record acknowledge button carried aria-label "Acknowledge notification <id>" forever. After a successful acknowledgement the visible text became "acknowledged <id>" and the button was disabled, but the accessible name still announced the action the button can no longer perform and contradicted the visible state for screen-reader users.
   - **Fix:** on ack success the button's aria-label updates to "Notification <id> acknowledged". The documented optimistic-disable contract is untouched: the disabled state still reflects only the RESPONSE, never an optimistic local assumption; no new channel, textContent-only rendering unchanged.

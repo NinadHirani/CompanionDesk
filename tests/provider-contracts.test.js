@@ -70,6 +70,7 @@ test('streaming NDJSON reaches onToken per piece, buffers split lines, skips gar
     'lo"}}\n',
     '<<not json>>\n', // a malformed line: skipped, the stream continues
     '{"message":{"content":"!"}}\n',
+    '{"done":true}\n', // the terminal event a real stream always sends
   ]));
   const seen = [];
   const out = await ai.chat({ prompt: 'x', onToken: (t) => seen.push(t) });
