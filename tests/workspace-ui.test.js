@@ -601,3 +601,78 @@ test('a curated popular-provider row carries the honest not-implemented label', 
     assert.strictEqual(bridge.__calls.connect.length, 0, 'nothing connects by being listed');
   } finally { uninstallDom(); }
 });
+
+// Lane 67ag: the index view's ranked-search UI. Optional bridge method, so
+// the panel degrades honestly when the channel is absent; the search box
+// exists only on the index view; Enter and the button both submit; an empty
+// term is refused without touching the bridge; failure surfaces, never a
+// crash or an invented row.
+const INDEX_ROW = { id: 'ix-m1', source: 'memory', title: 'Preferences', text: 'likes plain answers' };
+
+test('workspace: index view renders the search box, Enter submits, results render', async () => {
+  const { registry } = installDom();
+  let searches = [];
+  const bridge = bridgeStub({ rows: () => [INDEX_ROW] });
+  bridge.workspace_indexSearch = (p) => { searches.push(p); return Promise.resolve({ ok: true, results: [{ row: INDEX_ROW, score: 3 }] }); };
+  const P = await loadPanel();
+  P.mount({ api: bridge, initialView: 'index' });
+  assert.ok(await until(() => registry.byId.get('ws-index-search')), 'the index view builds a search input');
+  const input = registry.byId.get('ws-index-search');
+  assert.equal(input.attrs['aria-label'], 'Search indexed memory');
+  assert.equal(input.type, 'search');
+  assert.ok(await until(() => registry.created.some((e) => e.tagName === 'button' && e.attrs['aria-label'] === 'search the ranked index of your memory')), 'the search button carries an accessible name');
+  input.value = 'plain';
+  for (const fn of input.handlers['keydown']) fn({ key: 'Enter', preventDefault() {} });
+  assert.ok(await until(() => searches.length === 1), 'Enter triggers exactly one search');
+  assert.deepEqual(searches[0], { query: 'plain' });
+  assert.ok(await until(() => {
+    const out = registry.byId.get('ws-index-results');
+    return out && out.children.length > 0 && out.children[0].textContent.includes('ranked index');
+  }), 'the header line renders');
+  const out = registry.byId.get('ws-index-results');
+  assert.ok(out.children.some((c) => c.textContent.includes('score 3')), 'the ranked hit renders');
+  assert.ok(out.children.some((c) => c.textContent.includes('#ix-m1')), 'the hit row id renders');
+  uninstallDom();
+});
+
+test('workspace: an empty index search term is refused without calling the bridge', async () => {
+  const { registry } = installDom();
+  let searches = [];
+  const bridge = bridgeStub({ rows: () => [INDEX_ROW] });
+  bridge.workspace_indexSearch = (p) => { searches.push(p); return Promise.resolve({ ok: true, results: [] }); };
+  const P = await loadPanel();
+  P.mount({ api: bridge, initialView: 'index' });
+  assert.ok(await until(() => registry.byId.get('ws-index-search')));
+  const input = registry.byId.get('ws-index-search');
+  input.value = '   ';
+  for (const fn of input.handlers['keydown']) fn({ key: 'Enter', preventDefault() {} });
+  await sleep(20);
+  assert.equal(searches.length, 0, 'no bridge call on an empty term');
+  assert.equal(registry.byId.get('ws-status').textContent, 'workspace: enter a search term first');
+  uninstallDom();
+});
+
+test('workspace: a failing index search degrades to an honest status line', async () => {
+  const { registry } = installDom();
+  const bridge = bridgeStub({ rows: () => [INDEX_ROW] });
+  bridge.workspace_indexSearch = () => Promise.reject(new Error('channel gone'));
+  const P = await loadPanel();
+  P.mount({ api: bridge, initialView: 'index' });
+  assert.ok(await until(() => registry.byId.get('ws-index-search')));
+  const input = registry.byId.get('ws-index-search');
+  input.value = 'anything';
+  for (const fn of input.handlers['keydown']) fn({ key: 'Enter', preventDefault() {} });
+  assert.ok(await until(() => registry.byId.get('ws-status').textContent === 'workspace: unavailable right now'));
+  assert.equal(registry.byId.get('ws-index-results').children.length, 0, 'no invented results on failure');
+  uninstallDom();
+});
+
+test('workspace: non-index views never render the index search box', async () => {
+  const { registry } = installDom();
+  const bridge = bridgeStub({ rows: () => [GOOD_ROW] });
+  const P = await loadPanel();
+  P.mount({ api: bridge, initialView: 'tasks' });
+  await until(() => registry.byId.get('ws-rows').children.length > 0);
+  assert.equal(registry.byId.get('ws-index-search'), null);
+  uninstallDom();
+});

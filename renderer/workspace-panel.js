@@ -52,8 +52,48 @@
 
   let statusEl = null;
 
+  let lastIndexQuery = '';
+
   function say(text) {
     if (statusEl) statusEl.textContent = text;
+  }
+
+  // Index view search (lane 67ag): one input + button over the ranked
+  // index IPC. Optional bridge method: a build without the channel degrades
+  // to an honest status line, never a crash. Results render textContent-only
+  // through the shaper; Enter submits; empty input is refused with a status.
+  function buildIndexSearch(a, v) {
+    const box = el('div');
+    box.className = 'ws-index-search';
+    const input = el('input');
+    input.id = 'ws-index-search';
+    input.type = 'search';
+    input.setAttribute('aria-label', 'Search indexed memory');
+    input.value = lastIndexQuery;
+    const out = el('div');
+    out.id = 'ws-index-results';
+    async function run() {
+      const q = input.value.trim();
+      if (!q) { say('workspace: enter a search term first'); return; }
+      if (!a || typeof a.workspace_indexSearch !== 'function') { say('workspace: index search is not available in this build'); return; }
+      lastIndexQuery = q;
+      try {
+        const res = await a.workspace_indexSearch({ query: q });
+        const s = v && typeof v.shapeIndexResults === 'function' ? v.shapeIndexResults(res) : null;
+        clear(out);
+        if (!s || !s.ok) { say('workspace: index search refused (' + ((res && res.reason) || 'unknown') + ')'); return; }
+        out.appendChild(line(s.header));
+        if (!s.lines.length) out.appendChild(line('no matches in the indexed memory'));
+        for (const l of s.lines) out.appendChild(line(l));
+        if (s.hidden > 0) out.appendChild(line('and ' + s.hidden + ' more matches not shown'));
+        say('workspace: index search done');
+      } catch (e) { say('workspace: unavailable right now'); }
+    }
+    input.addEventListener('keydown', (e) => { if (e && e.key === 'Enter') { e.preventDefault(); run(); } });
+    box.appendChild(input);
+    box.appendChild(button('search', 'search the ranked index of your memory', run));
+    box.appendChild(out);
+    return box;
   }
 
   function passwordField(placeholder) {
@@ -511,6 +551,7 @@
         for (const l of sh.lines) rowsEl.appendChild(line(l));
         if (sh.total === 0) rowsEl.appendChild(line('no rows yet: rows appear only through explicit app actions, never a scan'));
         say('workspace: showing ' + sh.shown + ' of ' + sh.total + (sh.skipped ? ', ' + sh.skipped + ' skipped' : ''));
+        if (name === 'index') rowsEl.appendChild(buildIndexSearch(a, v));
         await renderConnectors(a);
       } catch {
         say('workspace: unavailable right now');

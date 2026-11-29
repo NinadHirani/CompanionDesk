@@ -110,6 +110,7 @@ const IPC_CHANNELS = [
   'reminders:read',
   'notifications:ack',
   'workspace:rows',
+  'workspace:indexSearch',
   'workspace:connectors',
   'workspace:connectorConnect',
   'workspace:connectorDisconnect',
