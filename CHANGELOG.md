@@ -14,6 +14,18 @@
 - Red-first (tests/hotkey-prototype-safety.test.js, 3 tests): the modifier and named-key tables are plain objects, so a token naming an inherited property ('constructor', '__proto__') resolved to a truthy inherited value and slipped past validation: 'Constructor+Space' normalized to a bare modifier-less 'Space' and '__proto__+A' to a bare 'A' (exactly the system-wide-hijack shortcuts this module exists to refuse), and 'Ctrl+constructor' accepted garbage as the key.
 - Fix: both table lookups now go through an own-properties-only helper; anything else is refused as invalid_hotkey. Real modifiers, keys, aliases, canonical ordering, and the reserved-shortcut checks are unchanged.
 - Tests: focused red 2/3 then green 3/3; original hotkey suite green; full suite 1752/1752. File-disjoint from the batch-67 lane and from side lanes 67x/67y.
+## M8 side lane 67w (ollama disk verdict): an unknown model size now fails the disk check closed
+
+- diskVerdict() previously computed `Math.ceil(Number(null) * 1.2) = 0` when a model had no listed
+  size (anything outside MODEL_SIZES gets `bytes: null`), so the disk-space check silently counted
+  a huge download as "enough" and bypassed the size-and-space confirmation the user is meant to
+  see before any pull starts.
+- Now a neededBytes that is not a finite positive number returns `{ ok: false, reason:
+  'unknown_needed_bytes', enough: false }` instead of an always-true verdict; the UI refuses to
+  show a pass state for a model it cannot size. Valid sizes keep the exact headroom math.
+- Mirrored to web/core/ollama-setup.js. Red-first test added (null, undefined, 0, negative,
+  non-numeric, NaN, Infinity all fail closed; a real 2 GB size still passes with headroom).
+
 
 ## M8 batch 66 (28 Nov 2026, two lanes) - notification clock discipline + consent-record restore hardening
 

@@ -165,6 +165,17 @@ test('safety: no process execution anywhere in the module', () => {
   }
 });
 
+test('diskVerdict: an unknown or invalid model size fails closed, never counts as enough', () => {
+  for (const bad of [null, undefined, 0, -5, '2 GB', Number.NaN, Infinity]) {
+    const v = OSU.diskVerdict({ freeBytes: 3 * 1024 * 1024 * 1024, neededBytes: bad });
+    assert.equal(v.ok, false, `expected fail-closed for ${bad}`);
+    assert.equal(v.enough, false, `expected not-enough for ${bad}`);
+  }
+  const keep = OSU.diskVerdict({ freeBytes: 3 * 1024 * 1024 * 1024, neededBytes: 2 * 1024 * 1024 * 1024 });
+  assert.equal(keep.ok, true);
+  assert.equal(keep.enough, true);
+});
+
 test('REGRESSION: the pull stream tail is parsed even without a trailing newline', async () => {
   const enc = new TextEncoder();
   // A terminal error line that lacks the trailing newline must still fail

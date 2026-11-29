@@ -157,8 +157,17 @@
 
   // Pure: is there room for the model plus headroom?
   function diskVerdict({ freeBytes, neededBytes, headroom = 1.2 } = {}) {
-    const need = Math.ceil(Number(neededBytes) * headroom);
     const free = Math.max(0, Number(freeBytes) || 0);
+    // Fail closed: a verdict needs a real, positive model size. A model
+    // whose size is unknown (bytes null, e.g. anything outside
+    // MODEL_SIZES) must never silently count as "enough" - that would
+    // bypass the disk-space check the user is supposed to see before any
+    // download starts.
+    const want = Number(neededBytes);
+    if (!Number.isFinite(want) || want <= 0) {
+      return { ok: false, reason: 'unknown_needed_bytes', freeBytes: free, neededBytes: null, enough: false };
+    }
+    const need = Math.ceil(want * headroom);
     return { ok: true, freeBytes: free, neededBytes: need, enough: free >= need };
   }
 
