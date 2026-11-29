@@ -108,13 +108,25 @@ function hasPrerelease(version) {
 // identifiers, and empty identifiers; accepting any of those here could
 // declare an update "available" that the updater can never install.
 const PRERELEASE_ID = /^(0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)$/;
+// Build metadata (the '+...' suffix): identifiers are non-empty
+// alphanumerics/hyphen, and UNLIKE numeric prerelease identifiers they may
+// carry leading zeros ('+007' is valid semver).
+const BUILD_ID = /^[0-9A-Za-z-]+$/;
 
 function parseVersion(input) {
   if (typeof input !== 'string') return null;
-  const m = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z.-]+))?$/.exec(input.trim());
+  // Lane 67ar (29 Nov 2026): the contract says this parser must accept
+  // exactly what semver accepts, and semver accepts build metadata. A feed
+  // version carrying '+build' used to parse as null, so compareVersions
+  // returned null and the update was silently never offered. Build
+  // metadata is now accepted (with semver's own identifier rules) and
+  // ignored for precedence, exactly like the semver package: it is
+  // validated but not kept on the parsed value.
+  const m = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z.-]+))?(?:\+([0-9A-Za-z.-]+))?$/.exec(input.trim());
   if (!m) return null;
   const pre = m[4] === undefined ? [] : m[4].split('.');
   if (pre.some((id) => !PRERELEASE_ID.test(id))) return null;
+  if (m[5] !== undefined && m[5].split('.').some((id) => !BUILD_ID.test(id))) return null;
   return {
     major: Number(m[1]),
     minor: Number(m[2]),
