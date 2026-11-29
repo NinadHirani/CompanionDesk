@@ -58,6 +58,7 @@
     { name: 'activity', label: 'Activity', wired: true },
     { name: 'models', label: 'Models', wired: true },
     { name: 'integrations', label: 'Integrations', wired: true },
+    { name: 'index', label: 'Index views', wired: false },
   ];
   const NAMES = VIEWS.map(v => v.name);
 
