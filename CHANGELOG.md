@@ -1,3 +1,10 @@
+## M7 lane 67az (release-readiness): the CI workflow files join the reference preflight
+
+- Gap found in scripts/doc-reference-check.js: the 67au guard covers the docs, the 67ax extension covers package.json's script commands, and the 67ay extension covers the electron-builder config, but the .github/workflows files themselves were unchecked. A workflow step that chains a script package.json never defines, or invokes a repo script that no longer exists, breaks CI on the next push with nothing in the preflight to catch it first.
+- checkWorkflows now validates every .github/workflows/*.yml|*.yaml file with the same reference rules: `npm run <name>` must name a defined script (npm test/start stay builtins), and node/bash/python invocations of scripts/ or experiments/ paths must exist, with expressions (${{ ... }}) and globs skipped by design. run() folds the workflow problems into the same preflight result and its green line reports the workflow count.
+- Red-first offline tests in the new tests/workflow-reference-guard.test.js (4 tests: an undefined chained script and a missing repo script both named with the file; builtins, defined scripts, existing files and expressions all pass; zero workflow files is not a problem; the repo's own five workflows pin green). First red run 0 pass/4 fail before the implementation existed. Focused 15/15 across all four guard files; full suite 1868/1868; benchmark selftest PASS; web build clean; npm audit --omit=dev 0 vulnerabilities.
+
+
 ## M7 lane 67ay (release-readiness): electron-builder config file references are validated like the docs
 
 - Gap found in scripts/doc-reference-check.js: the 67au guard covers the install- and release-facing docs and the 67ax extension covers package.json's script commands, but the electron-builder `build` section's own file references were unchecked. A platform icon path that no longer exists, a buildResources directory that was renamed, or a packaged-in plain file (PRIVACY_POLICY.md, TERMS.md, LICENSE, package.json) that was renamed breaks dist at packaging time with no document to blame, and nothing checks before the build runs.

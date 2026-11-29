@@ -12,6 +12,10 @@
 // Lane 67ay (29 Nov 2026) extends it to the electron-builder config: the
 // icon and packaged-in file paths the platform builds read must exist,
 // or dist breaks at packaging time with no document to blame.
+// Lane 67az (29 Nov 2026) extends it to the CI workflow files: a workflow
+// step that runs a script package.json never defines, or invokes a repo
+// script that no longer exists, breaks CI on the next push with nothing
+// in the preflight to catch it first.
 // Nothing here builds, signs, publishes or distributes anything; it reads
 // files and reports, so a renamed script or moved doc cannot silently
 // break the documented install path before a release.
@@ -97,6 +101,38 @@ function checkReferences({ files, root, scripts }) {
   return { ok: problems.length === 0, problems };
 }
 
+const WORKFLOW_FILES = fs.existsSync(path.join(__dirname, '..', '.github', 'workflows'))
+  ? fs.readdirSync(path.join(__dirname, '..', '.github', 'workflows'))
+      .filter((f) => f.endsWith('.yml') || f.endsWith('.yaml'))
+      .map((f) => '.github/workflows/' + f)
+  : [];
+
+function checkWorkflows({ files, root, scripts }) {
+  const problems = [];
+  for (const rel of files || []) {
+    let text;
+    try {
+      text = fs.readFileSync(path.join(root, rel), 'utf8');
+    } catch (e) {
+      problems.push(rel + ' itself is missing (' + e.code + ')');
+      continue;
+    }
+    const refs = collectRefs(text);
+    for (const name of refs.npmRuns) {
+      if (name === 'test' || name === 'start') continue;
+      if (!Object.prototype.hasOwnProperty.call(scripts || {}, name)) {
+        problems.push(rel + ' runs "npm run ' + name + '", which package.json does not define');
+      }
+    }
+    for (const target of refs.repoScripts) {
+      if (!fs.existsSync(path.join(root, target))) {
+        problems.push(rel + ' runs "' + target + '", which does not exist');
+      }
+    }
+  }
+  return { ok: problems.length === 0, problems };
+}
+
 function checkBuildConfig({ build, root }) {
   const problems = [];
   if (!build || typeof build !== 'object') return { ok: true, problems };
@@ -134,9 +170,11 @@ function run({ out }) {
   const result = checkReferences({ files: DOC_FILES, root, scripts: pkg.scripts || {} });
   const buildResult = checkBuildConfig({ root, build: pkg.build });
   result.problems.push.apply(result.problems, buildResult.problems);
+  const workflowResult = checkWorkflows({ root, files: WORKFLOW_FILES, scripts: pkg.scripts || {} });
+  result.problems.push.apply(result.problems, workflowResult.problems);
   result.ok = result.problems.length === 0;
   if (result.ok) {
-    (out || console).log('doc references ok (' + DOC_FILES.length + ' files, ' + Object.keys(pkg.scripts || {}).length + ' scripts, build config ok)');
+    (out || console).log('doc references ok (' + DOC_FILES.length + ' files, ' + Object.keys(pkg.scripts || {}).length + ' scripts, build config ok, ' + WORKFLOW_FILES.length + ' workflows)');
     return 0;
   }
   (out || console).error('doc reference check failed (' + result.problems.length + ' problem' + (result.problems.length === 1 ? '' : 's') + '):');
@@ -144,7 +182,7 @@ function run({ out }) {
   return 1;
 }
 
-module.exports = { checkReferences, checkBuildConfig, collectRefs, DOC_FILES };
+module.exports = { checkReferences, checkBuildConfig, checkWorkflows, collectRefs, DOC_FILES, WORKFLOW_FILES };
 
 if (require.main === module) {
   process.exit(run({}));
