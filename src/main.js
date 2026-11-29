@@ -116,6 +116,7 @@ const { buildIndexRows } = require('./workspace-index-source');
 const { buildWorkspaceIndex } = require('./workspace-index');
 const { createConnectorCatalog } = require('./connectors');
 const { createConnectorCredentialStore, refFor } = require('./connector-credential-store');
+const { createCredentialAuthorizations } = require('./credential-authorization');
 const { createConnectorRequestCenter } = require('./connector-requests');
 // Real connector adapters + action engine (27 Nov 2026, Ninad's
 // integration go-ahead): request builders live in pure modules; this file
@@ -173,7 +174,17 @@ function getConnectorActionEngine() {
     catalog: workspaceConnectorCatalog,
     adapters: connectorAdapters,
     transport: connectorHttpsTransport,
-    credentialReader: (id) => (connectorCredentialStore ? connectorCredentialStore.readCredential(connectorStoreId(id)) : null),
+    credentialReader: (id) => {
+      if (!connectorCredentialStore) return null;
+      // Fail closed on an expired or re-locked grant: the connector action
+      // then reports a missing credential instead of using a grant the
+      // user let lapse. No record (the pre-lane default) stays authorized.
+      if (connectorCredentialAuthorizations) {
+        const auth = connectorCredentialAuthorizations.readAuthorized(id);
+        if (!auth || !auth.authorized) return null;
+      }
+      return connectorCredentialStore.readCredential(connectorStoreId(id));
+    },
     // OAuth refresh (batch 2): the rotated token blob is written straight
     // back to the OS vault; the old blob is overwritten in place so no
     // stale token survives. Only ok/failure leaves this closure.
@@ -226,6 +237,7 @@ let hardwareRaw = null;
 const askControllers = new Map();
 let secureStore = null;
 let connectorCredentialStore = null;
+let connectorCredentialAuthorizations = null;
 let win = null;
 let overlay = null;
 let wakeEngine = null;
@@ -444,6 +456,17 @@ async function init() {
     safeStorage,
     dir: path.join(app.getPath('userData'), 'connector-vault'),
     platform: process.platform,
+    log: (m) => console.log('[connectors] ' + m),
+  });
+  // Lane 67ah (interview Q4): WHEN a stored credential may be read. One
+  // sidecar record per connector id beside the vault; no record means the
+  // pre-existing default (authorized), a record means expiry and re-lock
+  // govern. No secret value passes through this layer; it sees ids and
+  // timestamps only.
+  connectorCredentialAuthorizations = createCredentialAuthorizations({
+    fs: require('fs'),
+    dir: path.join(app.getPath('userData'), 'connector-vault', 'authorizations'),
+    clock: () => Date.now(),
     log: (m) => console.log('[connectors] ' + m),
   });
   // Cloud fallback is double-gated: the saved key AND the explicit
@@ -1468,7 +1491,22 @@ app.whenReady().then(async () => {
     if (!connectorCredentialStore) return { ok: false, reason: 'unavailable' };
     const r = connectorCredentialStore.removeCredential(connectorStoreId(id));
     if (r && r.ok) CONNECTOR_CREDENTIAL_REFS.delete(id);
+    if (connectorCredentialAuthorizations) connectorCredentialAuthorizations.clearAuthorization(id);
     return r && r.ok ? { ok: true, hasCredential: false } : r;
+  });
+  // Lane 67ah (interview Q4): explicit authorization periods and immediate
+  // re-lock. The renderer gets ok/reason and the grant shape only; the
+  // secret material stays in the OS vault and never passes through here.
+  ipcMain.handle('workspace:connectorCredentialAuthorize', async (_e, id, spec) => {
+    if (typeof id !== 'string' || !workspaceConnectorCatalog.describe(id)) return { ok: false, reason: 'unknown_connector' };
+    if (!connectorCredentialAuthorizations) return { ok: false, reason: 'unavailable' };
+    const r = connectorCredentialAuthorizations.setAuthorization(id, spec && typeof spec === 'object' ? spec : {});
+    return r && r.ok ? { ok: true, kind: r.kind, expiresAt: r.expiresAt } : r;
+  });
+  ipcMain.handle('workspace:connectorCredentialRelock', async (_e, id) => {
+    if (typeof id !== 'string' || !workspaceConnectorCatalog.describe(id)) return { ok: false, reason: 'unknown_connector' };
+    if (!connectorCredentialAuthorizations) return { ok: false, reason: 'unavailable' };
+    return connectorCredentialAuthorizations.relock(id);
   });
   // Real connector actions (27 Nov 2026, Ninad's integration go-ahead).
   // The engine re-runs the full consent chain (connected, scope granted,
