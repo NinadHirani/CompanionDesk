@@ -16,6 +16,11 @@
 // step that runs a script package.json never defines, or invokes a repo
 // script that no longer exists, breaks CI on the next push with nothing
 // in the preflight to catch it first.
+// Lane 67ba (29 Nov 2026) extends it to the web build script: its
+// hard-coded copy list assembles the browser bundle from renderer, src
+// and prompts files, and a renamed file breaks `bash scripts/build-web.sh`
+// and the CI step that runs it. Paths under web/ (build output) and
+// node_modules/ (installed dependencies) are skipped by design.
 // Nothing here builds, signs, publishes or distributes anything; it reads
 // files and reports, so a renamed script or moved doc cannot silently
 // break the documented install path before a release.
@@ -107,6 +112,39 @@ const WORKFLOW_FILES = fs.existsSync(path.join(__dirname, '..', '.github', 'work
       .map((f) => '.github/workflows/' + f)
   : [];
 
+const BUILD_SCRIPT = 'scripts/build-web.sh';
+const BUILD_SCRIPT_REF = /(?:^|[\s"'])(?:renderer|src|prompts|scripts)\/[\w./-]+\.(?:js|css|md|sh|wasm|mjs|json)\b/g;
+const BUILD_SCRIPT_RUN = /\b(?:node|bash|sh|python3?)\s+$/;
+
+function checkBuildScript({ root, scriptPath }) {
+  const rel = scriptPath || BUILD_SCRIPT;
+  const abs = path.join(root, rel);
+  const problems = [];
+  let text;
+  try {
+    text = fs.readFileSync(abs, 'utf8');
+  } catch (e) {
+    // A repo without the script has nothing to validate here; the
+    // package.json script-target check (67ax) already covers its absence.
+    return { ok: true, problems: [] };
+  }
+  // Join backslash continuations so a multi-line cp list reads as one line.
+  const logical = text.replace(/\\\n/g, ' ');
+  for (const line of logical.split('\n')) {
+    for (const m of line.matchAll(BUILD_SCRIPT_REF)) {
+      const ref = m[0].replace(/^[\s"']+/, '');
+      if (ref.includes('*')) continue;
+      if (fs.existsSync(path.join(root, ref))) continue;
+      // The verb follows the command word, which sits just before the
+      // reference once the leading separator is accounted for.
+      const head = line.slice(0, m.index + m[0].length - ref.length);
+      const verb = BUILD_SCRIPT_RUN.test(head) ? 'runs' : 'copies';
+      problems.push(rel + ' ' + verb + ' "' + ref + '", which does not exist');
+    }
+  }
+  return { ok: problems.length === 0, problems };
+}
+
 function checkWorkflows({ files, root, scripts }) {
   const problems = [];
   for (const rel of files || []) {
@@ -172,9 +210,11 @@ function run({ out }) {
   result.problems.push.apply(result.problems, buildResult.problems);
   const workflowResult = checkWorkflows({ root, files: WORKFLOW_FILES, scripts: pkg.scripts || {} });
   result.problems.push.apply(result.problems, workflowResult.problems);
+  const buildScriptResult = checkBuildScript({ root });
+  result.problems.push.apply(result.problems, buildScriptResult.problems);
   result.ok = result.problems.length === 0;
   if (result.ok) {
-    (out || console).log('doc references ok (' + DOC_FILES.length + ' files, ' + Object.keys(pkg.scripts || {}).length + ' scripts, build config ok, ' + WORKFLOW_FILES.length + ' workflows)');
+    (out || console).log('doc references ok (' + DOC_FILES.length + ' files, ' + Object.keys(pkg.scripts || {}).length + ' scripts, build config ok, ' + WORKFLOW_FILES.length + ' workflows, web build ok)');
     return 0;
   }
   (out || console).error('doc reference check failed (' + result.problems.length + ' problem' + (result.problems.length === 1 ? '' : 's') + '):');
@@ -182,7 +222,7 @@ function run({ out }) {
   return 1;
 }
 
-module.exports = { checkReferences, checkBuildConfig, checkWorkflows, collectRefs, DOC_FILES, WORKFLOW_FILES };
+module.exports = { checkReferences, checkBuildConfig, checkBuildScript, checkWorkflows, collectRefs, DOC_FILES, WORKFLOW_FILES };
 
 if (require.main === module) {
   process.exit(run({}));
