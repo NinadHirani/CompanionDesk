@@ -67,6 +67,13 @@ test('the enable registers exactly five tools in main and nothing else fires', (
   assert.ok(main.includes("require('./agent-tool-calendar')"), 'main requires the calendar tool module');
   assert.ok(main.includes("require('./agent-tool-connectors')"), 'main requires the connector tool module');
   assert.ok(main.includes("require('./agent-tool-scheduling')"), 'main requires the tool module');
+  // Stage B enable completion (29 Nov 2026): the definition alone is not the
+  // enable; main must also wire the tool INSTANCE the future plan-forming
+  // site will reach for, built exactly as the enabledStack() reference above:
+  // the runtime stack's schedule book, the durable audit writer.
+  assert.ok(main.includes('createSchedulingTool({'), 'main instantiates the scheduling tool');
+  assert.ok(main.includes('book: stack.schedules'), 'the scheduling tool writes into the runtime schedule book');
+  assert.ok(main.includes('audit: stack.durableAudit'), 'the scheduling tool audits through the durable writer');
   assert.ok(main.includes("require('./agent-tool-file-access')"), 'main requires the file-access module');
   const strip = (t) => t.replace(/\/\/[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '');
   assert.equal(strip(main).includes('requestRun('), false, 'no executable call site of requestRun in main');
