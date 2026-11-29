@@ -87,9 +87,28 @@
       : MAX_PROBES;
     // Typed probe faults (slice 6) when the ai layer offers them; the plain
     // listModels/modelCapabilities contract keeps working for older stubs.
-    const list = ai.listModelsDetailed
-      ? await ai.listModelsDetailed()
-      : { models: await ai.listModels(), fault: null };
+    let list;
+    try {
+      list = ai.listModelsDetailed
+        ? await ai.listModelsDetailed()
+        : { models: await ai.listModels(), fault: null };
+    } catch (e) {
+      // Loader-fault totality (29 Nov 2026, lane 67bh): the loader itself
+      // rejecting is the same class of out-of-contract failure as the
+      // malformed-value case below; the documented contract is an array or
+      // null, but an older stub or a broken wrapper can throw instead of
+      // returning null. Rejecting kills the whole ask path, so degrade to
+      // the same fail-closed ollama_down shape with a typed sanitized fault.
+      return {
+        ollama: false,
+        installed: null,
+        caps: null,
+        fault: (F && F.fault(F.classifyFailure({ err: e }))) || null,
+        capsFaults: {},
+        chat: { model: chatFallback, resolved: 'ollama_down' },
+        vision: { model: visionFallback, resolved: 'ollama_down', visionVerified: null },
+      };
+    }
     if (list.models === null) {
       return {
         ollama: false,

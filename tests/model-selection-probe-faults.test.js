@@ -67,3 +67,39 @@ test('the detailed probe path is caught the same way', async () => {
   assert.equal(res.caps['llama3.2:latest'], null);
   assert.ok(res.capsFaults['llama3.2:latest'] && res.capsFaults['llama3.2:latest'].code === 'unreachable');
 });
+
+// Red-first (29 Nov 2026, lane 67bh): the model-list LOADER itself
+// rejecting (listModels or listModelsDetailed throws) is the same class of
+// out-of-contract failure the 29 Nov totality fix covered for non-array
+// VALUES: resolveModelSelection used to reject, killing the whole ask
+// path. It must degrade to the same fail-closed ollama_down shape with a
+// typed sanitized fault instead.
+test('a throwing listModels degrades to ollama_down, never rejects', async () => {
+  const res = await MS.resolveModelSelection({
+    settings: {},
+    ai: {
+      listModels: async () => { throw Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' }); },
+    },
+  });
+  assert.equal(res.ollama, false);
+  assert.equal(res.installed, null);
+  assert.equal(res.caps, null);
+  assert.deepEqual(res.capsFaults, {});
+  assert.deepEqual(res.chat, { model: 'llama3.2:latest', resolved: 'ollama_down' });
+  assert.equal(res.vision.resolved, 'ollama_down');
+  assert.ok(res.fault && res.fault.code === 'unreachable', 'the loader rejection records a typed sanitized fault');
+});
+
+test('a throwing listModelsDetailed degrades to ollama_down the same way', async () => {
+  const res = await MS.resolveModelSelection({
+    settings: {},
+    ai: {
+      listModelsDetailed: async () => { throw new Error('boom'); },
+    },
+  });
+  assert.equal(res.ollama, false);
+  assert.equal(res.installed, null);
+  assert.equal(res.chat.resolved, 'ollama_down');
+  assert.equal(res.vision.resolved, 'ollama_down');
+  assert.ok(res.fault && res.fault.code === 'unreachable');
+});
