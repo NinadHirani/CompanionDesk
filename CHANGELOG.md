@@ -1,3 +1,9 @@
+## 2026-11-29 - lane67cl: connector Retry-After honored on read-only retries (batch 63)
+  - **Defect (real, narrow, red-first proven):** the bounded read-only retry loop in src/connector-actions.js slept a linear backoff (100ms x attempt) and never consulted the provider's Retry-After header, because requestOnce discarded response headers at the transport boundary (src/main.js resolved only status + body). A rate-limited provider answering 429 with `Retry-After: 1` was retried after 100ms, hammering the exact endpoint that asked us to wait.
+  - **Fix:** connectorHttpsTransport now surfaces response headers (node lowercases names) to the action engine. requestOnce parses Retry-After (integer seconds only; the HTTP-date form is never guessed, it falls back to linear), and the retry loop honors it when it fits a 5s cap (MAX_RETRY_DELAY_MS): the wait is max(RetryAfter, linear floor), so a `Retry-After: 0` never becomes a zero-wait hammer. A server asking LONGER than the cap is respected by STOPPING the loop (one attempt, the 429/503 reported as-is), never by a shortened sleep. Write/send actions are still never retried; 401 refresh-and-retry is unchanged; transport_error keeps the linear backoff.
+  - **Secrets discipline:** the parsed value is an internal decision only - headers and the parsed value never reach the audit trail (status and duration only) and `retryAfterMs` is deleted from the action result before the engine returns it.
+  - **Tests:** new tests/connector-actions-retry-after.test.js, 8 behavioral tests (red-first: 3 failed before the fix), all green with the existing retry suite (12/12 combined). Full suite 2008 tests / 2002 pass / the 6 known env failures unchanged; SELFTEST PASS; doc references ok; release metadata ok.
+
 ## 2026-11-29 - lane67ck: tool-registry object-argument bounds (batch 64)
 
 - **Defect (found red-first):** rule 3 of the typed tool registry says
