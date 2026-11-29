@@ -71,6 +71,16 @@ function createStore(bullets = []) {
     id: String(b.id), section: String(b.section), text: String(b.text),
     ...(b.sensitive ? { sensitive: true } : {}),
   }));
+  // Ids are stable identities, so they are handed out from a monotonic
+  // sequence, never from items.length: a forget shrinks that length and a
+  // length-derived id would reuse an id a remaining bullet still holds
+  // (two records sharing one id corrupts forget/mark/list lookups). The
+  // sequence starts above the highest numeric mN id the store was seeded
+  // with, so round-tripped files keep their numbering.
+  let seq = items.reduce((mx, b) => {
+    const m = /^m(\d+)$/.exec(b.id);
+    return m ? Math.max(mx, parseInt(m[1], 10)) : mx;
+  }, 0);
   let index = retrieval.buildIndex(items);
   const rebuild = () => { index = retrieval.buildIndex(items); };
 
@@ -92,7 +102,8 @@ function createStore(bullets = []) {
         && memory.normalize(b.text) === memory.normalize(clean))) {
         return { ok: false, error: 'duplicate' };
       }
-      const id = `m${items.length + 1}`;
+      seq += 1;
+      const id = `m${seq}`;
       items.push({ id, section, text: clean, ...(sensitive ? { sensitive: true } : {}) });
       rebuild();
       return { ok: true, id, text: clean, persisted: !sensitive };

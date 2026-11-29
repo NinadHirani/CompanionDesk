@@ -1,4 +1,9 @@
-# Changelog
+## M8 side lane 67u (memory store id reuse): createStore numbered new bullets from items.length + 1, and a forget shrinks that length, so the next addMemory reused an id a remaining bullet still held. Two records sharing one id corrupts forget/mark/list lookups (markSensitive after forget+add marked the collided older record) and a parse round-trip double-counts
+
+- src/memory-store.js: new ids are handed out from a monotonic sequence instead of items.length + 1; the sequence is initialized above the highest numeric mN id the store was seeded with, so forget+add can never reuse a held id and round-tripped files keep their numbering.
+- tests/memory-store-id-collision.test.js: red-first, 4 tests. Uniqueness across forget+add on the direct shape and through the parseMarkdown product shape, monotonicity above a high seeded id, and markSensitive after forget+add targeting the record the caller actually named (red: the mark landed on the collided older record). The sensitive storage gate is untouched: marked bullets still never export and persistSensitive still refuses.
+- Wiring unchanged: the v2 store contract stays wired into memory-session.js only (the wiring lock test pins it); no sensitive-format work involved.
+
 
 ## M8 side lane 67t (persistence re-arm): a restart that invalidated pending approvals left lastPersistedSeq one entry behind the persisted chain, so the next save() re-inserted the invalidation audit row against the seq primary key and every later save failed forever; and load() counted pre-existing invalidated approvals as newly invalidated, appending a count-0 invalidation audit entry on later restarts
 
