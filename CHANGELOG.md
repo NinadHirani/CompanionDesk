@@ -1,3 +1,24 @@
+## 2026-11-29 - lane68ak: companion memory architecture (seven segments)
+
+- **Scope:** the companion's memory architecture (src/companion-memory.js +
+  tests), foundation item 7 of section 18 in Ninad's 29 Nov spec, over the
+  spec's seven segments (profile, episodic, project, task, knowledge, device,
+  decision).
+- **Assumption prevention:** a record claiming confirmed status without a
+  source AND at least 0.8 confidence is stored flagged 'assumed' instead;
+  search results carry status, so a caller can never mistake an assumption
+  for a confirmed fact.
+- **The rest of section 4:** deduplication (same segment+key updates in
+  place, original createdAt kept, revisions counted), source and confidence
+  tracking, inspection, editing (append-only edit trail, prior content
+  preserved), deletion, retention/expiration (entries older than the window
+  purged on demand against the injected clock), project isolation (a project
+  filter sees only its project plus shared null-project context), and
+  user-controlled pause (writes refused while paused).
+- **Tests:** tests/companion-memory.test.js (4 cases): segments + confirmed/
+  assumed gate, dedupe, pause + search with project isolation and assumed
+  flags, edit/delete/expire.
+
 ## 2026-11-29 - lane68aj: companion proactive notification framework
 
 - **Scope:** the companion's proactive notification decision policy
