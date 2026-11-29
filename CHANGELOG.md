@@ -261,6 +261,9 @@ preview-tag precedent. Nothing in this file claims a capability that is
 gated, disabled, or unmeasured; every line matches the roadmap evidence.
 
 ## [Unreleased]
+### Fixed
+- First-run onboarding progress and message lines now announce to screen readers (29 Nov 2026). Lane 67av. The onboarding panel rewrote both lines with textContent on every step, so "Question 1 of 7..." and any skip confirmation or friendly error appeared silently. Red-first behavioral test against the real renderer (tests/onboarding-a11y.test.js, red 0/1 then green); fix sets aria-live="polite" on both elements at mount, matching the workspace/memory/schedules/agent panel pattern. No markup file touched. Suite 1855/1855, web bundle assembled, audit 0 vulnerabilities.
+
 ### Added
 - Install/docs release-readiness guard: scripts/doc-reference-check.js (29 Nov 2026). Lane 67au. Validation only, no build/sign/publish. The new preflight reads the install- and release-facing documents (README, CHANGELOG, docs/*.md) and refuses when a local markdown link target is missing, when an `npm run <script>` a doc names is not defined in package.json, or when a repo script the docs invoke (node/bash/python under scripts/ or experiments/) does not exist, so a renamed script or moved doc cannot silently break the documented install path before a release. Red-first validated on synthetic broken fixtures (broken link, undefined npm script, missing repo script each named); a clean fixture passes; the current repo is pinned green (35 files scanned, no problems). tests/doc-reference-guard.test.js (3 cases). No production surface touched. Suite 1854/1854, web bundle assembled, audit 0 vulnerabilities.
 

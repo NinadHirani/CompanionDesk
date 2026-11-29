@@ -15,6 +15,13 @@
   const msg = document.getElementById('ob-msg');
   const nextBtn = document.getElementById('ob-next');
 
+  // A11y (29 Nov 2026): both lines are rewritten with textContent on every
+  // step; as polite live regions the question count and any skip
+  // confirmation or friendly error are announced instead of appearing
+  // silently. Matches the workspace/memory/schedules/agent panel pattern.
+  if (progress) progress.setAttribute('aria-live', 'polite');
+  if (msg) msg.setAttribute('aria-live', 'polite');
+
   function renderQuestion() {
     const q = questions[index];
     selected = null;
