@@ -180,7 +180,15 @@ function createSession(file) {
       }
       const res = memory.removeBullet(memory.readText(file), section, value);
       if (!res.removed) { sync(); return { ok: false, error: 'not_found' }; }
-      memory.writeText(file, res.text);
+      try {
+        memory.writeText(file, res.text);
+      } catch (err) {
+        // The file never changed, so the view (which still holds the bullet)
+        // and the file agree. Return the same typed refusal the sibling
+        // mutations (add, clearAll, edit) return on a failed write instead
+        // of a raw exception escaping the mutation contract into the wiring.
+        return { ok: false, error: 'write_failed' };
+      }
       // The mark is keyed by section + normalized text, not by id: without
       // this, an orphaned mark would silently re-mark a later re-add of
       // the same text (sidecar.isMarked matches it on the next rebuild)

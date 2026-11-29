@@ -425,3 +425,26 @@ test('edit() refuses sensitive entries and leaves them untouched', () => {
   assert.equal(s.items().find((x) => x.sensitive).text, 'the secret thing', 'the sensitive entry is unchanged');
   assert.equal(fs.readFileSync(file, 'utf8').includes('rewritten'), false, 'nothing sensitive reached the file');
 });
+test('a failed file write in forget returns a typed write_failed refusal, never a raw throw', () => {
+  sessionMod._resetForTests();
+  const file = tmpFile();
+  seed(file, { Facts: ['forget me not'] });
+  const s = sessionMod.get(file);
+  const realWrite = memory.writeText;
+  memory.writeText = () => {
+    throw Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
+  };
+  try {
+    const r = s.forget('Facts', 'forget me not');
+    assert.deepEqual(r, { ok: false, error: 'write_failed' },
+      'forget matches the mutation contract: add/clearAll/edit return typed write_failed, so must forget');
+    assert.ok(s.list().some((b) => b.section === 'Facts' && b.text === 'forget me not'),
+      'the bullet stays in the view: the file never changed, so nothing is lost or phantom-removed');
+    assert.ok(fs.readFileSync(file, 'utf8').includes('- forget me not'), 'the file is unchanged');
+  } finally {
+    memory.writeText = realWrite;
+  }
+  assert.deepEqual(s.forget('Facts', 'forget me not'), { ok: true },
+    'a retry after the write recovers removes the same bullet once');
+  assert.equal(fs.readFileSync(file, 'utf8').includes('- forget me not'), false, 'the retry removes the real line');
+});
