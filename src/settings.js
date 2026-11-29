@@ -14,6 +14,7 @@ const DEFAULTS = Object.freeze({
   language: 'English',
   learn_from_activity: true, // log finished items locally to spot patterns
   suggest_memories: true, // offer "remember this?" cards after a question
+  memory_show_sensitive: false, // deeply personal entries stay hidden in the dashboard until shown on purpose
   cloud_personal: false, // send personal context to the cloud fallback (off)
   cloud_enabled: false, // explicit opt-in: the cloud fallback runs only when this is true AND a key is saved
   onboarding_done: false,
@@ -66,7 +67,7 @@ const ENUMS = Object.freeze({
   // the multilingual twins are selectable so Hindi can be added later.
   voice_model: ['small.en', 'base.en', 'tiny.en', 'small', 'base', 'tiny'],
 });
-const BOOLEANS = ['learn_from_activity', 'suggest_memories', 'cloud_personal', 'cloud_enabled', 'onboarding_done', 'proactive_enabled', 'proactive_scope_reminder', 'proactive_scope_deadline', 'proactive_quiet_enabled', 'voice_enabled', 'voice_output_enabled', 'wake_enabled', 'screen_observation_enabled', 'screen_background_consent', 'companion_always_on_top'];
+const BOOLEANS = ['learn_from_activity', 'suggest_memories', 'cloud_personal', 'cloud_enabled', 'onboarding_done', 'proactive_enabled', 'proactive_scope_reminder', 'proactive_scope_deadline', 'proactive_quiet_enabled', 'voice_enabled', 'voice_output_enabled', 'wake_enabled', 'screen_observation_enabled', 'screen_background_consent', 'companion_always_on_top', 'memory_show_sensitive'];
 // 'HH:MM' 24h local clock times bounding the quiet window.
 const QUIET_TIME_KEYS = ['proactive_quiet_start', 'proactive_quiet_end'];
 const QUIET_TIME_RE = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;

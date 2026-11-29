@@ -57,6 +57,15 @@
   }
 
   // ---- what I know ----------------------------------------------------------------
+  // Lane 68ay: the dashboard reads the full item view (ids + sensitivity
+  // flags) on the desktop and falls back to the legacy list where that
+  // channel does not exist. Filtering happens after settings resolve, so
+  // the toggle's stored value always governs what renders.
+  async function memoryListForPanel() {
+    if (typeof api.memory_items !== 'function') return api.memory_list();
+    try { return await api.memory_items(); } catch { return { ok: false, error: 'bad_request' }; }
+  }
+
   function renderItems(res) {
     document.getElementById('about-file').textContent = `Stored in a plain file you can open and edit: ${res.file}`;
     const box = document.getElementById('about-items');
@@ -95,6 +104,9 @@
       box.appendChild(ul);
     }
     if (!any) box.appendChild(el('p', 'Nothing yet. Add something below, or just ask me a question and mention yourself.', 'empty'));
+    if ((res.hiddenSensitive || 0) > 0) {
+      box.appendChild(el('p', `${plural(res.hiddenSensitive, 'personal entry')} hidden from this dashboard. Turn on the toggle below to see them; they are never saved to disk.`, 'empty'));
+    }
 
     if (!secSelect.options.length) for (const s of res.sections) secSelect.appendChild(new Option(s, s));
   }
@@ -108,6 +120,7 @@
   const pauseBtn = document.getElementById('mem-pause-btn');
   const clearBtn = document.getElementById('mem-clear-btn');
   const memMsg = document.getElementById('mem-msg');
+  let memShowSensitive = false;
   const memControlsReady = typeof api.memory_paused === 'function'
     && typeof api.memory_pause === 'function' && typeof api.memory_clear === 'function';
   function memFail(res) {
@@ -124,7 +137,7 @@
     }
     let res;
     try { res = await api.memory_paused(); } catch { res = { ok: false, error: 'bad_request' }; }
-    const shaped = window.CompanionMemoryView
+    const shaped = (typeof window !== 'undefined' && window.CompanionMemoryView)
       ? window.CompanionMemoryView.shapePauseControl(res)
       : { ok: false, error: 'bad_input' };
     if (!shaped.ok) { pauseLine.textContent = ''; pauseBtn.hidden = true; clearBtn.hidden = true; return; }
@@ -155,6 +168,21 @@
     await refresh();
   });
   refreshMemoryPause();
+
+  // Lane 68ay (interview Q3): deeply personal entries stay hidden in the
+  // dashboard until shown on purpose. One toggle stored with the other
+  // settings, reverting on a refused save; the web build has no memory_items
+  // channel, so it hides the toggle instead of a control that does nothing.
+  const showSens = document.getElementById('mem-show-sensitive');
+  if (showSens && api.bridgeMode === 'web') showSens.closest('label').hidden = true;
+  if (showSens) showSens.addEventListener('change', async () => {
+    let res;
+    try { res = await api.settings_save({ memory_show_sensitive: showSens.checked }); } catch { res = { ok: false, error: 'bad_request' }; }
+    if (!res.ok) { showSens.checked = !showSens.checked; memFail(res); return; }
+    memMsg.textContent = showSens.checked ? 'Personal entries are visible in the dashboard.' : 'Personal entries hidden.';
+    memMsg.className = 'hint';
+    await refresh();
+  });
 
   document.getElementById('mem-add').addEventListener('click', async () => {
     const text = document.getElementById('mem-text');
@@ -646,8 +674,16 @@
       ovInput.value = s.hotkey;
       if (!s.registered) { ovMsg.textContent = `Another app is using ${s.hotkey}, so the shortcut is off. Pick a different one.`; ovMsg.className = 'hint error'; }
     });
-    const [mem, pat, set] = await Promise.all([api.memory_list(), api.patterns_get(), api.settings_get()]);
-    if (mem.ok) { renderItems(mem); renderProposals(mem.proposals); }
+    let [mem, pat, set] = await Promise.all([memoryListForPanel(), api.patterns_get(), api.settings_get()]);
+    if (set.ok && typeof set.settings.memory_show_sensitive === 'boolean') memShowSensitive = set.settings.memory_show_sensitive;
+    if (set.ok && showSens && api.bridgeMode !== 'web') showSens.checked = memShowSensitive;
+    if (mem.ok) {
+      if (Array.isArray(mem.items)) {
+        const shaped = (typeof window !== 'undefined' && window.CompanionMemoryView) ? window.CompanionMemoryView.filterSensitive(mem.items, memShowSensitive) : null;
+        if (shaped && shaped.ok) mem = { ...mem, items: shaped.items, hiddenSensitive: shaped.hidden };
+      }
+      renderItems(mem); renderProposals(mem.proposals);
+    }
     if (pat.ok) renderPatterns(pat);
     if (set.ok) { fillSettings(set.settings); fillModels(set.settings); fillHardware(); }
     if (set.ok && ovTop && api.bridgeMode !== 'web') ovTop.checked = set.settings.companion_always_on_top !== false;

@@ -26,6 +26,7 @@ const IDS = [
   'cloud-key', 'cloud-remove', 'cloud-save', 'cloud-status', 'cloud-test',
   'doc-privacy', 'doc-terms', 'health-body', 'health-refresh', 'health-summary',
   'mem-controls', 'mem-pause-line', 'mem-pause-btn', 'mem-clear-btn',
+  'mem-show-sensitive-row', 'mem-show-sensitive',
   'hw-note', 'mem-add', 'mem-msg', 'mem-section', 'mem-text', 'models-note',
   'ov-hotkey', 'ov-msg', 'ov-open', 'ov-save', 'patterns-text', 'provider-list',
   'provider-msg', 'provider-refresh', 's-aimodel', 's-assistant', 's-brevity',
@@ -101,6 +102,10 @@ async function loadAbout(log) {
     get(_t, prop) {
       const name = String(prop);
       if (overrides[name]) return overrides[name];
+      // The desktop panel now reads the full item view (memory_items) and
+      // falls back to memory_list where that channel is absent, so an
+      // override written for memory_list governs both routes.
+      if (name === 'memory_items' && overrides.memory_list) return overrides.memory_list;
       return async (payload) => { calls.push({ name, payload }); return { ...FAT }; };
     },
     set(_t, prop, v) { overrides[String(prop)] = v; return true; },

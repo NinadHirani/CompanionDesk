@@ -1,3 +1,9 @@
+## lane68ay: sensitive-memory dashboard filter (interview Q3, 29 Nov 2026)
+
+- Deeply personal (sensitive) entries are hidden from the memory dashboard by default, with one Settings toggle (memory_show_sensitive) to show them; a hidden-count line appears when entries are withheld, so nothing disappears silently. Storage untouched: sensitive entries stay session-only sidecar / marked bullets (display-control only).
+- The desktop panel now reads the full item view (memory_items, ids + flags) with a legacy memory_list fallback; the web build hides the toggle where that channel is absent.
+- Tests: new tests/memory-view-sensitive-filter.test.js (6), about-memory-reporting extended (panel ids), full suite 2123/2123 green; doc-reference-check + release-check pass.
+
 ## Lane 68ax (29 Nov 2026) - memory dashboard pause/clear controls (interview Q2)
 
 - Added `shapePauseControl` to src/memory-view.js: shapes the pause record the session reports into one human line plus the single next action; a malformed or unreadable pause state still reads capture-on (fail-open per the memory-pause contract) but says it was unreadable instead of hiding it; reason/since clipped to the memory-pause bounds.

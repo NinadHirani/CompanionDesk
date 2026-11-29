@@ -112,5 +112,20 @@
     return { ok: true, line, action: 'pause' };
   }
 
-  return { shapeItems, shapeSearch, shapeOutcome, shapePauseControl, MAX_ITEMS, MAX_RESULTS };
+  // Lane 68ay (interview Q3): deeply personal (sensitive) entries are hidden
+  // from the memory dashboard by default, with one Settings control to show
+  // them. Pure filter only: nothing here changes where sensitive entries
+  // live (session-only sidecar, marked file bullets). A missing or
+  // malformed input is refused, never guessed into an empty list, so a
+  // broken read can never masquerade as "nothing personal stored".
+  function filterSensitive(items, showSensitive) {
+    if (!Array.isArray(items)) return { ok: false, error: 'bad_input', items: [], hidden: 0 };
+    const show = showSensitive === true;
+    const list = items.filter((it) => it && typeof it === 'object');
+    if (show) return { ok: true, items: list, hidden: 0 };
+    const kept = list.filter((it) => it.sensitive !== true);
+    return { ok: true, items: kept, hidden: list.length - kept.length };
+  }
+
+  return { shapeItems, shapeSearch, shapeOutcome, shapePauseControl, filterSensitive, MAX_ITEMS, MAX_RESULTS };
 });
