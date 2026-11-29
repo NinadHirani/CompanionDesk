@@ -264,13 +264,16 @@ test('a failed file write leaves no phantom in the session view', () => {
   seed(file, { Facts: ['First fact'] });
   const s = sessionMod.get(file);
 
-  const realWrite = fs.writeFileSync;
-  fs.writeFileSync = () => {
+  // 67bi precedent: the atomic write now goes through open/write/fsync/close,
+  // so the failing-environment fake fires on openSync instead of writeFileSync
+  // (same intent: the write itself fails, the error surfaces to the caller).
+  const realOpen = fs.openSync;
+  fs.openSync = () => {
     throw Object.assign(new Error('persist_failed_write'), { code: 'EACCES' });
   };
   let threw = false;
   try { s.add('Facts', 'Second fact'); } catch (err) { threw = true; }
-  fs.writeFileSync = realWrite;
+  fs.openSync = realOpen;
   assert.equal(threw, true, 'the failed write must surface to the caller');
 
   // The canonical file never gained the bullet; the session view must agree.

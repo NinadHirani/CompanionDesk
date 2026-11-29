@@ -148,11 +148,37 @@ function readText(file) {
 }
 
 // Write to a temp file then rename, so a crash never leaves a half-written file.
+// Durability (lane 67bi, 29 Nov 2026): the temp image is fsynced to the
+// platter BEFORE the atomic rename. Without an fsync, a power loss right
+// after the rename could leave the "new" memory file with pages the OS never
+// committed, silently replacing good memory with a truncated one. A failing
+// fsync fails closed: the previous file stays byte-for-byte intact, no temp
+// is left behind, and the error propagates to the caller unchanged.
 function writeText(file, text) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = `${file}.tmp`;
-  fs.writeFileSync(tmp, text.endsWith('\n') ? text : text + '\n');
-  fs.renameSync(tmp, file);
+  try {
+    const buf = Buffer.from(text.endsWith('\n') ? text : text + '\n', 'utf8');
+    const fd = fs.openSync(tmp, 'w');
+    try {
+      let written = 0;
+      while (written < buf.length) written += fs.writeSync(fd, buf, written, buf.length - written);
+      fs.fsyncSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
+    fs.renameSync(tmp, file);
+  } finally {
+    // A failed write never leaves its temp behind.
+    try { if (fs.existsSync(tmp)) fs.unlinkSync(tmp); } catch (err) { /* cleanup is best effort */ }
+  }
+  // Best-effort fsync of the containing directory so the swap itself
+  // survives a power loss. Not every platform supports fsync on a directory
+  // fd (Windows refuses), so a failure here is swallowed by design.
+  try {
+    const dfd = fs.openSync(path.dirname(file), 'r');
+    try { fs.fsyncSync(dfd); } finally { fs.closeSync(dfd); }
+  } catch (dirErr) { /* best effort by design */ }
 }
 
 function listMemories(file) {
