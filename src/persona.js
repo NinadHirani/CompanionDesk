@@ -92,8 +92,19 @@ const ALWAYS_ON = { Preferences: 4, Constraints: 4, Goals: 3 }; // sections alwa
 // apply; facts and routines only when they relate to the question (the
 // measured ranker decides relevance). Capped by the TASK BUDGET so a small
 // local model is never buried.
-function selectMemories(memories, question, { task = 'chat', maxChars = 1100 } = {}) {
-  const budget = retrieval.BUDGETS[task] == null ? retrieval.BUDGETS.default : retrieval.BUDGETS[task];
+// Lane 67bl (29 Nov 2026): decision D3 (docs/M4_MEMORY_DECISIONS.md, resolved
+// 24 Nov 2026) says ANY screen-derived ask retrieves zero memory BY DEFAULT,
+// whatever the task. That forcing lived only in retrieval.selectForTask,
+// which the product never calls; this wired path looked only at the task
+// budget, so a screen-derived ask routed through a nonzero-task path would
+// have retrieved memory, with the contract resting on every caller
+// remembering to hardcode task 'vision'. Enforce the forcing HERE, at the
+// layer the app actually uses: derivedFrom 'screen' collapses the budget to
+// the vision budget (0) before anything else runs, always-on included.
+// Raising any of this is a reviewed change, never a convenience.
+function selectMemories(memories, question, { task = 'chat', derivedFrom = null, maxChars = 1100 } = {}) {
+  let budget = retrieval.BUDGETS[task] == null ? retrieval.BUDGETS.default : retrieval.BUDGETS[task];
+  if (derivedFrom === 'screen') budget = retrieval.BUDGETS.vision;
   if (budget === 0) return []; // vision / screen-derived: zero memory, always-on included
   const visible = (memories || []).filter((m) => !m.sensitive);
   const q = tokens(question);
@@ -130,7 +141,7 @@ function selectMemories(memories, question, { task = 'chat', maxChars = 1100 } =
 // -> { system, prompt, cloud }
 //   cloud is null when the user allowed personal context in cloud calls (the
 //   cloud then sees the same prompt), otherwise a minimal { system, prompt }.
-function buildPersona({ settings, memories = [], patterns = null, contextPack, calendarBlock = '', skills = [], question, task = 'chat' }) {
+function buildPersona({ settings, memories = [], patterns = null, contextPack, calendarBlock = '', skills = [], question, task = 'chat', derivedFrom = null }) {
   const student = skills.includes('student');
   const assistant = cleanLine(settings.assistant_name, 40) || 'CompanionDesk';
   const q = cleanLine(question, 2000);
@@ -138,7 +149,7 @@ function buildPersona({ settings, memories = [], patterns = null, contextPack, c
   const about = [];
   const name = cleanLine(settings.user_name, 40);
   if (name) about.push(`- Name: ${name}`);
-  for (const m of selectMemories(memories, q, { task })) about.push(`- ${m.text}`);
+  for (const m of selectMemories(memories, q, { task, derivedFrom })) about.push(`- ${m.text}`);
   if (settings.learn_from_activity) {
     const habit = describePatterns(patterns);
     if (habit) about.push(`- ${habit}`);
