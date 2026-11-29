@@ -100,6 +100,7 @@ function defaults() {
       app: false,
       screen: false,
       activity: false,
+      cloudFallback: false,      // cloud model fallback only when the owner configures it
       exclusions: [],
     },
     privacy: {

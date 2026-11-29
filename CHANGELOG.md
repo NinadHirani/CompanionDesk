@@ -1,3 +1,25 @@
+## 2026-11-29 - lane68am: companion context and device-awareness abstractions
+
+- **Scope:** the companion's context/device-awareness abstractions
+  (src/companion-context.js + tests), foundation item 6 of section 18 in
+  Ninad's 29 Nov spec, over injected providers (device-access patterns own the
+  real capability catalog; nothing is hardwired here).
+- **Permission gating, fail-visible:** every area answers with
+  { available, permission } — permission_off names its config flag, and an
+  ENABLED area with a missing provider fails visibly (provider_missing), never
+  with invented or silently empty data. Device awareness is the permitted
+  default; app, screen, activity, and resources each gate on their own flag.
+- **Exclusions:** sensitive apps/windows named in awareness.exclusions are
+  filtered out of app/window context, case-insensitively, and the excluded
+  names are reported (excluded[]) so the settings UI can show what was kept
+  out.
+- **Hardware-aware model class:** recommendModelClass maps machine size to a
+  local-first class (<=8GB local-small, <=16GB local-medium); cloud is only
+  ever allowed when awareness.cloudFallback is configured (new config key,
+  default false — cloud fallback only when configured, per the spec).
+- **Tests:** tests/companion-context.test.js (4 cases): default gating, provider
+  fail-visible, case-insensitive exclusions, local-first recommendation.
+
 ## 2026-11-29 - lane68al: companion task-engine exposure (task cards)
 
 - **Scope:** the companion's task-engine exposure (src/companion-task-cards.js
