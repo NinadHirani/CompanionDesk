@@ -86,7 +86,7 @@ function createSession(file) {
     return store;
   }
 
-  // Lane 67aj (interview Q2): pause/resume state for the memory
+  // Lane 67ak (interview Q2): pause/resume state for the memory
   // dashboard. CONTROL STATE, never memory content and never a sensitive
   // storage format: one small JSON file beside the About-me file answers
   // whether automatic capture is paused. Absence is the pre-lane default
@@ -248,7 +248,7 @@ function createSession(file) {
       return sync().search(query, opts);
     },
 
-    // Lane 67aj (interview Q2): the memory dashboard's pause/clear.
+    // Lane 67ak (interview Q2): the memory dashboard's pause/clear.
     pausedState() {
       return { ...readPause() };
     },

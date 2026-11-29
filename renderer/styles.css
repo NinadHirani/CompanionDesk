@@ -309,7 +309,7 @@ details summary { cursor: pointer; margin: 6px 0; }
   max-width: 100%;
 }
 
-/* Lane 67aj: the memory dashboard's pause/clear controls. */
+/* Lane 67ak: the memory dashboard's pause/clear controls. */
 .ws-mem-controls {
   display: flex;
   flex-wrap: wrap;

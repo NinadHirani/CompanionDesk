@@ -1059,7 +1059,7 @@ function registerIpc() {
   ipcMain.handle('memory:add', async (_e, payload) => P.addMemory(ctx(), payload));
   ipcMain.handle('memory:forget', async (_e, payload) => P.forgetMemory(ctx(), payload));
   ipcMain.handle('memory:suggest', async (_e, payload) => {
-    // Lane 67aj (interview Q2): a paused memory stops automatic capture.
+    // Lane 67ak (interview Q2): a paused memory stops automatic capture.
     // User-commanded paths (add/decide/forget) stay open; only the
     // suggestion flow is gated, and the refusal is explicit.
     const ps = P.memoryPaused(ctx());

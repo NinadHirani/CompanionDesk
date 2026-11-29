@@ -305,7 +305,7 @@ async function ask({ db, ai, meFile }, payload, todayIso, { onToken, model, sign
   }
 }
 
-// Lane 67aj (interview Q2): the memory dashboard's pause/clear surface.
+// Lane 67ak (interview Q2): the memory dashboard's pause/clear surface.
 // The pause file is CONTROL STATE beside the About-me file, never memory
 // content and never a sensitive-storage format; clearAll goes through the
 // session's existing single-bullet write-through path.

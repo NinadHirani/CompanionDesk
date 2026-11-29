@@ -557,7 +557,7 @@
       connEl.appendChild(foClear);
     }
 
-    // Lane 67aj (interview Q2): the memory dashboard's pause/clear
+    // Lane 67ak (interview Q2): the memory dashboard's pause/clear
     // controls, rendered only on the memory view. Optional bridge
     // methods, so a build without the channels degrades to an honest
     // line; the pause toggle sends the exact spec and announces the
