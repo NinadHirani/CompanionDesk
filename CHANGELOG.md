@@ -1,3 +1,23 @@
+## 2026-11-29 - lane68at: companion modular connector integration
+
+- **Scope:** the companion's connector hub policy (src/companion-connectors.js
+  + tests), foundation item 15 of section 18 in Ninad's 29 Nov spec, over
+  injected connector clients (M8 connector-actions keeps its own lane; owner
+  credentials stay in their vault, never here and never in model context).
+- **Least privilege:** nothing is connected by default; every connector
+  declares its scopes and operations outside them are refused
+  (scope_exceeded).
+- **Secure credentials:** a credential-requiring connector with no wired
+  client refuses (credentials_unavailable) instead of fabricating success;
+  the hub never touches credential values.
+- **No false success:** a result is ok only when the client itself returns
+  success; client refusals surface as client_refused and client errors
+  propagate verbatim (client_error with detail), never swallowed into a fake
+  yes.
+- **Tests:** tests/companion-connectors.test.js (4 cases): default-off +
+  unknown refusal, scope enforcement, credential gate + error propagation,
+  success only from client success.
+
 ## 2026-11-29 - lane68ar: companion cross-device architecture
 
 - **Scope:** the companion's cross-device pairing/continuity layer
