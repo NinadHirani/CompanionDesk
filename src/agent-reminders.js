@@ -29,6 +29,41 @@
     const book = new Map(); // id -> record
     let seq = 0;
 
+    // Lane 67by (29 Nov 2026): the validation body lives in a local function
+    // so validate() and hydrate() stay binding-total: both must give the
+    // same fail-closed { ok: false } refusals when detached from the book
+    // (destructured, aliased, or passed as a callback). hydrate() used to
+    // reach back through `this`, so a detached call escaped the contract
+    // with a TypeError instead of a refusal.
+    function validateRecords(records) {
+      const v = strictRecords(records);
+      if (!v.ok) return { ok: false, reason: v.reason };
+      const list = v.records;
+      if (list.length > MAX_BOOK) return { ok: false, reason: 'book_overflow' };
+      const clean = [];
+      for (const r of list) {
+        if (typeof r.id !== 'string' || !/^rem-\d{6}$/.test(r.id)) return { ok: false, reason: 'invalid_record' };
+        if (typeof r.title !== 'string' || r.title.length === 0 || r.title.length > MAX_TITLE) return { ok: false, reason: 'invalid_record' };
+        if (!Number.isInteger(r.dueAt)) return { ok: false, reason: 'invalid_record' };
+        if (r.notes !== null && (typeof r.notes !== 'string' || r.notes.length > MAX_NOTES)) return { ok: false, reason: 'invalid_record' };
+        if (!Number.isFinite(r.createdAt)) return { ok: false, reason: 'invalid_record' };
+        if (typeof r.cancelled !== 'boolean') return { ok: false, reason: 'invalid_record' };
+        if (r.acknowledged !== undefined && typeof r.acknowledged !== 'boolean') return { ok: false, reason: 'invalid_record' };
+        const rec = { id: r.id, title: r.title, dueAt: r.dueAt, notes: r.notes, createdAt: r.createdAt, cancelled: r.cancelled };
+        if (typeof r.acknowledged === 'boolean') rec.acknowledged = r.acknowledged;
+        clean.push(rec);
+      }
+      const ids = new Set();
+      let maxSeq = 0;
+      for (const r of clean) {
+        if (ids.has(r.id)) return { ok: false, reason: 'duplicate_id' };
+        ids.add(r.id);
+        const seqNo = parseInt(r.id.slice(4), 10);
+        if (seqNo > maxSeq) maxSeq = seqNo;
+      }
+      return { ok: true, count: clean.length, records: clean, maxSeq };
+    }
+
     return {
       // Create one reminder record. Nothing is scheduled or fired here.
       create({ title, dueAt, notes } = {}) {
@@ -72,36 +107,11 @@
       // are inspected before values. A past dueAt is accepted: this
       // restores history, it does not re-run create()'s future-only rule.
       validate(records) {
-        const v = strictRecords(records);
-        if (!v.ok) return { ok: false, reason: v.reason };
-        const list = v.records;
-        if (list.length > MAX_BOOK) return { ok: false, reason: 'book_overflow' };
-        const clean = [];
-        for (const r of list) {
-          if (typeof r.id !== 'string' || !/^rem-\d{6}$/.test(r.id)) return { ok: false, reason: 'invalid_record' };
-          if (typeof r.title !== 'string' || r.title.length === 0 || r.title.length > MAX_TITLE) return { ok: false, reason: 'invalid_record' };
-          if (!Number.isInteger(r.dueAt)) return { ok: false, reason: 'invalid_record' };
-          if (r.notes !== null && (typeof r.notes !== 'string' || r.notes.length > MAX_NOTES)) return { ok: false, reason: 'invalid_record' };
-          if (!Number.isFinite(r.createdAt)) return { ok: false, reason: 'invalid_record' };
-          if (typeof r.cancelled !== 'boolean') return { ok: false, reason: 'invalid_record' };
-          if (r.acknowledged !== undefined && typeof r.acknowledged !== 'boolean') return { ok: false, reason: 'invalid_record' };
-          const rec = { id: r.id, title: r.title, dueAt: r.dueAt, notes: r.notes, createdAt: r.createdAt, cancelled: r.cancelled };
-          if (typeof r.acknowledged === 'boolean') rec.acknowledged = r.acknowledged;
-          clean.push(rec);
-        }
-        const ids = new Set();
-        let maxSeq = 0;
-        for (const r of clean) {
-          if (ids.has(r.id)) return { ok: false, reason: 'duplicate_id' };
-          ids.add(r.id);
-          const seqNo = parseInt(r.id.slice(4), 10);
-          if (seqNo > maxSeq) maxSeq = seqNo;
-        }
-        return { ok: true, count: clean.length, records: clean, maxSeq };
+        return validateRecords(records);
       },
 
       hydrate(records) {
-        const v = this.validate(records);
+        const v = validateRecords(records);
         if (!v.ok) return v;
         book.clear();
         for (const r of v.records) book.set(r.id, r);
