@@ -1,3 +1,31 @@
+## 2026-11-29 - lane68ag: companion settings/configuration architecture
+
+- **Scope:** the companion's pure settings/configuration core
+  (src/companion-config.js + tests), the first foundation item in section 18
+  of Ninad's 29 Nov product spec (docs/COMPANION_REQUIREMENTS.md). Encodes the
+  spec's already-made decisions as defaults and validation rules: no forced
+  name (identity.name null, user-defined and changeable in Settings), minimal
+  orb appearance extensible to themes/mascots, floating + hotkey + tray,
+  startup configurable, text always available with voice optional and off,
+  wake word hard-gated (enabled:false default; the engine's provenance gate in
+  src/wake-word-engine.js is independent, so a config flag alone can never
+  wake it), proactivity low-frequency with quiet hours (22:00-09:00 default),
+  DND, category-level controls over the spec's ten categories, and
+  explain-why; device awareness on (permitted capabilities only), app/screen/
+  activity awareness OFF by default with exclusions; the spec's seven memory
+  segments with user-controlled pause; privacy (audit trail, visible
+  indicators, least privilege); emergency stop and pause-all.
+- **Refusal discipline:** unknown keys and bad values are REFUSED with a full
+  error list (invalid_config), never silently dropped or coerced, so a
+  mis-typed settings file fails loudly at load. Whole-value rules
+  (quietHours HH:MM, categories, frequency enum, segments subset, exclusions)
+  are checked before per-leaf recursion; nullable leaves (name, hotkey,
+  retentionDays) accept null or their typed value. Config is deep-frozen and
+  JSON round-trips through re-validation.
+- **Tests:** tests/companion-config.test.js (4 cases): defaults encode the
+  spec, deep merge preserves sibling defaults, unknown/bad keys refused, frozen
+  + round-trip.
+
 ## 2026-11-29 - lane68ae: wake-word engine pure core (M6, gated, lane reopened by Ninad in chat)
 
 - **Scope:** the M6 wake-word engine's pure decision core (src/wake-word-engine.js
