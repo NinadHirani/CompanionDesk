@@ -352,3 +352,6 @@ on-device results claimed.
 
 [v0.1.0-android-preview.2]: https://github.com/NinadHirani/CompanionDesk/releases/tag/v0.1.0-android-preview.2
 [v0.1.0-android-preview.1]: https://github.com/NinadHirani/CompanionDesk/releases/tag/v0.1.0-android-preview.1
+## M8 side lane 67ac (401-retry attempt count)
+
+Defect: connector-actions.js set the run's action-attempt count (`out.attempts = attempts`) BEFORE the 401 refresh-and-retry block, then replaced `out` with the retry's own requestOnce result, which carries no attempts field. A provider 401 recovered by refresh-and-retry therefore returned `attempts: undefined` while the audit trail recorded two action calls, breaking the contract the batch-62 retry tests pin (attempts matches audited action calls). Fix: the refresh-retry result is stamped `retry.attempts = attempts + 1` before it replaces the outcome; a failed refresh keeps the standing 401 with its original count (unchanged). Tests: red-first tests/connector-actions-attempts-recovery.test.js, 3 tests (1 red first: recovered-401 count; 2 pins: standing-401 count 1, transport-retry count 3). Neighbour suites (connector-actions, connector-actions-retry, connector-tokens, connectors-catalog, connector-oauth-contract) all green. Full suite 1752/1752; benchmark selftest SELFTEST PASS.
