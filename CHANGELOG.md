@@ -1,3 +1,27 @@
+## 2026-11-29 - lane68ah: companion personality and behavior module
+
+- **Scope:** the companion's pure personality/behavior policy
+  (src/companion-personality.js + tests), foundation item 3 of section 18 in
+  Ninad's 29 Nov spec. The spec's core traits are locked as data (genuine,
+  consistent, adaptive, warm, intelligent, honest, humor when appropriate,
+  respectful but not blindly agreeable, contextually aware, respectfully
+  disagrees, not excessively flattering, no forced greetings or repetitive
+  conversation); overrides are refused (personality_locked) because adaptive
+  tone is the extension point, never a rewritten core.
+- **Adaptive tone:** classifyContext sorts work/career, technical, everyday,
+  and serious (high stakes outrank everything); toneFor returns per-context
+  directives (professional/precise/relaxed-friendly/calm-direct; humor none in
+  serious contexts; flattery none everywhere). greetingGate allows a greeting
+  only into an empty session (no forced or repeated greetings). agreeJudgment
+  follows evidence: concede when supported, pushback when contradicted, verify
+  when unknown (never fake agreement).
+- **Model independence:** the personality is policy data, not prompt text
+  bound to a provider; isModelIndependent() asserts no model coupling, so the
+  model layer can be swapped without touching it.
+- **Tests:** tests/companion-personality.test.js (3 cases): locked core,
+  context classification + adaptive tone, greeting gate + evidence-based
+  agreement.
+
 ## 2026-11-29 - lane68ag: companion settings/configuration architecture
 
 - **Scope:** the companion's pure settings/configuration core
