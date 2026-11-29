@@ -1,0 +1,356 @@
+{
+  "excluded": [
+    {
+      "file": "agent-delivery.js",
+      "reason": "Agent runtime / tool layer (desktop wiring over persistence, IPC and fs): desktop-only."
+    },
+    {
+      "file": "agent-display-delivery.js",
+      "reason": "Agent runtime / tool layer (desktop wiring over persistence, IPC and fs): desktop-only."
+    },
+    {
+      "file": "agent-ics.js",
+      "reason": "Closed ICS/calendar-generator file: recorded by name only for bundle-plan accounting; not part of the web bundle plan."
+    },
+    {
+      "file": "agent-injection-corpus.js",
+      "reason": "Agent runtime / tool layer (desktop wiring over persistence, IPC and fs): desktop-only."
+    },
+    {
+      "file": "agent-notifications-display.js",
+      "reason": "Agent runtime / tool layer (desktop wiring over persistence, IPC and fs): desktop-only."
+    },
+    {
+      "file": "agent-notifications-view.js",
+      "reason": "Agent runtime / tool layer (desktop wiring over persistence, IPC and fs): desktop-only."
+    },
+    {
+      "file": "agent-notifications.js",
+      "reason": "Agent runtime / tool layer (desktop wiring over persistence, IPC and fs): desktop-only."
+    },
+    {
+      "file": "agent-orchestrator.js",
+      "reason": "Agent runtime / tool layer (desktop wiring over persistence, IPC and fs): desktop-only."
+    },
+    {
+      "file": "agent-persistence.js",
+      "reason": "Agent runtime / tool layer (desktop wiring over persistence, IPC and fs): desktop-only."
+    },
+    {
+      "file": "agent-reminders.js",
+      "reason": "Agent runtime / tool layer (desktop wiring over persistence, IPC and fs): desktop-only."
+    },
+    {
+      "file": "agent-run-driver.js",
+      "reason": "Agent runtime / tool layer (desktop wiring over persistence, IPC and fs): desktop-only."
+    },
+    {
+      "file": "agent-run-entry.js",
+      "reason": "Agent runtime / tool layer (desktop wiring over persistence, IPC and fs): desktop-only."
+    },
+    {
+      "file": "agent-runtime.js",
+      "reason": "Agent runtime / tool layer (desktop wiring over persistence, IPC and fs): desktop-only."
+    },
+    {
+      "file": "agent-scheduler.js",
+      "reason": "Agent runtime / tool layer (desktop wiring over persistence, IPC and fs): desktop-only."
+    },
+    {
+      "file": "agent-surface.js",
+      "reason": "Agent runtime / tool layer (desktop wiring over persistence, IPC and fs): desktop-only."
+    },
+    {
+      "file": "agent-tool-calendar.js",
+      "reason": "Agent runtime / tool layer (desktop wiring over persistence, IPC and fs): desktop-only."
+    },
+    {
+      "file": "agent-tool-connectors.js",
+      "reason": "Agent runtime / tool layer (desktop wiring over persistence, IPC and fs): desktop-only."
+    },
+    {
+      "file": "agent-tool-file-access.js",
+      "reason": "Agent runtime / tool layer (desktop wiring over persistence, IPC and fs): desktop-only."
+    },
+    {
+      "file": "agent-tool-file-output.js",
+      "reason": "Agent runtime / tool layer (desktop wiring over persistence, IPC and fs): desktop-only."
+    },
+    {
+      "file": "agent-tool-scheduling.js",
+      "reason": "Agent runtime / tool layer (desktop wiring over persistence, IPC and fs): desktop-only."
+    },
+    {
+      "file": "approval-dialog.js",
+      "reason": "Approval / decision surface (desktop UI + logic): desktop-only."
+    },
+    {
+      "file": "approval.js",
+      "reason": "Approval / decision surface (desktop UI + logic): desktop-only."
+    },
+    {
+      "file": "audit.js",
+      "reason": "Desktop-side module (audit chain, Gate 2 registry, Gate 8 stores or a desktop panel): desktop-only surface."
+    },
+    {
+      "file": "capture-simulation.js",
+      "reason": "Screen capture / observation engine surface: desktop-only, not wrappable for the web bundle."
+    },
+    {
+      "file": "companion-window-state.js",
+      "reason": "Electron shell / main-process module: desktop-only, not wrappable for the web bundle."
+    },
+    {
+      "file": "connector-actions.js",
+      "reason": "Desktop connector / policy / update surface: desktop-only, not part of the web bundle plan."
+    },
+    {
+      "file": "connector-adapters.js",
+      "reason": "Desktop connector / policy / update surface: desktop-only, not part of the web bundle plan."
+    },
+    {
+      "file": "connector-credential-store.js",
+      "reason": "OS-backed credential/authorization surface: desktop-only by design (isolated from the renderer)."
+    },
+    {
+      "file": "connector-requests.js",
+      "reason": "Desktop connector / policy / update surface: desktop-only, not part of the web bundle plan."
+    },
+    {
+      "file": "connector-tokens.js",
+      "reason": "Desktop connector / policy / update surface: desktop-only, not part of the web bundle plan."
+    },
+    {
+      "file": "connectors.js",
+      "reason": "Desktop connector / policy / update surface: desktop-only, not part of the web bundle plan."
+    },
+    {
+      "file": "credential-authorization.js",
+      "reason": "Dual-mode module not carried in the web/mobile bundle plan today; add it deliberately to the plan if a web surface needs it."
+    },
+    {
+      "file": "device-access.js",
+      "reason": "Desktop connector / policy / update surface: desktop-only, not part of the web bundle plan."
+    },
+    {
+      "file": "diagnostics.js",
+      "reason": "Desktop-side module (audit chain, Gate 2 registry, Gate 8 stores or a desktop panel): desktop-only surface."
+    },
+    {
+      "file": "digest.js",
+      "reason": "Desktop-side module (audit chain, Gate 2 registry, Gate 8 stores or a desktop panel): desktop-only surface."
+    },
+    {
+      "file": "docs.js",
+      "reason": "Desktop-side module (audit chain, Gate 2 registry, Gate 8 stores or a desktop panel): desktop-only surface."
+    },
+    {
+      "file": "emergency-stop.js",
+      "reason": "Closed file: recorded by name only for bundle-plan accounting; desktop-only, not part of the web bundle plan."
+    },
+    {
+      "file": "file-output-config.js",
+      "reason": "Dual-mode module not carried in the web/mobile bundle plan today; add it deliberately to the plan if a web surface needs it."
+    },
+    {
+      "file": "health.js",
+      "reason": "Desktop-side module (audit chain, Gate 2 registry, Gate 8 stores or a desktop panel): desktop-only surface."
+    },
+    {
+      "file": "hotkey.js",
+      "reason": "Electron shell / main-process module: desktop-only, not wrappable for the web bundle."
+    },
+    {
+      "file": "ingest.js",
+      "reason": "Desktop-side module (audit chain, Gate 2 registry, Gate 8 stores or a desktop panel): desktop-only surface."
+    },
+    {
+      "file": "integrations.js",
+      "reason": "Desktop connector / policy / update surface: desktop-only, not part of the web bundle plan."
+    },
+    {
+      "file": "ipc-channels.js",
+      "reason": "Electron shell / main-process module: desktop-only, not wrappable for the web bundle."
+    },
+    {
+      "file": "ipc-contract.js",
+      "reason": "Electron shell / main-process module: desktop-only, not wrappable for the web bundle."
+    },
+    {
+      "file": "main.js",
+      "reason": "Electron main process entry: desktop-only, not part of the web bundle plan."
+    },
+    {
+      "file": "memory-pause.js",
+      "reason": "Memory engine / persistence module (desktop store): desktop-only, not part of the web bundle plan."
+    },
+    {
+      "file": "memory-retrieval.js",
+      "reason": "Memory engine / persistence module (desktop store): desktop-only, not part of the web bundle plan."
+    },
+    {
+      "file": "memory-session.js",
+      "reason": "Memory engine / persistence module (desktop store): desktop-only, not part of the web bundle plan."
+    },
+    {
+      "file": "memory-sidecar.js",
+      "reason": "Memory engine / persistence module (desktop store): desktop-only, not part of the web bundle plan."
+    },
+    {
+      "file": "memory-store.js",
+      "reason": "Memory engine / persistence module (desktop store): desktop-only, not part of the web bundle plan."
+    },
+    {
+      "file": "memory-view.js",
+      "reason": "Memory engine / persistence module (desktop store): desktop-only, not part of the web bundle plan."
+    },
+    {
+      "file": "memory.js",
+      "reason": "Memory engine / persistence module (desktop store): desktop-only, not part of the web bundle plan."
+    },
+    {
+      "file": "onboarding.js",
+      "reason": "Electron shell / main-process module: desktop-only, not wrappable for the web bundle."
+    },
+    {
+      "file": "overlay-layout.js",
+      "reason": "Electron shell / main-process module: desktop-only, not wrappable for the web bundle."
+    },
+    {
+      "file": "overlay.js",
+      "reason": "Electron overlay window module: desktop-only, not part of the web bundle plan."
+    },
+    {
+      "file": "permissions.js",
+      "reason": "Desktop connector / policy / update surface: desktop-only, not part of the web bundle plan."
+    },
+    {
+      "file": "persona.js",
+      "reason": "Desktop-side module (audit chain, Gate 2 registry, Gate 8 stores or a desktop panel): desktop-only surface."
+    },
+    {
+      "file": "personal.js",
+      "reason": "Desktop-side module (audit chain, Gate 2 registry, Gate 8 stores or a desktop panel): desktop-only surface."
+    },
+    {
+      "file": "policy-engine.js",
+      "reason": "Desktop connector / policy / update surface: desktop-only, not part of the web bundle plan."
+    },
+    {
+      "file": "preload.js",
+      "reason": "Electron shell / main-process module: desktop-only, not wrappable for the web bundle."
+    },
+    {
+      "file": "proposals.js",
+      "reason": "Approval / decision surface (desktop UI + logic): desktop-only."
+    },
+    {
+      "file": "scheduler-surface.js",
+      "reason": "Desktop-side module (audit chain, Gate 2 registry, Gate 8 stores or a desktop panel): desktop-only surface."
+    },
+    {
+      "file": "schedules-view.js",
+      "reason": "Desktop-side module (audit chain, Gate 2 registry, Gate 8 stores or a desktop panel): desktop-only surface."
+    },
+    {
+      "file": "screen-capture.js",
+      "reason": "Screen capture / observation engine surface: desktop-only, not wrappable for the web bundle."
+    },
+    {
+      "file": "screen-mode.js",
+      "reason": "Screen capture / observation engine surface: desktop-only, not wrappable for the web bundle."
+    },
+    {
+      "file": "screen-observation.js",
+      "reason": "Screen capture / observation engine surface: desktop-only, not wrappable for the web bundle."
+    },
+    {
+      "file": "screen-service.js",
+      "reason": "Screen capture / observation engine surface: desktop-only, not wrappable for the web bundle."
+    },
+    {
+      "file": "screen.js",
+      "reason": "Screen capture / observation engine surface: desktop-only, not wrappable for the web bundle."
+    },
+    {
+      "file": "secure-store.js",
+      "reason": "OS-backed credential/authorization surface: desktop-only by design (isolated from the renderer)."
+    },
+    {
+      "file": "strict-record.js",
+      "reason": "Desktop-side module (audit chain, Gate 2 registry, Gate 8 stores or a desktop panel): desktop-only surface."
+    },
+    {
+      "file": "tool-registry.js",
+      "reason": "Desktop-side module (audit chain, Gate 2 registry, Gate 8 stores or a desktop panel): desktop-only surface."
+    },
+    {
+      "file": "update-policy.js",
+      "reason": "Desktop connector / policy / update surface: desktop-only, not part of the web bundle plan."
+    },
+    {
+      "file": "updater.js",
+      "reason": "Desktop connector / policy / update surface: desktop-only, not part of the web bundle plan."
+    },
+    {
+      "file": "vad.js",
+      "reason": "Native audio/voice/wake pipeline: desktop-only, not wrappable for the web bundle."
+    },
+    {
+      "file": "vault.js",
+      "reason": "OS-backed credential/authorization surface: desktop-only by design (isolated from the renderer)."
+    },
+    {
+      "file": "voice-session.js",
+      "reason": "Native audio/voice/wake pipeline: desktop-only, not wrappable for the web bundle."
+    },
+    {
+      "file": "voice.js",
+      "reason": "Native audio/voice/wake pipeline: desktop-only, not wrappable for the web bundle."
+    },
+    {
+      "file": "wake-engine.js",
+      "reason": "Native audio/voice/wake pipeline: desktop-only, not wrappable for the web bundle."
+    },
+    {
+      "file": "wake-listener-preload.js",
+      "reason": "Electron shell / main-process module: desktop-only, not wrappable for the web bundle."
+    },
+    {
+      "file": "wake-validation.js",
+      "reason": "Native audio/voice/wake pipeline: desktop-only, not wrappable for the web bundle."
+    },
+    {
+      "file": "wake-word.js",
+      "reason": "Native audio/voice/wake pipeline: desktop-only, not wrappable for the web bundle."
+    },
+    {
+      "file": "wav.js",
+      "reason": "Native audio/voice/wake pipeline: desktop-only, not wrappable for the web bundle."
+    },
+    {
+      "file": "whisper.js",
+      "reason": "Native audio/voice/wake pipeline: desktop-only, not wrappable for the web bundle."
+    },
+    {
+      "file": "workspace-index-source.js",
+      "reason": "Dual-mode module not carried in the web/mobile bundle plan today; add it deliberately to the plan if a web surface needs it."
+    },
+    {
+      "file": "workspace-index.js",
+      "reason": "Dual-mode module not carried in the web/mobile bundle plan today; add it deliberately to the plan if a web surface needs it."
+    },
+    {
+      "file": "workspace-rows.js",
+      "reason": "Desktop-side module (audit chain, Gate 2 registry, Gate 8 stores or a desktop panel): desktop-only surface."
+    },
+    {
+      "file": "workspace-stores.js",
+      "reason": "Desktop-side module (audit chain, Gate 2 registry, Gate 8 stores or a desktop panel): desktop-only surface."
+    },
+    {
+      "file": "workspace-views.js",
+      "reason": "Desktop-side module (audit chain, Gate 2 registry, Gate 8 stores or a desktop panel): desktop-only surface."
+    }
+  ]
+}
