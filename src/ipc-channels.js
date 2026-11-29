@@ -132,6 +132,8 @@ const IPC_CHANNELS = Object.freeze([
   // never the stored material.
   'workspace:connectorCredentialSet',
   'workspace:connectorCredentialRemove',
+  'workspace:connectorCredentialAuthorize',
+  'workspace:connectorCredentialRelock',
   // Gate 2 AI-access connector flow (27 Nov 2026): the request center's
   // user surface. list is read-only; resolve is main-built userInitiated
   // from an explicit renderer click, and approval runs the SAME explicit

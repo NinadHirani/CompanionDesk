@@ -118,6 +118,8 @@ const IPC_CHANNELS = [
   'workspace:connectorReadmit',
   'workspace:connectorCredentialSet',
   'workspace:connectorCredentialRemove',
+  'workspace:connectorCredentialAuthorize',
+  'workspace:connectorCredentialRelock',
   'workspace:connectorRequests',
   'workspace:fileOutputRoot',
   'workspace:fileOutputRootSet',
