@@ -24,6 +24,12 @@
 const KINDS = new Set(['startup', 'crash', 'performance', 'error']);
 const DETAIL_KEYS = new Set(['component', 'ms']);
 const MAX_COMPONENT = 40;
+// A component is an internal identifier, never free text: it must start
+// with a letter or digit and continue with token characters only
+// (letters, digits, dot, underscore, colon, hyphen). This refuses spaces,
+// email-like strings (@), URLs and paths (/), quotes and any other
+// content that could smuggle PII into a diagnostics record.
+const COMPONENT_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,39}$/;
 
 function checkDetail(detail) {
   if (detail === undefined) return { component: '', ms: undefined };
@@ -33,7 +39,7 @@ function checkDetail(detail) {
   }
   const out = {};
   if ('component' in detail) {
-    if (typeof detail.component !== 'string' || detail.component.length === 0 || detail.component.length > MAX_COMPONENT) return null;
+    if (typeof detail.component !== 'string' || !COMPONENT_RE.test(detail.component)) return null;
     out.component = detail.component;
   }
   if ('ms' in detail) {
