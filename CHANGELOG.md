@@ -594,3 +594,21 @@ Defect: connector-actions.js set the run's action-attempt count (`out.attempts =
 - src/model-selection.js: resolveModelSelection no longer rejects when the model-list loader itself throws. The documented listModels contract is an array or null when Ollama is unreachable, and the 29 Nov totality fix already degraded out-of-contract VALUES (undefined, non-array) to the fail-closed ollama_down shape, but a loader that THROWS instead of returning null (an older stub, a broken wrapper) still rejected and killed the whole ask path. The list fetch is now caught the same way the 28 Nov probe-faults slice catches capability probes: the resolution degrades to ollama:false / resolved:'ollama_down' for chat and vision, installed and caps null, capsFaults empty, and a typed sanitized fault via provider-faults classifyFailure (never the raw error text). The detailed loader path (listModelsDetailed) gets the identical treatment, preserving its own fault when it supplies one.
 - tests/model-selection-probe-faults.test.js: 2 red-first tests (3 red pre-fix total) pinning that a throwing listModels and a throwing listModelsDetailed resolve fail-closed to ollama_down with a typed unreachable fault, never reject.
 - Full suite 1901/1901 (1899 before + 2 new), selftest PASS, web bundle assembled, npm audit 0 vulnerabilities, doc references ok.
+
+## Lane 67bq: digest array-prototype totality (2026-11-29)
+- `src/digest.js`: `plainDataProblem` now refuses any array whose prototype is
+  not exactly `Array.prototype` with a typed `not_plain_array` reason.
+  `Array.isArray` looks at the internal slot, not the prototype, so a dense
+  array with a replaced (or removed) prototype previously passed validation
+  and `canonicalJson` then consumed it through `value.map`, which would have
+  been attacker-supplied code (or a missing function for a null-prototype
+  array, crashing with a raw TypeError instead of a typed refusal). Digesting
+  plain data can therefore never execute a function chosen by the argument's
+  builder; this closes the same class on arrays that 67bk/67bl/67bm closed on
+  audit entries, workspace rows and tool definitions. Accessor/symbol/non-
+  enumerable/sparse refusals are unchanged.
+- New `tests/digest-array-prototype.test.js` (4 tests, red-first: hostile-map
+  arrays, null-prototype arrays, nested hostile arrays, regression guard for
+  ordinary arrays and every pre-existing refusal).
+- Suite 1937/1937 pass, selftest PASS, web bundle 40 files, npm audit clean,
+  doc-reference-check ok.

@@ -38,6 +38,13 @@
     if (t === 'string' || t === 'boolean') return null;
     if (t === 'number') return Number.isFinite(value) ? null : 'non_finite_number';
     if (Array.isArray(value)) {
+      // Array.isArray looks at the internal slot, not the prototype, so a
+      // dense array whose prototype was replaced (or removed) still counts
+      // as an array here. canonicalJson consumes arrays through value.map,
+      // which would then be attacker-supplied (or simply missing), so only
+      // arrays whose prototype is exactly Array.prototype are plain data
+      // (29 Nov 2026, lane 67bq). Same totality rule as plain objects.
+      if (Object.getPrototypeOf(value) !== Array.prototype) return 'not_plain_array';
       if (ancestors.has(value)) return 'circular';
       if (depth >= MAX_DEPTH) return 'too_deep';
       const keys = Object.keys(value);
