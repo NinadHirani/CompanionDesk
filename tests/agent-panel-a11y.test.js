@@ -79,3 +79,53 @@ test('the agent status line renders inside a polite live region', async () => {
     delete global.window;
   }
 });
+
+// Lane 67cm (29 Nov 2026): after a successful acknowledgement the button's
+// visible text becomes "acknowledged <id>" and it is disabled, but its
+// aria-label stayed "Acknowledge notification <id>", so the accessible
+// name kept announcing an action the button can no longer perform and
+// contradicted the visible state. The fix updates the accessible name
+// with the state. The optimistic-disable contract is untouched: the
+// disabled state still reflects only the RESPONSE.
+test('the acknowledge button accessible name follows its acknowledged state', async () => {
+  const created = [];
+  const doc = {
+    readyState: 'complete',
+    body: stubElement('body'),
+    createElement(tag) { const e = stubElement(tag); created.push(e); return e; },
+    getElementById() { return null; },
+    addEventListener() {},
+  };
+  const bridge = {};
+  for (const m of ['status_get', 'runs_get', 'audit_read', 'providers_get', 'notifications_read', 'reminders_read']) {
+    bridge[m] = (q) => {
+      if (m === 'status_get') return Promise.resolve({ ok: true, data: {} });
+      if (m === 'notifications_read') {
+        return Promise.resolve({ ok: true, data: { notifications: [{ id: 'n-9', read: false }] } });
+      }
+      return Promise.resolve({ ok: true, data: {} });
+    };
+  }
+  bridge.notifications_ack = ({ id }) => Promise.resolve({ ok: true, data: { acknowledged: true, id: id } });
+  global.document = doc;
+  global.window = { document: doc, companiondesk: bridge };
+  try {
+    const modPath = require.resolve('../renderer/agent-panel.js');
+    delete require.cache[modPath];
+    require('../renderer/agent-panel.js');
+    for (let i = 0; i < 100 && !created.some((e) => e.tagName === 'button'); i++) await sleep(5);
+    const buttons = deepChildren(doc.body, []).filter((c) => c.tagName === 'button');
+    assert.equal(buttons.length, 1, 'one acknowledge button renders for the one unread record');
+    const btn = buttons[0];
+    assert.equal(btn.attrs['aria-label'], 'Acknowledge notification n-9', 'before the click the name announces the action');
+    btn.handlers.click[0]();
+    await sleep(10);
+    assert.equal(btn.disabled, true, 'the disabled state reflects the response');
+    assert.equal(btn.textContent, 'acknowledged n-9');
+    assert.equal(btn.attrs['aria-label'], 'Notification n-9 acknowledged',
+      'after the state change the accessible name must describe the state, not the stale action');
+  } finally {
+    delete global.document;
+    delete global.window;
+  }
+});

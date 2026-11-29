@@ -135,6 +135,11 @@
               if (res && res.ok === true && res.data && res.data.acknowledged === true) {
                 btn.disabled = true;
                 btn.textContent = 'acknowledged ' + n.id;
+                // Lane 67cm: the accessible name must follow the state. The
+                // stale 'Acknowledge notification <id>' label kept announcing
+                // an action the button can no longer perform and contradicted
+                // the visible 'acknowledged <id>' text.
+                btn.setAttribute('aria-label', 'Notification ' + n.id + ' acknowledged');
               }
             }).catch(() => {
               // Refusals and failures keep the panel quiet; nothing retries.
