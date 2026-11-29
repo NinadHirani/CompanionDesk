@@ -58,7 +58,7 @@
     { name: 'activity', label: 'Activity', wired: true },
     { name: 'models', label: 'Models', wired: true },
     { name: 'integrations', label: 'Integrations', wired: true },
-    { name: 'index', label: 'Index views', wired: false },
+    { name: 'index', label: 'Index views', wired: true },
   ];
   const NAMES = VIEWS.map(v => v.name);
 
@@ -297,6 +297,22 @@
       },
       line(r) { return `${r.id} ${clip(r.name)} (${r.kind}, ${r.source}, ${r.status})`; },
     },
+
+    // Ranked index entries (lane 67ag): the source is memory-session items
+    // with sensitive rows already dropped (workspace-index-source.js), so a
+    // sensitive bullet can never enter the workspace index by construction.
+    // id 'ix-...' is the source row's own id prefixed, never a renumbering.
+    index: {
+      fields: ['id', 'source', 'title', 'text'],
+      check(r) {
+        if (typeof r.id !== 'string' || !/^ix-[A-Za-z0-9_-]+$/.test(r.id)) return false;
+        if (typeof r.source !== 'string' || r.source.length === 0 || r.source.length > 20) return false;
+        if (typeof r.title !== 'string' || r.title.length === 0 || r.title.length > MAX_TITLE) return false;
+        if (typeof r.text !== 'string' || r.text.length === 0 || r.text.length > MAX_TITLE) return false;
+        return true;
+      },
+      line(r) { return `#${r.id} [${r.source}] ${clip(r.title)}: ${clip(r.text)}`; },
+    },
   };
 
   function view(name) {
@@ -364,5 +380,21 @@
     return schema ? schema.fields.slice() : null;
   }
 
-  return { MAX_DISPLAY, catalog, resolve, shape, fields };
+  // Ranked index search results (lane 67ag): shapes a workspace:indexSearch
+  // reply into bounded, human-readable lines. Fail-closed: a non-ok reply or
+  // a malformed row is refused, never guessed.
+  const MAX_INDEX_RESULTS = 20;
+  function shapeIndexResults(res) {
+    if (!res || res.ok !== true) return { ok: false, error: 'unavailable' };
+    const raw = Array.isArray(res.results) ? res.results : [];
+    const results = raw.filter((r) => r && r.row && typeof r.row === 'object' && !Array.isArray(r.row)
+      && typeof r.row.id === 'string' && typeof r.row.source === 'string'
+      && typeof r.row.title === 'string' && typeof r.row.text === 'string'
+      && typeof r.score === 'number');
+    const shown = results.slice(0, MAX_INDEX_RESULTS);
+    const lines = shown.map((r) => `#${r.row.id} [${r.row.source}] ${clip(r.row.title)}: ${clip(r.row.text)} (score ${r.score})`);
+    return { ok: true, header: `ranked index: ${lines.length} of ${results.length} matched`, lines, hidden: Math.max(0, results.length - shown.length) };
+  }
+
+  return { MAX_DISPLAY, catalog, resolve, shape, fields, shapeIndexResults };
 });

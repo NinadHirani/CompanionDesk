@@ -291,3 +291,8 @@ details summary { cursor: pointer; margin: 6px 0; }
 @media (prefers-reduced-motion: reduce) {
   .setup-progress > div { transition: none; }
 }
+
+/* Index view search (lane 67ag): one row, wraps on narrow windows. */
+.ws-index-search { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-start; margin: 10px 0; }
+.ws-index-search input { flex: 1 1 180px; min-width: 140px; }
+.ws-index-search #ws-index-results { flex-basis: 100%; }

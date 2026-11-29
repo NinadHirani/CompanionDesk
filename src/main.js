@@ -112,6 +112,8 @@ const { createReminderBook } = require('./agent-reminders');
 const { createAgentSurface } = require('./agent-surface');
 const { createWorkspaceRows } = require('./workspace-rows');
 const { createWorkspaceStore } = require('./workspace-stores');
+const { buildIndexRows } = require('./workspace-index-source');
+const { buildWorkspaceIndex } = require('./workspace-index');
 const { createConnectorCatalog } = require('./connectors');
 const { createConnectorCredentialStore, refFor } = require('./connector-credential-store');
 const { createConnectorRequestCenter } = require('./connector-requests');
@@ -366,6 +368,12 @@ const workspaceRows = createWorkspaceRows({
   appdata: () => workspaceAppDataStore.list(),
   workflows: () => workspaceWorkflowsStore.list(),
   models: () => workspaceModelsStore.list(),
+  index: () => {
+    const r = P.itemsMemory(ctx());
+    const items = (r && r.ok === true) ? r.items.filter((it) => it && it.sensitive !== true) : [];
+    const built = buildIndexRows(items, {});
+    return built.ok ? built.rows : [];
+  },
 });
 let agentRuntime = null;
 
@@ -1366,6 +1374,14 @@ app.whenReady().then(async () => {
   // any action lacking the user flag. No credential store exists yet, so
   // every connect honestly refuses credential_ref_required.
   ipcMain.handle('workspace:rows', async (_e, name) => workspaceRows.rows(typeof name === 'string' ? name : ''));
+  ipcMain.handle('workspace:indexSearch', async (_e, payload) => {
+    const q = payload && typeof payload.query === 'string' ? payload.query : '';
+    const rows = workspaceRows.rows('index');
+    if (!rows || rows.ok !== true) return { ok: false, reason: (rows && rows.reason) || 'rows_failed' };
+    const built = buildWorkspaceIndex(rows.rows, {});
+    if (!built.ok) return { ok: false, reason: built.reason };
+    return built.index.search(q, {});
+  });
   // Gate 2 credential step: disconnect and revoke both end the
   // authorization ("persistent until the user disconnects"), so both also
   // delete the stored credential: a reconnect is a fresh explicit connect

@@ -36,7 +36,7 @@ test('catalog: exactly the fourteen roadmap views, fixed order, fresh copies', (
   c[0].name = 'rogue';
   assert.equal(wv.catalog()[0].name, 'conversations');
   assert.equal(wv.catalog().length, 14);
-  assert.equal(c.find(v => v.name === 'index').wired, false, 'index views: category exists, provider wiring is the follow-up slice');
+  assert.equal(c.find(v => v.name === 'index').wired, true, 'index views wired by lane 67ag');
 });
 
 test('resolve: one active view at a time, unknown refused', () => {

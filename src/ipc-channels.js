@@ -120,6 +120,7 @@ const IPC_CHANNELS = Object.freeze([
   // userInitiated from an explicit renderer click and the policy core
   // still refuses anything lacking it. No auto-connect, no auto-exposure.
   'workspace:rows',
+  'workspace:indexSearch',
   'workspace:connectors',
   'workspace:connectorConnect',
   'workspace:connectorDisconnect',
