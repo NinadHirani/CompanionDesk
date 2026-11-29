@@ -676,3 +676,73 @@ test('workspace: non-index views never render the index search box', async () =>
   assert.equal(registry.byId.get('ws-index-search'), null);
   uninstallDom();
 });
+
+// Lane 67ai (interview Q4): the authorize/re-lock controls in the connector
+// panel. A connected connector with a stored credential gets a grant picker
+// (session or a bounded trusted period) and an immediate re-lock button;
+// refusals surface verbatim; a build without the channels renders neither
+// control. Keyboard and a11y: labelled select and buttons, native focus.
+const CONN_CRED = { id: 'github', name: 'GitHub', state: 'connected', hasCredential: true, costNote: 'Free for public repos', limits: '5,000 REST requests per hour on the free tier', scopes: [{ name: 'repos.read', class: 'read_only' }] };
+
+test('workspace: authorize control sends the chosen grant and reports it', async () => {
+  const { registry } = installDom();
+  const authCalls = [];
+  const relockCalls = [];
+  const bridge = bridgeStub({ rows: () => [], connectors: [CONN_CRED] });
+  bridge.workspace_connectorCredentialAuthorize = (id, spec) => { authCalls.push([id, spec]); return Promise.resolve({ ok: true, kind: spec.kind, expiresAt: null }); };
+  bridge.workspace_connectorCredentialRelock = (id) => { relockCalls.push(id); return Promise.resolve({ ok: true }); };
+  const P = await loadPanel();
+  P.mount({ api: bridge, initialView: 'conversations' });
+  const box = global.document.getElementById('ws-connectors');
+  assert.ok(await until(() => box.children.length >= 2));
+  assert.ok(await until(() => registry.created.some((e) => e.tagName === 'select' && e.attrs['aria-label'] === 'authorization period for GitHub')), 'the grant picker carries an accessible name');
+  const sel = registry.created.find((e) => e.tagName === 'select' && e.attrs['aria-label'] === 'authorization period for GitHub');
+  sel.value = '1h';
+  const authBtn = registry.created.find((e) => e.tagName === 'button' && e.attrs['aria-label'] === 'Authorize credential use for GitHub');
+  assert.ok(authBtn, 'the authorize button carries an accessible name');
+  for (const fn of authBtn.handlers['click']) fn();
+  assert.ok(await until(() => authCalls.length === 1), 'one authorize call');
+  assert.deepEqual(authCalls[0], ['github', { kind: 'period', durationMs: 3600000 }]);
+  assert.ok(await until(() => registry.byId.get('ws-status').textContent.includes('credential authorized for GitHub')), 'the outcome is announced');
+  const reBtn = registry.created.find((e) => e.tagName === 'button' && e.attrs['aria-label'] === 'Re-lock the credential for GitHub');
+  assert.ok(reBtn, 'the re-lock button carries an accessible name');
+  for (const fn of reBtn.handlers['click']) fn();
+  assert.ok(await until(() => relockCalls.length === 1), 'one re-lock call');
+  assert.equal(relockCalls[0], 'github');
+  assert.equal(registry.byId.get('ws-status').textContent, 'workspace: credential re-locked for GitHub (actions need a new authorization)');
+  uninstallDom();
+});
+
+test('workspace: session grant shape and a verbatim re-lock refusal', async () => {
+  const { registry } = installDom();
+  const authCalls = [];
+  const bridge = bridgeStub({ rows: () => [], connectors: [CONN_CRED] });
+  bridge.workspace_connectorCredentialAuthorize = (id, spec) => { authCalls.push([id, spec]); return Promise.resolve({ ok: true, kind: spec.kind, expiresAt: null }); };
+  bridge.workspace_connectorCredentialRelock = () => Promise.resolve({ ok: false, reason: 'not_authorized' });
+  const P = await loadPanel();
+  P.mount({ api: bridge, initialView: 'conversations' });
+  const box = global.document.getElementById('ws-connectors');
+  assert.ok(await until(() => box.children.length >= 2));
+  const sel = registry.created.find((e) => e.tagName === 'select' && e.attrs['aria-label'] === 'authorization period for GitHub');
+  sel.value = 'session';
+  const authBtn = registry.created.find((e) => e.tagName === 'button' && e.attrs['aria-label'] === 'Authorize credential use for GitHub');
+  for (const fn of authBtn.handlers['click']) fn();
+  assert.ok(await until(() => authCalls.length === 1));
+  assert.deepEqual(authCalls[0], ['github', { kind: 'session' }], 'a session grant sends no expiry at all');
+  const reBtn = registry.created.find((e) => e.tagName === 'button' && e.attrs['aria-label'] === 'Re-lock the credential for GitHub');
+  for (const fn of reBtn.handlers['click']) fn();
+  assert.ok(await until(() => registry.byId.get('ws-status').textContent === 'workspace: re-lock refused: not_authorized'), 'a refusal surfaces verbatim');
+  uninstallDom();
+});
+
+test('workspace: no authorize/re-lock channels means no controls rendered', async () => {
+  const { registry } = installDom();
+  const bridge = bridgeStub({ rows: () => [], connectors: [CONN_CRED] });
+  const P = await loadPanel();
+  P.mount({ api: bridge, initialView: 'conversations' });
+  const box = global.document.getElementById('ws-connectors');
+  assert.ok(await until(() => box.children.length >= 2));
+  assert.equal(registry.created.some((e) => e.tagName === 'select' && e.attrs['aria-label'] === 'authorization period for GitHub'), false, 'no grant picker without the channel');
+  assert.equal(registry.created.some((e) => e.tagName === 'button' && e.attrs['aria-label'] === 'Authorize credential use for GitHub'), false, 'no authorize button without the channel');
+  uninstallDom();
+});

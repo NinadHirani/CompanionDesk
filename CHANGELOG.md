@@ -1,3 +1,10 @@
+## M8 lane 67ai (credential authorize/re-lock panel controls, interview Q4): the grant surfaces Ninad asked for now exist where the credentials live
+
+- Lane 67ah shipped the authorization periods (session grant, bounded trusted period, tombstone re-lock) and named the panel controls as the follow-up slice. This lane completes the surface: a connected connector with a stored credential now carries a grant picker (Session: until I re-lock, or trusted 1 hour / 1 day / 7 days / 30 days) plus an immediate Re-lock button, wired to the new workspace:connectorCredentialAuthorize and workspace:connectorCredentialRelock channels.
+- Fail-closed and honest: refusals surface verbatim (authorize refused: <reason> / re-lock refused: <reason>); a build without the channels renders neither control (same optional-bridge-method pattern as the update-key and index-search slices); no secret value ever reaches the renderer, ids and grant specs only. A session grant announces it holds until re-lock; a trusted period announces it expires automatically.
+- Keyboard and a11y: the picker and both buttons carry aria-labels, native focus order, and the row wraps responsively (styles.css .ws-cred-auth, flex-wrap).
+- Red-first tests/workspace-ui.test.js +3: the chosen grant reaches the channel with the exact spec ({ kind: 'period', durationMs: 3600000 } for 1h, { kind: 'session' } with no expiry for session), the re-lock outcome and verbatim refusal are announced, and a build without the channels renders no controls. Full suite 1803/1803, benchmark selftest clean, npm audit --omit=dev 0 vulnerabilities, web build clean.
+
 ## M8 lane 67ah (credential vault authorization periods, interview Q4): a stored credential may now be read only while its grant says so
 
 - The 25-question interview (Q4, now the authoritative spec in docs/REQUIREMENTS_INTERVIEW_25Q.md) requires configurable authorization periods, automatic expiry, and immediate re-lock. The credential store had none of it: any stored secret was readable forever until manually removed.

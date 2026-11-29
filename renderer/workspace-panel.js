@@ -343,6 +343,47 @@
             }));
             rowEl.appendChild(updWrap);
           }
+          // Authorize/re-lock controls (interview Q4, 29 Nov 2026): a
+          // connected connector with a stored credential carries a grant
+          // picker (a session grant held until re-lock, or a bounded
+          // trusted period) and an immediate re-lock button. Refusals
+          // surface verbatim; a build without the channels renders
+          // neither control, and the secret itself never reaches here.
+          if (e.hasCredential === true && typeof a.workspace_connectorCredentialAuthorize === 'function') {
+            const authWrap = el('div');
+            authWrap.className = 'ws-cred-auth';
+            const DURATIONS = { '15m': 900000, '1h': 3600000, '1d': 86400000, '7d': 604800000, '30d': 2592000000 };
+            const grantSel = el('select');
+            grantSel.setAttribute('aria-label', 'authorization period for ' + (e.name || e.id));
+            const GRANTS = [['session', 'Session: until I re-lock'], ['1h', 'Trusted for 1 hour'], ['1d', 'Trusted for 1 day'], ['7d', 'Trusted for 7 days'], ['30d', 'Trusted for 30 days']];
+            for (const grantPair of GRANTS) {
+              const opt = el('option');
+              opt.setAttribute('value', grantPair[0]);
+              opt.textContent = grantPair[1];
+              grantSel.appendChild(opt);
+            }
+            grantSel.value = GRANTS[0][0];
+            authWrap.appendChild(grantSel);
+            authWrap.appendChild(button('Authorize ' + e.name, 'Authorize credential use for ' + (e.name || e.id), async () => {
+              const gv = grantSel.value;
+              const spec = gv === 'session' ? { kind: 'session' } : { kind: 'period', durationMs: DURATIONS[gv] };
+              let r = null;
+              try { r = await a.workspace_connectorCredentialAuthorize(e.id, spec); } catch (err) { r = null; }
+              say(r && r.ok
+                ? 'workspace: credential authorized for ' + (e.name || e.id) + (gv === 'session' ? ': session grant, re-locks only when you ask' : ': trusted period, expires automatically')
+                : 'workspace: authorize refused: ' + ((r && r.reason) || 'unavailable'));
+            }));
+            if (typeof a.workspace_connectorCredentialRelock === 'function') {
+              authWrap.appendChild(button('Re-lock ' + e.name, 'Re-lock the credential for ' + (e.name || e.id), async () => {
+                let r = null;
+                try { r = await a.workspace_connectorCredentialRelock(e.id); } catch (err) { r = null; }
+                say(r && r.ok
+                  ? 'workspace: credential re-locked for ' + (e.name || e.id) + ' (actions need a new authorization)'
+                  : 'workspace: re-lock refused: ' + ((r && r.reason) || 'unavailable'));
+              }));
+            }
+            rowEl.appendChild(authWrap);
+          }
           // Batch 2 action surfaces (27 Nov 2026): every action the
           // implemented adapter exposes, run ONLY from an explicit click.
           // Read-only actions with no required parameters run with one

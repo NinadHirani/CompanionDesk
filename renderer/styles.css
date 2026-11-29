@@ -296,3 +296,15 @@ details summary { cursor: pointer; margin: 6px 0; }
 .ws-index-search { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-start; margin: 10px 0; }
 .ws-index-search input { flex: 1 1 180px; min-width: 140px; }
 .ws-index-search #ws-index-results { flex-basis: 100%; }
+
+/* Lane 67ai: the authorize/re-lock controls under a connected connector row. */
+.ws-cred-auth {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 6px 0 0;
+}
+.ws-cred-auth select {
+  max-width: 100%;
+}
