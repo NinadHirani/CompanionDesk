@@ -305,11 +305,30 @@ async function ask({ db, ai, meFile }, payload, todayIso, { onToken, model, sign
   }
 }
 
+// Lane 67ak (interview Q2): the memory dashboard's pause/clear surface.
+// The pause file is CONTROL STATE beside the About-me file, never memory
+// content and never a sensitive-storage format; clearAll goes through the
+// session's existing single-bullet write-through path.
+function memoryPaused({ meFile }) {
+  return session.get(meFile).pausedState();
+}
+
+function setMemoryPaused({ meFile }, payload) {
+  if (!payload || typeof payload.paused !== 'boolean') return { ok: false, error: 'bad_request' };
+  const reason = payload.reason == null ? null : String(payload.reason);
+  return payload.paused ? session.get(meFile).pause(reason) : session.get(meFile).resume();
+}
+
+function clearMemory({ meFile }) {
+  return session.get(meFile).clearAll();
+}
+
 module.exports = {
   PERSONAL_COURSE,
   getSettings, saveSettings,
   listMemory, addMemory, forgetMemory, suggest, decide,
   itemsMemory, markMemory, persistMemory, searchMemory,
+  memoryPaused, setMemoryPaused, clearMemory,
   getPatterns, clearActivity,
   getOnboarding, answerOnboarding, completeOnboarding,
   addDeadline, removeDeadline,

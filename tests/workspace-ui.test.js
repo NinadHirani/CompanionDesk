@@ -746,3 +746,75 @@ test('workspace: no authorize/re-lock channels means no controls rendered', asyn
   assert.equal(registry.created.some((e) => e.tagName === 'button' && e.attrs['aria-label'] === 'Authorize credential use for GitHub'), false, 'no authorize button without the channel');
   uninstallDom();
 });
+
+// Lane 67ak (interview Q2): the memory dashboard's pause/clear controls.
+// Optional bridge methods, so a build without the channels degrades to an
+// honest line; the pause toggle sends the exact spec and announces the
+// outcome; clear is a two-step confirm (first click arms, second clears)
+// because it cannot be undone.
+const MEM_ROW = { id: 'm1', section: 'Facts', text: 'likes plain answers' };
+
+test('workspace: memory view shows capture state and the pause toggle sends it', async () => {
+  const { registry } = installDom();
+  const pauseCalls = [];
+  let state = { ok: true, paused: false, reason: null, since: null };
+  const bridge = bridgeStub({ rows: () => [MEM_ROW] });
+  bridge.memoryPaused = () => Promise.resolve({ ...state });
+  bridge.memoryPause = (spec) => {
+    pauseCalls.push(spec);
+    state = { ok: true, paused: spec.paused, reason: spec.reason || null, since: spec.paused ? '2026-11-29T06:00:00.000Z' : null };
+    return Promise.resolve({ ...state });
+  };
+  bridge.memoryClear = () => Promise.resolve({ ok: true, removed: 0 });
+  const P = await loadPanel();
+  P.mount({ api: bridge, initialView: 'memory' });
+  const box = global.document.getElementById('ws-rows');
+  assert.ok(await until(() => deepText(box).includes('memory capture on')), 'the honest capture state renders on the memory view');
+  const pauseBtn = registry.created.find((e) => e.tagName === 'button' && e.attrs['aria-label'] === 'Pause automatic memory capture');
+  assert.ok(pauseBtn, 'the pause button carries an accessible name');
+  for (const fn of pauseBtn.handlers['click']) fn();
+  assert.ok(await until(() => pauseCalls.length === 1), 'one pause call');
+  assert.deepEqual(pauseCalls[0], { paused: true, reason: null });
+  assert.ok(await until(() => registry.byId.get('ws-status').textContent === 'workspace: memory capture paused'), 'the outcome is announced');
+  assert.ok(await until(() => registry.created.some((e) => e.tagName === 'button' && e.attrs['aria-label'] === 'Resume memory capture')), 'the control flips to resume after the re-render');
+  const resumeBtn = registry.created.find((e) => e.tagName === 'button' && e.attrs['aria-label'] === 'Resume memory capture');
+  for (const fn of resumeBtn.handlers['click']) fn();
+  assert.ok(await until(() => pauseCalls.length === 2), 'one resume call');
+  assert.deepEqual(pauseCalls[1], { paused: false, reason: null });
+  assert.ok(await until(() => registry.byId.get('ws-status').textContent === 'workspace: memory capture resumed'));
+  uninstallDom();
+});
+
+test('workspace: memory clear is a two-step confirm and reports the count', async () => {
+  const { registry } = installDom();
+  let clearCalls = 0;
+  const bridge = bridgeStub({ rows: () => [MEM_ROW] });
+  bridge.memoryPaused = () => Promise.resolve({ ok: true, paused: false, reason: null, since: null });
+  bridge.memoryClear = () => { clearCalls += 1; return Promise.resolve({ ok: true, removed: 2 }); };
+  const P = await loadPanel();
+  P.mount({ api: bridge, initialView: 'memory' });
+  const box = global.document.getElementById('ws-rows');
+  assert.ok(await until(() => deepText(box).includes('memory capture on')));
+  const clearBtn = registry.created.find((e) => e.tagName === 'button' && e.attrs['aria-label'] === 'Clear every remembered bullet');
+  assert.ok(clearBtn, 'the clear button carries an accessible name');
+  for (const fn of clearBtn.handlers['click']) fn();
+  await sleep(20);
+  assert.equal(clearCalls, 0, 'the first click only arms the confirm');
+  assert.equal(registry.byId.get('ws-status').textContent, 'workspace: click Clear memory again to remove every bullet; this cannot be undone');
+  for (const fn of clearBtn.handlers['click']) fn();
+  assert.ok(await until(() => clearCalls === 1), 'the second click clears');
+  assert.ok(await until(() => registry.byId.get('ws-status').textContent === 'workspace: memory cleared, 2 bullets removed'));
+  uninstallDom();
+});
+
+test('workspace: without the memory-control channels the panel degrades honestly', async () => {
+  const { registry } = installDom();
+  const bridge = bridgeStub({ rows: () => [MEM_ROW] });
+  const P = await loadPanel();
+  P.mount({ api: bridge, initialView: 'memory' });
+  const box = global.document.getElementById('ws-rows');
+  assert.ok(await until(() => deepText(box).includes('memory capture controls are not available in this build')), 'the honest line renders');
+  assert.equal(registry.created.some((e) => e.tagName === 'button' && e.attrs['aria-label'] === 'Pause automatic memory capture'), false, 'no pause button without the channel');
+  assert.equal(registry.created.some((e) => e.tagName === 'button' && e.attrs['aria-label'] === 'Clear every remembered bullet'), false, 'no clear button without the channel');
+  uninstallDom();
+});
