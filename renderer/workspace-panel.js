@@ -557,6 +557,55 @@
       connEl.appendChild(foClear);
     }
 
+    // Lane 67aj (interview Q2): the memory dashboard's pause/clear
+    // controls, rendered only on the memory view. Optional bridge
+    // methods, so a build without the channels degrades to an honest
+    // line; the pause toggle sends the exact spec and announces the
+    // outcome; clear is a two-step confirm because it cannot be undone.
+    // No memory content is touched here: booleans, counts and status
+    // lines only.
+    async function buildMemoryControls(a, rerender) {
+      const wrap = el('div');
+      wrap.className = 'ws-mem-controls';
+      if (typeof a.memoryPaused !== 'function') {
+        wrap.appendChild(line('memory capture controls are not available in this build'));
+        return wrap;
+      }
+      let st = null;
+      try { st = await a.memoryPaused(); } catch (err) { st = null; }
+      if (!st || st.ok !== true) {
+        wrap.appendChild(line('memory capture state unreadable: capture is on'));
+        return wrap;
+      }
+      wrap.appendChild(line(st.paused ? 'memory capture paused' + (st.reason ? ': ' + st.reason : '') : 'memory capture on'));
+      if (typeof a.memoryPause === 'function') {
+        wrap.appendChild(button(st.paused ? 'Resume memory' : 'Pause memory', st.paused ? 'Resume memory capture' : 'Pause automatic memory capture', async () => {
+          const want = !st.paused;
+          let r = null;
+          try { r = await a.memoryPause({ paused: want, reason: null }); } catch (err) { r = null; }
+          // Re-render first, then announce: the refresh's own status line
+          // would otherwise overwrite the outcome a moment later.
+          await rerender();
+          say(r && r.ok ? (r.paused ? 'workspace: memory capture paused' : 'workspace: memory capture resumed') : 'workspace: pause refused: ' + ((r && r.reason) || 'unknown'));
+        }));
+      }
+      if (typeof a.memoryClear === 'function') {
+        let armed = false;
+        wrap.appendChild(button('Clear memory', 'Clear every remembered bullet', async () => {
+          if (!armed) {
+            armed = true;
+            say('workspace: click Clear memory again to remove every bullet; this cannot be undone');
+            return;
+          }
+          let r = null;
+          try { r = await a.memoryClear(); } catch (err) { r = null; }
+          await rerender();
+          say(r && r.ok ? 'workspace: memory cleared, ' + r.removed + ' bullets removed' : 'workspace: clear refused: ' + ((r && r.reason) || 'unknown'));
+        }));
+      }
+      return wrap;
+    }
+
     async function refresh() {
       if (busy) return;
       const a = api(explicitApi);
@@ -593,6 +642,7 @@
         if (sh.total === 0) rowsEl.appendChild(line('no rows yet: rows appear only through explicit app actions, never a scan'));
         say('workspace: showing ' + sh.shown + ' of ' + sh.total + (sh.skipped ? ', ' + sh.skipped + ' skipped' : ''));
         if (name === 'index') rowsEl.appendChild(buildIndexSearch(a, v));
+        if (name === 'memory') rowsEl.appendChild(await buildMemoryControls(a, refresh));
         await renderConnectors(a);
       } catch {
         say('workspace: unavailable right now');

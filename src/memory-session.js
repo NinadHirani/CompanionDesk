@@ -45,6 +45,7 @@ const fs = require('fs');
 const memory = require('./memory');
 const storeMod = require('./memory-store');
 const sidecarMod = require('./memory-sidecar');
+const pauseMod = require('./memory-pause');
 
 const sessions = new Map(); // resolved path -> session
 
@@ -83,6 +84,33 @@ function createSession(file) {
     }
     fileKey = key;
     return store;
+  }
+
+  // Lane 67aj (interview Q2): pause/resume state for the memory
+  // dashboard. CONTROL STATE, never memory content and never a sensitive
+  // storage format: one small JSON file beside the About-me file answers
+  // whether automatic capture is paused. Absence is the pre-lane default
+  // (capture on); a malformed file fails closed to capture-on with an
+  // explicit error the wiring surfaces.
+  const pausePath = String(file) + '.pause.json';
+  function readPause() {
+    try {
+      const raw = fs.readFileSync(pausePath, 'utf8');
+      return pauseMod.parseMemoryPauseState(JSON.parse(raw));
+    } catch (err) {
+      if (err && err.code === 'ENOENT') return pauseMod.parseMemoryPauseState(null);
+      return { ok: false, paused: false, reason: null, since: null, error: 'unreadable_state' };
+    }
+  }
+  function writePause(next) {
+    const r = pauseMod.makeMemoryPauseState(next);
+    if (!r.ok) return { ok: false, error: 'bad_input' };
+    try {
+      fs.writeFileSync(pausePath, JSON.stringify(r.state));
+    } catch (err) {
+      return { ok: false, error: 'write_failed' };
+    }
+    return { ok: true, paused: r.state.paused, reason: r.state.reason, since: r.state.since };
   }
 
   return {
@@ -218,6 +246,60 @@ function createSession(file) {
     // The measured ranker over the session view (consent gate included).
     search(query, opts = {}) {
       return sync().search(query, opts);
+    },
+
+    // Lane 67aj (interview Q2): the memory dashboard's pause/clear.
+    pausedState() {
+      return { ...readPause() };
+    },
+
+    // Pause automatic memory capture (the suggest path refuses with
+    // memory_paused while this holds). A non-string reason is coerced to
+    // null by the pure layer, never a crash.
+    pause(reason) {
+      // A non-string reason is coerced to null, never a crash: the pure
+      // layer bounds the value, the wiring never lets a bad shape refuse
+      // the pause itself.
+      const r = reason == null || typeof reason !== 'string' ? null : reason;
+      return writePause({ paused: true, reason: r });
+    },
+
+    resume() {
+      return writePause({ paused: false, reason: null });
+    },
+
+    // Clear EVERY bullet: the user's own file bullets leave through the
+    // existing single-bullet write-through path (the file is never
+    // rewritten whole), a marked file bullet's orphaned mark is cleared
+    // exactly as forget does, and session-only sidecar entries leave
+    // through the sidecar's public forget. Returns the count removed; a
+    // refusal mid-way stops and reports what was already removed.
+    clearAll() {
+      sync();
+      const snapshot = store.list().slice();
+      let removed = 0;
+      for (const b of snapshot) {
+        if (b.sensitive && sidecar.has(b.section, b.text)) {
+          const fr = sidecar.forget(b.section, b.text);
+          if (!fr.ok) return { ok: false, error: 'sidecar_forget_refused', removed };
+          removed += 1;
+          continue;
+        }
+        const res = memory.removeBullet(memory.readText(file), b.section, b.text);
+        if (!res.removed) { fileKey = null; sync(); return { ok: false, error: 'remove_refused', removed }; }
+        try {
+          memory.writeText(file, res.text);
+        } catch (err) {
+          fileKey = null;
+          sync();
+          return { ok: false, error: 'write_failed', removed };
+        }
+        sidecar.unmark(b.section, b.text);
+        removed += 1;
+      }
+      fileKey = null;
+      sync();
+      return { ok: true, removed };
     },
   };
 }

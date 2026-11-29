@@ -331,3 +331,57 @@ test('persisted(): plain and marked file bullets are file content, session-only 
   assert.equal(s.persisted(plain.id), 'file', 'a mark does not change where the bullet lives');
   assert.equal(s.persisted('m999'), null, 'an unknown id is not a persistence claim');
 });
+
+// Lane 67ak (interview Q2): pause/resume state and clear-all. The pause
+// file sits beside the About-me file as <file>.pause.json and is CONTROL
+// STATE, never memory content; clearAll removes bullets through the
+// existing single-bullet write-through path and the sidecar's public API
+// only, never rewriting the file whole and never touching the sidecar
+// format.
+
+test('pause()/resume()/pausedState(): the pause survives a session restart', () => {
+  sessionMod._resetForTests();
+  const file = tmpFile();
+  seed(file, { Facts: ['fact one'] });
+  const s = sessionMod.get(file);
+  assert.equal(s.pausedState().paused, false, 'no pause file: capture on, the pre-lane default');
+  const r = s.pause('travelling');
+  assert.equal(r.ok, true);
+  assert.equal(r.paused, true);
+  assert.equal(r.reason, 'travelling');
+  sessionMod._resetForTests();
+  const s2 = sessionMod.get(file);
+  const st = s2.pausedState();
+  assert.equal(st.ok, true);
+  assert.equal(st.paused, true, 'the pause survives a restart');
+  assert.equal(st.reason, 'travelling');
+  const rr = s2.resume();
+  assert.equal(rr.ok, true);
+  assert.equal(rr.paused, false);
+  assert.equal(s2.pausedState().reason, null);
+  const bad = s2.pause({ not: 'a string' });
+  assert.equal(bad.ok, true, 'a non-string reason is coerced to null, not a crash');
+});
+
+test('clearAll(): file bullets, marked file bullets and session-only entries all go', () => {
+  sessionMod._resetForTests();
+  const file = tmpFile();
+  seed(file, { Facts: ['fact one', 'fact two'] });
+  const s = sessionMod.get(file);
+  const sr = s.add('Facts', 'private session note', { sensitive: true });
+  assert.equal(sr.ok, true);
+  const marked = s.items().find((b) => b.text === 'fact one');
+  const mr = s.markSensitive(marked.id, true);
+  assert.equal(mr.ok, true);
+  assert.equal(s.count(), 3);
+  const c = s.clearAll();
+  assert.equal(c.ok, true);
+  assert.equal(c.removed, 3);
+  assert.equal(s.count(), 0);
+  assert.ok(!fs.readFileSync(file, 'utf8').includes('fact one'), 'the file loses the bullets');
+  fs.utimesSync(file, new Date(), new Date()); // force a rebuild
+  assert.equal(sessionMod.get(file).count(), 0, 'the sidecar has nothing left to re-inject');
+  const empty = s.clearAll();
+  assert.equal(empty.ok, true);
+  assert.equal(empty.removed, 0, 'clearing an empty memory is a clean no-op');
+});

@@ -308,3 +308,12 @@ details summary { cursor: pointer; margin: 6px 0; }
 .ws-cred-auth select {
   max-width: 100%;
 }
+
+/* Lane 67aj: the memory dashboard's pause/clear controls. */
+.ws-mem-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 6px 0 0;
+}

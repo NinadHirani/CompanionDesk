@@ -1058,7 +1058,17 @@ function registerIpc() {
   ipcMain.handle('memory:list', async () => P.listMemory(ctx()));
   ipcMain.handle('memory:add', async (_e, payload) => P.addMemory(ctx(), payload));
   ipcMain.handle('memory:forget', async (_e, payload) => P.forgetMemory(ctx(), payload));
-  ipcMain.handle('memory:suggest', async (_e, payload) => P.suggest(ctx(), payload, localNowIso()));
+  ipcMain.handle('memory:suggest', async (_e, payload) => {
+    // Lane 67aj (interview Q2): a paused memory stops automatic capture.
+    // User-commanded paths (add/decide/forget) stay open; only the
+    // suggestion flow is gated, and the refusal is explicit.
+    const ps = P.memoryPaused(ctx());
+    if (ps && ps.ok === true && ps.paused === true) return { ok: false, reason: 'memory_paused' };
+    return P.suggest(ctx(), payload, localNowIso());
+  });
+  ipcMain.handle('memory:paused', async () => P.memoryPaused(ctx()));
+  ipcMain.handle('memory:pause', async (_e, payload) => P.setMemoryPaused(ctx(), payload));
+  ipcMain.handle('memory:clear', async () => P.clearMemory(ctx()));
   ipcMain.handle('memory:decide', async (_e, payload) => P.decide(ctx(), payload));
 
   // M2/M4 memory panel slice: the panel's four channels. items is
