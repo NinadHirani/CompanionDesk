@@ -121,11 +121,17 @@
     const pattern = DETAIL_PATTERNS[f.code];
     let detail = null;
     if (pattern && f.detail != null) {
-      const d = String(f.detail);
+      // Totality (28 Nov 2026): only a plain string or a finite number is
+      // ever coerced. A crafted object with a throwing toString (or any
+      // other exotic shape) must degrade to detail null like every other
+      // unrecognized input, never crash the sanitizer.
+      let d = null;
+      if (typeof f.detail === 'string') d = f.detail;
+      else if (typeof f.detail === 'number' && Number.isFinite(f.detail)) d = String(f.detail);
       // An errno-shaped token that runs for hundreds of characters is not a
       // network code; the length bound keeps every surviving detail short
       // enough for the Settings line.
-      if (d.length <= 32 && pattern.test(d) && detailAllowed(f.code, d)) detail = d;
+      if (d != null && d.length <= 32 && pattern.test(d) && detailAllowed(f.code, d)) detail = d;
     }
     return { code: f.code, detail };
   }

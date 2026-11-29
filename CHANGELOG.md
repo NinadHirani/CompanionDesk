@@ -6,6 +6,9 @@
 - Red-first (tests/model-selection-probe-faults.test.js, 3 tests): one throwing /api/show probe rejected the whole Promise.all in resolveModelSelection, so a single flaky capability read crashed the entire chat/vision resolution for every installed model; callers got an exception, never a typed fault.
 - Fix: the probe loop now catches per model. A failed probe records caps null (the documented unreadable contract) plus a typed, sanitized fault via provider-faults classifyFailure; healthy probes land unchanged, and the detailed probe path is caught identically. provider-status's fail-closed reading of caps/capsFaults is unchanged; no caller files edited.
 - Tests: focused 3/3 green and original model-selection 19/19; full suite 1752/1752, benchmark selftest clean.
+## M8 side lane 67y (provider-fault totality): the sanitizer can no longer be crashed by a crafted detail object
+
+`fault()` is the one funnel every hostile fault object passes through on the way to the Settings line, so it must be total: it returns a sanitized fault or null and never throws. It called `String(detail)` directly, so a crafted detail with a throwing `toString()` crashed it instead of degrading. Only plain strings and finite numbers are coerced now; every other shape drops to `detail: null` fail-closed (arrays, `NaN`, exotic objects). No whitelisted detail carrier (3-digit HTTP status, strict errno allowlist) changed behavior. Red-first tests: tests/provider-faults-totality.test.js.
 
 ## M8 batch 66 (28 Nov 2026, two lanes) - notification clock discipline + consent-record restore hardening
 
