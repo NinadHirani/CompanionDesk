@@ -385,3 +385,43 @@ test('clearAll(): file bullets, marked file bullets and session-only entries all
   assert.equal(empty.ok, true);
   assert.equal(empty.removed, 0, 'clearing an empty memory is a clean no-op');
 });
+
+// Lane 67al (interview Q2): the dashboard's per-bullet edit. In-place swap
+// through the same single-bullet write-through path; sensitive entries
+// refuse so the sidecar is never touched.
+test('edit() replaces a file bullet in place and preserves order', () => {
+  const file = tmpFile();
+  seed(file, { Facts: ['alpha', 'beta'], Goals: ['gamma'] });
+  const s = sessionMod.get(file);
+  const first = s.items().find((x) => x.section === 'Facts');
+  const r = s.edit(first.id, 'alpha prime');
+  assert.equal(r.ok, true);
+  assert.equal(r.text, 'alpha prime');
+  const text = fs.readFileSync(file, 'utf8');
+  assert.deepEqual(memory.parse(text).map((x) => x.text), ['alpha prime', 'beta', 'gamma']);
+  assert.equal(sessionMod.get(file).items().find((x) => x.section === 'Facts').text, 'alpha prime', 'the view rebuilt from the file');
+});
+test('edit() fails closed on bad input, unknown ids and duplicates', () => {
+  const file = tmpFile();
+  seed(file, { Facts: ['alpha', 'beta'] });
+  const s = sessionMod.get(file);
+  const first = s.items().find((x) => x.section === 'Facts');
+  assert.deepEqual(s.edit(7, 'x'), { ok: false, error: 'bad_request' });
+  assert.deepEqual(s.edit('nope', 'x'), { ok: false, error: 'not_found' });
+  assert.deepEqual(s.edit(first.id, '   '), { ok: false, error: 'empty_text' });
+  assert.deepEqual(s.edit(first.id, 'beta'), { ok: false, error: 'duplicate' });
+  assert.ok(fs.readFileSync(file, 'utf8').includes('- alpha'), 'a refusal never touches the file');
+});
+test('edit() refuses sensitive entries and leaves them untouched', () => {
+  const file = tmpFile();
+  seed(file, { Facts: ['alpha'] });
+  const s = sessionMod.get(file);
+  const add = s.add('Facts', 'the secret thing', { sensitive: true });
+  assert.equal(add.ok, true);
+  const secret = s.items().find((x) => x.sensitive);
+  assert.ok(secret, 'the sensitive entry is in the session view');
+  const r = s.edit(secret.id, 'rewritten');
+  assert.deepEqual(r, { ok: false, error: 'sensitive_edit_not_supported' });
+  assert.equal(s.items().find((x) => x.sensitive).text, 'the secret thing', 'the sensitive entry is unchanged');
+  assert.equal(fs.readFileSync(file, 'utf8').includes('rewritten'), false, 'nothing sensitive reached the file');
+});

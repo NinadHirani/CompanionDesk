@@ -1069,6 +1069,9 @@ function registerIpc() {
   ipcMain.handle('memory:paused', async () => P.memoryPaused(ctx()));
   ipcMain.handle('memory:pause', async (_e, payload) => P.setMemoryPaused(ctx(), payload));
   ipcMain.handle('memory:clear', async () => P.clearMemory(ctx()));
+  // Lane 67al (interview Q2): the dashboard's per-bullet edit; sensitive
+  // entries refuse inside the session, the sidecar is never touched.
+  ipcMain.handle('memory:edit', async (_e, payload) => P.memoryEdit(ctx(), payload));
   ipcMain.handle('memory:decide', async (_e, payload) => P.decide(ctx(), payload));
 
   // M2/M4 memory panel slice: the panel's four channels. items is

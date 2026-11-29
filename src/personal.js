@@ -323,12 +323,22 @@ function clearMemory({ meFile }) {
   return session.get(meFile).clearAll();
 }
 
+// Lane 67al (interview Q2): the memory dashboard's per-bullet edit. The
+// shape check mirrors the other memory handlers; sensitive entries refuse
+// inside the session, so the sidecar is never touched.
+function memoryEdit({ meFile }, payload) {
+  if (!payload || typeof payload.id !== 'string' || typeof payload.text !== 'string') {
+    return { ok: false, error: 'bad_request' };
+  }
+  return session.get(meFile).edit(payload.id, payload.text);
+}
+
 module.exports = {
   PERSONAL_COURSE,
   getSettings, saveSettings,
   listMemory, addMemory, forgetMemory, suggest, decide,
   itemsMemory, markMemory, persistMemory, searchMemory,
-  memoryPaused, setMemoryPaused, clearMemory,
+  memoryPaused, setMemoryPaused, clearMemory, memoryEdit,
   getPatterns, clearActivity,
   getOnboarding, answerOnboarding, completeOnboarding,
   addDeadline, removeDeadline,

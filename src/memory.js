@@ -110,6 +110,32 @@ function removeBullet(markdown, section, bullet) {
   return { text: markdown, removed: false };
 }
 
+// Lane 67al (interview Q2): replace one bullet's text in place inside a
+// section. Same bullet syntax and bounds as addBullet; the file is never
+// reordered and never rewritten as a whole document. A duplicate target
+// would silently merge two bullets, so it refuses. -\> { text, replaced }
+function replaceBullet(markdown, section, oldText, newText) {
+  const clean = sanitizeBullet(newText);
+  if (!clean) return { text: markdown, replaced: false };
+  const lines = String(markdown).split(/\r?\n/);
+  const range = findSectionRange(lines, section);
+  if (!range) return { text: markdown, replaced: false };
+  const target = normalize(oldText);
+  for (let i = range.start + 1; i < range.end; i++) {
+    const b = lines[i].match(BULLET);
+    if (b && normalize(b[1]) === target) {
+      for (let j = range.start + 1; j < range.end; j++) {
+        if (j === i) continue;
+        const other = lines[j].match(BULLET);
+        if (other && normalize(other[1]) === normalize(clean)) return { text: markdown, replaced: false };
+      }
+      lines[i] = '- ' + clean;
+      return { text: lines.join('\n'), replaced: true };
+    }
+  }
+  return { text: markdown, replaced: false };
+}
+
 // ---- files ------------------------------------------------------------------
 
 function readText(file) {
@@ -149,6 +175,6 @@ function forgetMemory(file, section, bullet) {
 }
 
 module.exports = {
-  SECTIONS, TEMPLATE, sanitizeBullet, normalize, parse, addBullet, removeBullet,
+  SECTIONS, TEMPLATE, sanitizeBullet, normalize, parse, addBullet, removeBullet, replaceBullet,
   listMemories, addMemory, forgetMemory, readText, writeText,
 };

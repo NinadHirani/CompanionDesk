@@ -301,6 +301,34 @@ function createSession(file) {
       sync();
       return { ok: true, removed };
     },
+
+    // Lane 67al (interview Q2): edit one non-sensitive bullet's text in
+    // place through the same single-bullet write-through path (one line
+    // changes, the file is never rewritten whole). Sensitive entries
+    // (sidecar content or a marked bullet) refuse: edit stays non-sensitive
+    // UX, the sidecar's format is never touched.
+    edit(id, text) {
+      sync();
+      if (typeof id !== 'string' || typeof text !== 'string') return { ok: false, error: 'bad_request' };
+      const clean = memory.sanitizeBullet(text);
+      if (!clean) return { ok: false, error: 'empty_text' };
+      const b = store.list().find((x) => x.id === id);
+      if (!b) return { ok: false, error: 'not_found' };
+      if (b.sensitive) return { ok: false, error: 'sensitive_edit_not_supported' };
+      const dup = store.list().some((x) => x.id !== id && x.section === b.section && x.text === clean);
+      if (dup) return { ok: false, error: 'duplicate' };
+      const res = memory.replaceBullet(memory.readText(file), b.section, b.text, clean);
+      if (!res.replaced) { fileKey = null; sync(); return { ok: false, error: 'edit_refused' }; }
+      try {
+        memory.writeText(file, res.text);
+      } catch (err) {
+        fileKey = null;
+        sync();
+        return { ok: false, error: 'write_failed' };
+      }
+      sync();
+      return { ok: true, id, text: clean };
+    },
   };
 }
 

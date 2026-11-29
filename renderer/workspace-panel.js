@@ -603,6 +603,50 @@
           say(r && r.ok ? 'workspace: memory cleared, ' + r.removed + ' bullets removed' : 'workspace: clear refused: ' + ((r && r.reason) || 'unknown'));
         }));
       }
+      // Lane 67al (interview Q2): the per-bullet edit form. Rows without a
+      // sensitivity flag are still offered; the session refuses sensitive
+      // entries and the refusal surfaces verbatim. Cancel never sends.
+      if (typeof a.memoryEdit === 'function') {
+        let rows = null;
+        try { rows = await a.workspace_rows('memory'); } catch (err) { rows = null; }
+        const known = Array.isArray(rows);
+        const editable = known ? rows.filter((r) => r && typeof r.id === 'string' && !r.sensitive) : [];
+        const sensitiveCount = known ? rows.filter((r) => r && typeof r.id === 'string' && r.sensitive).length : 0;
+        if (!known) {
+          wrap.appendChild(line('memory editing is not available right now'));
+        } else if (!editable.length) {
+          wrap.appendChild(line(sensitiveCount ? sensitiveCount + ' sensitive entries are not editable by design' : 'no bullets to edit yet'));
+        } else {
+          const sel = el('select');
+          sel.setAttribute('aria-label', 'Choose the memory entry to edit');
+          for (const r of editable) {
+            const opt = el('option');
+            opt.value = r.id;
+            opt.textContent = (r.section ? r.section + ': ' : '') + String(r.text || '').slice(0, 60);
+            sel.appendChild(opt);
+          }
+          const ta = el('textarea');
+          ta.setAttribute('aria-label', 'Edited memory text');
+          ta.setAttribute('maxlength', '200');
+          ta.value = String(editable[0].text || '');
+          sel.addEventListener('change', () => {
+            const pick = editable.find((r) => r.id === sel.value);
+            ta.value = pick ? String(pick.text || '') : '';
+          });
+          wrap.appendChild(sel);
+          wrap.appendChild(ta);
+          wrap.appendChild(button('Save edit', 'Save memory edit', async () => {
+            let r = null;
+            try { r = await a.memoryEdit({ id: sel.value, text: ta.value }); } catch (err) { r = null; }
+            await rerender();
+            say(r && r.ok ? 'workspace: memory updated' : 'workspace: edit refused: ' + ((r && r.error) || 'unknown'));
+          }));
+          wrap.appendChild(button('Cancel', 'Cancel memory edit', () => {
+            ta.value = String(editable[0].text || '');
+          }));
+          if (sensitiveCount) wrap.appendChild(line(sensitiveCount + ' sensitive entries are not editable by design'));
+        }
+      }
       return wrap;
     }
 

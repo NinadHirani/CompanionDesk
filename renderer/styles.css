@@ -317,3 +317,11 @@ details summary { cursor: pointer; margin: 6px 0; }
   align-items: center;
   margin: 6px 0 0;
 }
+
+/* Lane 67al: the memory edit form shares the dashboard controls' wrap. */
+.ws-mem-controls select,
+.ws-mem-controls textarea {
+  flex: 1 1 240px;
+  min-width: 0;
+  font: inherit;
+}

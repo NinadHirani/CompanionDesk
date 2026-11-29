@@ -818,3 +818,91 @@ test('workspace: without the memory-control channels the panel degrades honestly
   assert.equal(registry.created.some((e) => e.tagName === 'button' && e.attrs['aria-label'] === 'Clear every remembered bullet'), false, 'no clear button without the channel');
   uninstallDom();
 });
+
+// Lane 67al (interview Q2): the memory dashboard's per-bullet edit form.
+// Optional bridge surface: no memoryEdit channel means no edit controls.
+// Save sends the exact spec and announces the outcome; cancel never sends.
+test('workspace: memory edit saves through the exact spec and announces the outcome', async () => {
+  const { registry } = installDom();
+  const calls = [];
+  const bridge = bridgeStub({ rows: () => [MEM_ROW] });
+  bridge.memoryPaused = () => Promise.resolve({ ok: true, paused: false, reason: null, since: null });
+  bridge.memoryEdit = (spec) => { calls.push(spec); return Promise.resolve({ ok: true, id: spec.id, text: spec.text }); };
+  const P = await loadPanel();
+  P.mount({ api: bridge, initialView: 'memory' });
+  const box = global.document.getElementById('ws-rows');
+  assert.ok(await until(() => registry.created.some((e) => e.tagName === 'select' && e.attrs['aria-label'] === 'Choose the memory entry to edit')), 'the picker renders');
+  const sel = registry.created.find((e) => e.tagName === 'select' && e.attrs['aria-label'] === 'Choose the memory entry to edit');
+  sel.value = 'm1';
+  for (const fn of sel.handlers['change'] || []) fn();
+  const ta = registry.created.find((e) => e.tagName === 'textarea' && e.attrs['aria-label'] === 'Edited memory text');
+  assert.ok(ta, 'the edit field carries an accessible name');
+  assert.equal(ta.value, 'likes plain answers', 'picking an entry preloads its text');
+  ta.value = 'likes plain answers, even shorter';
+  const saveBtn = registry.created.find((e) => e.tagName === 'button' && e.attrs['aria-label'] === 'Save memory edit');
+  assert.ok(saveBtn, 'save carries an accessible name');
+  for (const fn of saveBtn.handlers['click']) fn();
+  assert.ok(await until(() => calls.length === 1), 'one edit call');
+  assert.deepEqual(calls[0], { id: 'm1', text: 'likes plain answers, even shorter' });
+  assert.ok(await until(() => registry.byId.get('ws-status').textContent === 'workspace: memory updated'), 'the outcome is announced');
+  uninstallDom();
+});
+test('workspace: memory edit cancel never sends', async () => {
+  const { registry } = installDom();
+  const calls = [];
+  const bridge = bridgeStub({ rows: () => [MEM_ROW] });
+  bridge.memoryPaused = () => Promise.resolve({ ok: true, paused: false, reason: null, since: null });
+  bridge.memoryEdit = (spec) => { calls.push(spec); return Promise.resolve({ ok: true, id: spec.id, text: spec.text }); };
+  const P = await loadPanel();
+  P.mount({ api: bridge, initialView: 'memory' });
+  const box = global.document.getElementById('ws-rows');
+  assert.ok(await until(() => registry.created.some((e) => e.tagName === 'select' && e.attrs['aria-label'] === 'Choose the memory entry to edit')));
+  const ta = registry.created.find((e) => e.tagName === 'textarea' && e.attrs['aria-label'] === 'Edited memory text');
+  ta.value = 'half-typed change';
+  const cancelBtn = registry.created.find((e) => e.tagName === 'button' && e.attrs['aria-label'] === 'Cancel memory edit');
+  assert.ok(cancelBtn, 'cancel carries an accessible name');
+  for (const fn of cancelBtn.handlers['click']) fn();
+  assert.ok(await until(() => ta.value === 'likes plain answers'), 'cancel restores the entry text');
+  assert.equal(calls.length, 0, 'cancel sent nothing');
+  uninstallDom();
+});
+test('workspace: no memoryEdit channel means no edit controls', async () => {
+  const { registry } = installDom();
+  const bridge = bridgeStub({ rows: () => [MEM_ROW] });
+  bridge.memoryPaused = () => Promise.resolve({ ok: true, paused: false, reason: null, since: null });
+  const P = await loadPanel();
+  P.mount({ api: bridge, initialView: 'memory' });
+  const box = global.document.getElementById('ws-rows');
+  assert.ok(await until(() => deepText(box).includes('memory capture on')));
+  assert.equal(registry.created.some((e) => e.tagName === 'select' && e.attrs['aria-label'] === 'Choose the memory entry to edit'), false, 'no picker without the channel');
+  uninstallDom();
+});
+test('workspace: a refused edit surfaces the server reason verbatim', async () => {
+  const { registry } = installDom();
+  const bridge = bridgeStub({ rows: () => [MEM_ROW] });
+  bridge.memoryPaused = () => Promise.resolve({ ok: true, paused: false, reason: null, since: null });
+  bridge.memoryEdit = () => Promise.resolve({ ok: false, error: 'sensitive_edit_not_supported' });
+  const P = await loadPanel();
+  P.mount({ api: bridge, initialView: 'memory' });
+  const box = global.document.getElementById('ws-rows');
+  assert.ok(await until(() => registry.created.some((e) => e.tagName === 'select' && e.attrs['aria-label'] === 'Choose the memory entry to edit')), 'the picker renders');
+  const sel = registry.created.find((e) => e.tagName === 'select' && e.attrs['aria-label'] === 'Choose the memory entry to edit');
+  sel.value = 'm1';
+  const saveBtn = registry.created.find((e) => e.tagName === 'button' && e.attrs['aria-label'] === 'Save memory edit');
+  for (const fn of saveBtn.handlers['click']) fn();
+  assert.ok(await until(() => registry.byId.get('ws-status').textContent === 'workspace: edit refused: sensitive_edit_not_supported'), 'the refusal names its reason');
+  uninstallDom();
+});
+test('workspace: sensitive rows are not offered for editing, with an honest line', async () => {
+  const { registry } = installDom();
+  const bridge = bridgeStub({ rows: () => [MEM_ROW, { id: 'm2', section: 'Facts', text: 'a sensitive one', sensitive: true }] });
+  bridge.memoryPaused = () => Promise.resolve({ ok: true, paused: false, reason: null, since: null });
+  bridge.memoryEdit = () => Promise.resolve({ ok: true, id: 'm1', text: 'x' });
+  const P = await loadPanel();
+  P.mount({ api: bridge, initialView: 'memory' });
+  const box = global.document.getElementById('ws-rows');
+  assert.ok(await until(() => deepText(box).includes('1 sensitive entries are not editable by design')), 'the honest line renders');
+  const offered = registry.created.filter((e) => e.tagName === 'option').map((e) => e.textContent);
+  assert.equal(offered.some((t) => t.includes('a sensitive one')), false, 'the sensitive row is not offered');
+  uninstallDom();
+});

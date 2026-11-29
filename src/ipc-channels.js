@@ -39,6 +39,7 @@ const IPC_CHANNELS = Object.freeze([
   'memory:paused',
   'memory:pause',
   'memory:clear',
+  'memory:edit',
   'patterns:get',
   'activity:clear',
   'onboarding:get',
