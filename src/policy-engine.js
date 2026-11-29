@@ -57,6 +57,12 @@
       const def = registry.get(tool);
       if (!def) return { ok: false, reason: 'unknown_tool' };
       if (def.capability === 'forbidden') return { ok: false, reason: 'forbidden_tool' };
+      // Lane 67bx (29 Nov 2026): authorizability parity with authorize().
+      // The belt-and-braces critical-name check lives there but was absent
+      // here, so a registry without the registration-time check produced a
+      // grant record authorize() can never accept; by the Batch 64
+      // rationale that is state noise in the security door.
+      if (isCriticalName(tool) && !(def.capability === 'sensitive' || def.critical === true)) return { ok: false, reason: 'critical_name_misclassified' };
       if (capability !== undefined && capability !== def.capability) return { ok: false, reason: 'capability_mismatch' };
       let exp = null;
       if (expiresAt !== undefined) {
@@ -164,6 +170,13 @@
           if (!g || typeof g.tool !== 'string') { skipped += 1; continue; }
           const def = registry.get(g.tool);
           if (!def || g.capability !== def.capability) { skipped += 1; continue; }
+          // Lane 67bx (29 Nov 2026): a row authorize() can never accept is
+          // invalid like every other bad row. A forbidden-capability grant
+          // is a shape grantTool() refuses at grant time, and a
+          // critical-name-misclassified tool is denied unconditionally by
+          // authorize(); restoring either is dead state in the door.
+          if (def.capability === 'forbidden') { skipped += 1; continue; }
+          if (isCriticalName(g.tool) && !(def.capability === 'sensitive' || def.critical === true)) { skipped += 1; continue; }
           if (!Number.isFinite(g.grantedAt) || !(g.expiresAt === null || Number.isFinite(g.expiresAt)) || typeof g.revoked !== 'boolean') { skipped += 1; continue; }
           // Batch 64: an expiry that predates the grant is internally
           // contradictory state; skip it like every other invalid row.
