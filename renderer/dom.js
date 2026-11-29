@@ -19,6 +19,29 @@
   const views = ['today', 'ask', 'grades', 'about', 'workspace', 'onboarding'];
   const hooks = {};
 
+  // View announcer (29 Nov 2026): every view switch was silent. A polite
+  // live region is created once, on the first switch, and rewritten to
+  // name the view now showing (the active tab's own label, which is the
+  // human name on screen), so a screen reader announces the change the
+  // way a sighted user sees the section swap. Matches the status-line
+  // live-region pattern of the workspace/memory/schedules/agent panels.
+  let announcer = null;
+  function announce(name) {
+    if (!document.body || typeof document.body.appendChild !== 'function') return;
+    if (!announcer) {
+      announcer = document.createElement('div');
+      announcer.id = 'view-announcer';
+      announcer.className = 'sr-only';
+      announcer.setAttribute('aria-live', 'polite');
+      document.body.appendChild(announcer);
+    }
+    let label = name.charAt(0).toUpperCase() + name.slice(1);
+    for (const b of document.querySelectorAll('#tabs button')) {
+      if (b.dataset && b.dataset.view === name && b.textContent) { label = b.textContent; break; }
+    }
+    announcer.textContent = `${label} view`;
+  }
+
   function show(name) {
     for (const v of views) { const sec = document.getElementById(`view-${v}`); if (sec) sec.hidden = v !== name; }
     for (const b of document.querySelectorAll('#tabs button')) {
@@ -49,6 +72,7 @@
       shown.focus();
     }
   }
+  announce(name);
   if (hooks[name]) hooks[name]();
   }
 
