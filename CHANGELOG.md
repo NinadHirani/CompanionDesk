@@ -1,3 +1,29 @@
+## 2026-11-29 - lane68ae: wake-word engine pure core (M6, gated, lane reopened by Ninad in chat)
+
+- **Scope:** the M6 wake-word engine's pure decision core (src/wake-word-engine.js
+  + tests). The engine is what the voice pipeline will hand scored frames to; it
+  owns detection semantics, never audio. Pure: no fs, no network, no timers,
+  no Electron.
+- **Gate semantics kept intact:** the engine refuses to construct unless the
+  owner explicitly enabled wake (wake_disabled by default) AND a model is
+  configured (model_missing) AND that model carries verified provenance
+  (provenance_unverified: verification memo under docs/, training audio
+  documented fully synthetic, feature extractor documented Apache-2.0). This
+  encodes the 24 Nov standing ruling: openWakeWord's pretrained models are
+  CC BY-NC-SA (not shippable), the compliant route is our own model trained on
+  fully synthetic speech over the Apache-2.0 shared feature extractor
+  (docs/WAKE_TRAINING_VERIFICATION_MEMO.md, commit a48c091 residuals closed);
+  Porcupine stays rejected (proprietary). Nothing here enables wake; the
+  training pipeline and the settings wiring are separate lanes.
+- **Engine semantics:** threshold decisions with a cooldown window
+  (DEFAULT_COOLDOWN_FRAMES 40, about 1.25 s at the 16 kHz/512-hop frame rate)
+  so one utterance fires at most one detection; scores below threshold never
+  fire; the phrase is read from the configured model as owner-set data and the
+  engine never picks, suggests, or asks for a phrase.
+- **Tests:** tests/wake-word-engine.test.js (3 cases): refusal matrix
+  (disabled / no model / unverified provenance), verified model detection with
+  cooldown collapse, below-threshold silence + cooldown honored.
+
 ## 2026-11-29 - lane68ad: run-driver Stage B review + schedule_create enable completion
 
 - **Stage B review (read end to end, gates reopened 29 Nov):** the approval

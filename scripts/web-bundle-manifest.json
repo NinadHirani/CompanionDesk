@@ -325,6 +325,10 @@
       "reason": "Native audio/voice/wake pipeline: desktop-only, not wrappable for the web bundle."
     },
     {
+      "file": "wake-word-engine.js",
+      "reason": "Voice / wake-word engine surface: desktop-only, not wrappable for the web bundle."
+    },
+    {
       "file": "wake-word.js",
       "reason": "Native audio/voice/wake pipeline: desktop-only, not wrappable for the web bundle."
     },
