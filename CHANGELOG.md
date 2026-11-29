@@ -1,4 +1,8 @@
-# Changelog
+## M8 side lane 67aa (file-access write content guard): a write with missing or non-string content escaped execute() as a raw TypeError from Buffer.byteLength(undefined) instead of a typed refusal; the execution slice now refuses content_required with the target named before any write io call, and the policy core stays content-agnostic
+
+- src/agent-tool-file-access.js finish(): the write branch now validates that content is a string before the byte cap and the io call. Missing or non-string content returns { ok: false, action: 'write', target, performed: false, reason: 'content_required' }; an empty string stays a legitimate zero-byte write. The exists-probe path inherits the same refusal through its re-decided proposal.
+- src/agent-tool-file-access.js decide() is UNCHANGED: the pinned policy contract (tests/file-access-policy.test.js 12-14) keeps the confirmation flow content-agnostic, so a known-new write without content remains a valid proposal and the enforcement lives in the slice that actually performs. The header safeguards list documents the new guard.
+- tests/file-access-write-guard.test.js: red-first, six tests. execute() with missing or non-string content refuses content_required with target visible and no io call; the probe path propagates the same refusal; propose() stays content-agnostic; an empty-string write performs with bytes 0; non-write actions ignore content.
 
 ## M8 batch 66 (28 Nov 2026, two lanes) - notification clock discipline + consent-record restore hardening
 

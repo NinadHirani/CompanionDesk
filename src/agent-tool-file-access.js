@@ -13,6 +13,11 @@
  *   - Destructive confirmation: a write to an existing path (or one whose
  *     existence is unknown) needs confirmed=true; a delete ALWAYS needs
  *     confirmed=true. No default path destroys anything silently.
+ *   - Write content guard (execution slice): a write with missing or
+ *     non-string content is refused as content_required, with the target
+ *     named, before any write io call. The policy core stays
+ *     content-agnostic (a known-new write without content is a valid
+ *     proposal); the slice that actually performs enforces the bytes.
  *   - OS sandbox respect: the policy never claims to bypass OS sandbox or
  *     permissions (see SANDBOX_NOTE); when the OS refuses, the execution
  *     layer surfaces the OS's own reason.
@@ -167,6 +172,15 @@
       var p;
       if (d.action === 'write') {
         var content = args.content;
+        // A write always carries the bytes it will put on disk: missing or
+        // non-string content is a typed content_required refusal that
+        // names the target, never a raw TypeError escaping execute(). An
+        // empty string stays a legitimate zero-byte write. The policy core
+        // stays content-agnostic (a known-new write without content is a
+        // valid proposal); the slice that actually performs enforces it.
+        if (typeof content !== 'string') {
+          return { ok: false, action: 'write', target: d.target, performed: false, reason: 'content_required' };
+        }
         if (Buffer.byteLength(content, 'utf8') > MAX_WRITE_BYTES) {
           return { ok: false, action: 'write', target: d.target, performed: false, reason: 'content_too_large', maxBytes: MAX_WRITE_BYTES };
         }
