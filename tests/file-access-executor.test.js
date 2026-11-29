@@ -178,3 +178,22 @@ test('REAL FS: a full round trip in a temp dir, and an OS error verbatim', async
     await fsp.rm(dir, { recursive: true, force: true });
   }
 });
+
+// Lane 67bw red-first guard: when a write needs the existence probe and the
+// probe itself fails, no write io call was ever attempted. The refusal must
+// say so: performed stays false. The old handler passed attempted=true, so a
+// failed stat reported the write as attempted in a sensitive-capability
+// tool's result, even though the probe "itself never writes anything".
+test('a failed existence probe reports the write as never attempted', async () => {
+  const h = fakeIo();
+  const io = Object.assign({}, h.io, {
+    exists: async () => { const e = new Error('EACCES: permission denied, stat /data/new.txt'); e.code = 'EACCES'; throw e; },
+  });
+  const r = await tool(io).execute({ action: 'write', path: '/data/new.txt', content: 'hi' });
+  assert.equal(r.ok, false);
+  assert.equal(r.reason, 'os_error', 'the OS reason the probe hit surfaces verbatim');
+  assert.equal(r.code, 'EACCES');
+  assert.equal(r.performed, false, 'only the read-only probe failed; the write was never attempted');
+  assert.deepEqual(h.calls, [], 'no write io call happened');
+  assert.equal(h.files.get('/data/new.txt'), undefined, 'nothing was written');
+});

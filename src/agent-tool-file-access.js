@@ -217,7 +217,12 @@
               if (d2.ok) return finish(d2, args);
               return d2;
             },
-            function (err) { return osError(err, 'write', d.target, true); });
+            // Lane 67bw (29 Nov 2026): the probe failing is not the write
+            // being attempted. Only the read-only exists check hit an OS
+            // error, so the refusal must report performed:false; passing
+            // attempted=true here claimed a write had been attempted that
+            // never reached the io layer.
+            function (err) { return osError(err, 'write', d.target, false); });
         }
         return d;
       }
