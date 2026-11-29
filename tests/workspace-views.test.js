@@ -16,12 +16,12 @@ const conv = (over = {}) => ({
   ...over,
 });
 
-test('catalog: exactly the thirteen roadmap views, fixed order, fresh copies', () => {
+test('catalog: exactly the fourteen roadmap views, fixed order, fresh copies', () => {
   const c = wv.catalog();
   assert.deepEqual(c.map(v => v.name), [
     'conversations', 'tasks', 'memory', 'tools', 'files', 'databases',
     'appdata', 'workflows', 'settings', 'permissions', 'activity',
-    'models', 'integrations',
+    'models', 'integrations', 'index',
   ]);
   assert.equal(c.find(v => v.name === 'conversations').wired, true);
   assert.equal(c.find(v => v.name === 'integrations').wired, true);
@@ -35,7 +35,8 @@ test('catalog: exactly the thirteen roadmap views, fixed order, fresh copies', (
   c.push({ name: 'rogue' });
   c[0].name = 'rogue';
   assert.equal(wv.catalog()[0].name, 'conversations');
-  assert.equal(wv.catalog().length, 13);
+  assert.equal(wv.catalog().length, 14);
+  assert.equal(c.find(v => v.name === 'index').wired, false, 'index views: category exists, provider wiring is the follow-up slice');
 });
 
 test('resolve: one active view at a time, unknown refused', () => {
