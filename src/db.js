@@ -338,7 +338,17 @@ CREATE TABLE IF NOT EXISTS agent_schema (
       if (this._persistTimer) { clearTimeout(this._persistTimer); this._persistTimer = null; }
       const bytes = this.db.export();
       const result = this.saver.save(bytes);
-      if (result && typeof result.catch === 'function') result.catch(() => { /* async saver failure is non-fatal */ });
+      // Async saver failure is still non-fatal by design, but it is no
+      // longer silent (29 Nov 2026, lane 67bt): an empty catch dropped the
+      // rejection with no signal anywhere, while the desktop fsSaver's
+      // synchronous failures produce the bounded report through the
+      // persist() timer. A durable write that did not land must be visible
+      // in the log either way, with error code only, no paths or contents.
+      if (result && typeof result.catch === 'function') {
+        result.catch((err) => {
+          console.error('local store flush failed (' + String((err && err.code) || (err && err.message) || 'unknown') + ')');
+        });
+      }
     }
 
     // Release the underlying WASM database and cancel any pending delayed

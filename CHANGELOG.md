@@ -629,3 +629,19 @@ Defect: connector-actions.js set the run's action-attempt count (`out.attempts =
   acceptance and refusal).
 - Suite 1940/1940 pass, selftest PASS, web bundle 40 files, npm audit clean,
   doc-reference-check ok.
+
+## Lane 67bt: db.js async saver failure observability (2026-11-29)
+- `src/db.js`: `flush()` no longer drops a pluggable (async, web/mobile
+  IndexedDB) saver rejection into an empty catch. The non-fatal design is
+  unchanged, but the failure now produces the same bounded report the desktop
+  fsSaver's synchronous failures already produce through the `persist()`
+  debounce: 'local store flush failed (<code>)', error code only, no paths
+  and no file contents. A durable write that did not land is visible in the
+  log on both the direct-flush and debounced-persist paths instead of
+  vanishing silently.
+- New `tests/db-async-saver-observability.test.js` (3 tests, red-first:
+  debounced async rejection is logged with its error, direct flush() logs
+  the code and still never throws unhandled, successes stay silent and the
+  sync-failure report path is unchanged).
+- Suite 1943/1943 pass, selftest PASS, web bundle 40 files, npm audit clean,
+  doc-reference-check ok.
