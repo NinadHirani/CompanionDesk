@@ -157,7 +157,11 @@ function connectorHttpsTransport(req) {
       res.on('data', (c) => { size += c.length; if (size <= 262144) chunks.push(c); });
       res.on('end', () => {
         if (settled) return; settled = true;
-        resolve({ status: res.statusCode || 0, body: Buffer.concat(chunks).toString('utf8') });
+        // Headers are surfaced (node lowercases the names) so the action
+        // engine can honor a provider's Retry-After on 429/503 reads. The
+        // engine parses them into an internal decision only; headers and
+        // the parsed value never reach the audit trail or any result.
+        resolve({ status: res.statusCode || 0, body: Buffer.concat(chunks).toString('utf8'), headers: res.headers || {} });
       });
     });
     r.on('timeout', () => { r.destroy(new Error('transport_error')); });

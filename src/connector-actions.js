@@ -58,6 +58,12 @@
   const DEFAULT_MAX_RETRIES = 2;
   const MAX_RETRIES = 5;
   const RETRY_BACKOFF_MS = 100;
+  // Lane 67cl: a provider's Retry-After is honored when it fits this cap.
+  // A server asking LONGER than this per retry is respected by stopping the
+  // retry loop entirely, never by a shortened sleep that would hammer the
+  // exact endpoint that asked us to wait, and never by blocking an
+  // interactive action for minutes.
+  const MAX_RETRY_DELAY_MS = 5000;
   const RETRYABLE_STATUS = { 429: true, 502: true, 503: true, 504: true };
   // Credential-shaped URL parameters that must never survive into a result.
   const SECRET_QUERY_RE = /((?:key|token|access_token|client_secret|api_?key|sig|signature)=)[^&\s"'<>]+/gi;
@@ -112,6 +118,38 @@
       if (out.ok) return false;
       if (out.reason === 'transport_error') return true;
       return typeof out.status === 'number' && RETRYABLE_STATUS[out.status] === true;
+    }
+
+    // Lane 67cl: the provider's Retry-After header, parsed to milliseconds
+    // for the bounded retry decision below. Integer seconds only: the
+    // HTTP-date form is not honored (it would need a real clock and a
+    // timezone bet, both absent in this pure engine); absent, unparseable
+    // or negative values return null and the linear backoff applies. The
+    // parsed value is an internal decision input only: it never reaches
+    // the audit trail (status and duration only) and is deleted from the
+    // action result before the engine returns it.
+    function parseRetryAfterMs(res) {
+      const headers = res && res.headers;
+      if (!headers || typeof headers !== 'object') return null;
+      let raw = null;
+      for (const key of Object.keys(headers)) {
+        if (String(key).toLowerCase() === 'retry-after') { raw = headers[key]; break; }
+      }
+      if (typeof raw !== 'string' && typeof raw !== 'number') return null;
+      const str = String(raw).trim();
+      if (!/^[0-9]+$/.test(str)) return null;
+      const ms = parseInt(str, 10) * 1000;
+      return Number.isFinite(ms) && ms >= 0 ? ms : null;
+    }
+
+    // The wait before the next retry: the provider's Retry-After when it
+    // gave one and it fits the cap, else the linear backoff. Zero seconds
+    // still waits at least the linear floor (never a zero-wait hammer).
+    function retryDelayFor(out, attempts) {
+      const linear = RETRY_BACKOFF_MS * attempts;
+      if (typeof out.retryAfterMs !== 'number' || !(out.retryAfterMs >= 0)) return linear;
+      if (out.retryAfterMs > MAX_RETRY_DELAY_MS) return null; // respect the server: stop
+      return Math.max(out.retryAfterMs, linear);
     }
 
     function pushAudit(entry) {
@@ -203,6 +241,7 @@
         status: res.status,
         reason: statusOk ? null : 'provider_error',
         data: statusOk ? truncate(scrub(data, maxResponseChars), maxResponseChars) : scrub(data, maxResponseChars),
+        retryAfterMs: parseRetryAfterMs(res),
       };
     }
 
@@ -256,13 +295,16 @@
       let attempts = 1;
       const maxRetries = resolveMaxRetries(runOpts);
       while (action.kind === 'read_only' && attempts <= maxRetries && retryableFailure(out)) {
-        await sleep(RETRY_BACKOFF_MS * attempts);
+        const delay = retryDelayFor(out, attempts);
+        if (delay === null) break; // the provider asked longer than the cap: respect it, stop
+        await sleep(delay);
         const next = await requestOnce(id, action, params, credentialForBuild);
         attempts++;
         if (next.builtFailed) break;
         out = next;
       }
       out.attempts = attempts;
+      delete out.retryAfterMs; // an internal retry decision, never a returned field
       // A provider 401 on the action itself earns exactly ONE
       // refresh-and-retry when the blob is refreshable; a second 401 (or
       // any non-refreshable credential) is reported as-is.
