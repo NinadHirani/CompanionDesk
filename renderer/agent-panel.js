@@ -29,6 +29,19 @@
     return el;
   }
 
+  // The status line is the panel's one changing fact between refreshes;
+  // render it into a persistent polite live element so screen readers hear
+  // it (same pattern as the workspace, memory and schedules panels).
+  let statusNode = null;
+  function statusLine(text) {
+    if (!statusNode) {
+      statusNode = document.createElement('p');
+      statusNode.setAttribute('aria-live', 'polite');
+    }
+    statusNode.textContent = text;
+    return statusNode;
+  }
+
   function panelEl() {
     let panel = document.getElementById('agent-status');
     if (!panel) {
@@ -61,11 +74,11 @@
       const panel = panelEl();
       panel.textContent = '';
       if (!status || status.ok !== true) {
-        panel.appendChild(line('agent: unavailable'));
+        panel.appendChild(statusLine('agent: unavailable'));
         return;
       }
       const d = status.data || {};
-      panel.appendChild(line(
+      panel.appendChild(statusLine(
         'agent: stopped=' + (d.stopped === true ? 'yes' : 'no')
         + ', active run=' + (d.activeRun || 'none')
         + ', pending notifications=' + (d.notificationsPending || 0)
