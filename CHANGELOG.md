@@ -1,3 +1,25 @@
+## 2026-11-29 - lane67ci: connector calendar datetime gate (batch 62)
+
+- **Defect (found red-first):** the `google-calendar` and `microsoft-calendar`
+  `create_event` builds validated `start`/`end` with only
+  `/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/`, which accepts impossible datetimes
+  (month 13, February 30, February 29 outside leap years, hour 24, minute 60,
+  offset 25h). Those strings reached the provider's live API in a WRITE action,
+  spending the action's single-use approval on a guaranteed API failure.
+- **Fix:** a strict `validIsoDateTime` validator (real month lengths, leap
+  years, hour/minute/second ranges, offset ranges) now gates both builds with
+  the module's standard `param_invalid` refusal before any request is built.
+  The dead `isoOrDaysAhead` helper (a loose validator with no call sites) is
+  removed and replaced by it.
+- **Tests:** `tests/connector-adapters-datetime.test.js` (2 tests, 16
+  assertions): eight impossible datetimes refused on both adapters before any
+  write request exists; seven plausible forms (plain, seconds, Z, fractional
+  seconds, +05:30, -0800, leap-year February 29) still build.
+- **Gates:** focused connector family 161/161; full suite 1992 tests, 1986
+  pass, the same 6 known environment fails as every prior lane; SELFTEST
+  PASS; doc references ok (35 files, 8 scripts, build config ok, 5
+  workflows, web build ok); release metadata ok.
+
 ## 2026-11-29 - lane67ch: db.js store schema-version + integrity gate (batch 61)
 
 - **Defect (found red-first):** `LocalDb.open()` had no store-level schema-version gate

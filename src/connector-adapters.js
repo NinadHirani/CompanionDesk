@@ -85,14 +85,31 @@
     return n;
   }
 
-  function isoOrDaysAhead(params, name, days) {
-    const raw = params ? params[name] : undefined;
-    if (raw === undefined || raw === '') {
-      const d = new Date(Date.now() + days * 86400000);
-      return d.toISOString();
+  // Strict ISO calendar datetime (29 Nov 2026, lane 67ci): the two
+  // create_event builds previously accepted any /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/
+  // string, so impossible datetimes (month 13, February 30, February 29
+  // outside leap years, hour 24, minute 60, offset 25h) reached the
+  // provider's live API in a WRITE action and burned the action's
+  // single-use approval on a guaranteed failure. Same strictness as the
+  // rest of this module: validate calendar plausibility here, refuse
+  // locally with param_invalid before the request is built. Replaces the
+  // dead isoOrDaysAhead helper (a loose validator with no call sites).
+  function validIsoDateTime(raw) {
+    if (typeof raw !== 'string' || raw.length > 40) return false;
+    const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/.exec(raw);
+    if (!m) return false;
+    const year = +m[1], month = +m[2], day = +m[3], hour = +m[4], minute = +m[5];
+    const second = m[6] === undefined ? 0 : +m[6];
+    if (month < 1 || month > 12 || day < 1) return false;
+    const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+    const monthDays = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    if (day > monthDays[month - 1]) return false;
+    if (hour > 23 || minute > 59 || second > 59) return false;
+    if (m[8] && m[8] !== 'Z') {
+      const om = /^[+-](\d{2}):?(\d{2})$/.exec(m[8]);
+      if (!om || +om[1] > 23 || +om[2] > 59) return false;
     }
-    if (!/^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:?\d{2})?)?$/.test(raw)) return null;
-    return raw;
+    return true;
   }
 
   function bearerHeader(token) { return { Authorization: 'Bearer ' + token }; }
@@ -2135,7 +2152,7 @@
       { id: 'create_event', label: 'Create an event on the primary calendar', scope: 'events.write', kind: 'write',
         params: [{ name: 'summary', required: true, maxLength: 200 }, { name: 'start', required: true, maxLength: 40 }, { name: 'end', required: true, maxLength: 40 }],
         build: function (p, blob) {
-          if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(p.start) || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(p.end)) return { error: 'param_invalid' };
+          if (!validIsoDateTime(p.start) || !validIsoDateTime(p.end)) return { error: 'param_invalid' };
           return { method: 'POST', url: 'https://www.googleapis.com/calendar/v3/calendars/primary/events', headers: this.buildHeaders(blob), body: JSON.stringify({ summary: p.summary, start: { dateTime: p.start }, end: { dateTime: p.end } }) };
         } },
     ]),
@@ -2269,7 +2286,7 @@
       { id: 'create_event', label: 'Create an event on the default calendar', scope: 'events.write', kind: 'write',
         params: [{ name: 'subject', required: true, maxLength: 200 }, { name: 'start', required: true, maxLength: 40 }, { name: 'end', required: true, maxLength: 40 }],
         build: function (p, blob) {
-          if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(p.start) || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(p.end)) return { error: 'param_invalid' };
+          if (!validIsoDateTime(p.start) || !validIsoDateTime(p.end)) return { error: 'param_invalid' };
           return { method: 'POST', url: 'https://graph.microsoft.com/v1.0/me/events', headers: this.buildHeaders(blob), body: JSON.stringify({ subject: p.subject, start: { dateTime: p.start, timeZone: 'UTC' }, end: { dateTime: p.end, timeZone: 'UTC' } }) };
         } },
     ]),
