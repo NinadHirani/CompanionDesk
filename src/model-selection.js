@@ -105,9 +105,20 @@
     const caps = {};
     const capsFaults = {};
     await Promise.all(names.slice(0, probeCap).map(async (n) => {
-      const det = ai.modelCapabilitiesDetailed
-        ? await ai.modelCapabilitiesDetailed(n)
-        : { capabilities: await ai.modelCapabilities(n), fault: null };
+      let det;
+      try {
+        det = ai.modelCapabilitiesDetailed
+          ? await ai.modelCapabilitiesDetailed(n)
+          : { capabilities: await ai.modelCapabilities(n), fault: null };
+      } catch (e) {
+        // One flaky probe must not reject the whole resolution (28 Nov 2026):
+        // the model reads as unreadable, caps null, exactly the documented
+        // null contract, and the failure surfaces as a typed sanitized fault
+        // instead of an exception the callers never see coming.
+        caps[n] = null;
+        capsFaults[n] = (F && F.fault(F.classifyFailure({ err: e }))) || null;
+        return;
+      }
       caps[n] = det.capabilities;
       capsFaults[n] = (F && F.fault(det.fault)) || null;
     }));
