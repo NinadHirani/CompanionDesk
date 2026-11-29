@@ -59,10 +59,13 @@ function cloudRoutes() {
   ];
 }
 
-test('a streamed answer keeps its final unterminated line', async () => {
+test('an unterminated final line is preserved in the interruption diagnostic', async () => {
   // The stream ends after a final NDJSON line that carries no trailing
-  // newline (a truncated connection, a proxy flush). An earlier token must
-  // not make the answer lose that last line.
+  // newline (a truncated connection, a proxy flush). Lane 67co: a stream
+  // that never carried its terminal { done: true } event is an interrupted
+  // generation, so the typed error carries the partial text. The flush
+  // still captured that last line, so nothing is silently lost, and the
+  // truncated answer is never accepted as complete.
   const lines = [
     JSON.stringify({ message: { content: 'Hello' } }) + '\n',
     JSON.stringify({ message: { content: ' world' } }),
@@ -78,8 +81,10 @@ test('a streamed answer keeps its final unterminated line', async () => {
     fetchImpl: mockFetch([['/api/chat', (opts) => { sent = JSON.parse(opts.body); return { ok: true, body }; }]]),
   });
   const tokens = [];
-  const full = await ai.chat({ system: 'sys', prompt: 'hi', onToken: (t) => tokens.push(t) });
-  assert.equal(full, 'Hello world');
+  await assert.rejects(
+    () => ai.chat({ system: 'sys', prompt: 'hi', onToken: (t) => tokens.push(t) }),
+    (err) => err.reason === 'stream_interrupted' && err.partial === 'Hello world'
+  );
   assert.deepEqual(tokens, ['Hello', ' world']);
   assert.equal(sent.model, 'llama3.2:latest');
 });

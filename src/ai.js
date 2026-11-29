@@ -30,6 +30,13 @@
 
   const DEFAULT_OLLAMA_URL = ENV.OLLAMA_URL || 'http://127.0.0.1:11434';
   const STATUS_TIMEOUT_MS = 1500;
+  // Lane 67co (M0-M9 section 4): idle bound for an active stream,
+  // measured from the last chunk received. A stall AFTER tokens started
+  // means the stream is dead; time-to-first-chunk stays bounded by
+  // chatTimeoutMs because a cold model load legitimately takes tens of
+  // seconds before the first token.
+  const DEFAULT_STREAM_IDLE_MS = 30000;
+  const MAX_STREAM_IDLE_MS = 600000;
 
   function createAi({
     fetchImpl = globalThis.fetch,
@@ -46,6 +53,9 @@
     // retries anywhere in this file.
     probeTimeoutMs = 1500,
     chatTimeoutMs = 120000,
+    // Lane 67co: stall bound for an active stream (see the constants
+    // above). Invalid values fall back to the default, never to 0.
+    streamIdleTimeoutMs = DEFAULT_STREAM_IDLE_MS,
     cloudTimeoutMs = 30000,
     // Test seam ONLY: a caller may inject a registry-shaped fixture so
     // transport contract tests can exercise the cloud path. Production
@@ -68,6 +78,9 @@
     // The settings-driven cloud opt-in wired at startup (src/main.js); the
     // routed path defaults to it, and a per-request argument may override.
     const cloudArmed = cloudEnabled === true;
+    const idleMs = Number.isInteger(streamIdleTimeoutMs) && streamIdleTimeoutMs > 0
+      ? Math.min(streamIdleTimeoutMs, MAX_STREAM_IDLE_MS)
+      : DEFAULT_STREAM_IDLE_MS;
 
     // One signal that honors BOTH the caller's cancellation and the call's
     // own bounded timeout. AbortSignal.any is available in Node 22, Electron
@@ -142,6 +155,7 @@
     }
 
     async function chatOllama({ system, prompt, model, temperature = 0.1, onToken, images, history, signal } = {}) {
+      const F = faults();
       const res = await fetchImpl(`${ollamaUrl}/api/chat`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -155,12 +169,22 @@
       });
       if (!res.ok) throw new Error(`ollama_http_${res.status}`);
 
+      // Interrupted-generation detection (lane 67co, section 4): Ollama's
+      // /api/chat NDJSON stream always ends with a terminal { done: true }
+      // event. A stream that ends without one was cut mid-generation
+      // (network drop, proxy flush, provider crash): the partial text rides
+      // a typed error (err.partial) and is never returned as a complete
+      // answer. consume() records the terminal event too, so an
+      // unterminated final { done: true } line still ends a stream normally.
+      let sawTerminal = false;
+
       const consume = (text) => {
         let full = '';
         for (const line of text.split('\n')) {
           if (!line.trim()) continue;
           try {
             const ev = JSON.parse(line);
+            if (ev && ev.done === true) sawTerminal = true;
             const piece = ev.message && ev.message.content;
             if (piece) { full += piece; if (onToken) onToken(piece); }
           } catch { /* partial line: ignore */ }
@@ -168,15 +192,67 @@
         return full;
       };
 
+      function interruptedError(partialText) {
+        const e = new Error('ollama_stream_interrupted');
+        e.reason = 'stream_interrupted';
+        e.code = 'stream_interrupted';
+        e.fault = F.fault({ code: 'stream_interrupted' });
+        e.partial = partialText;
+        return e;
+      }
+      function stallError() {
+        const e = new Error('ollama_stream_stalled');
+        e.reason = 'stream_stalled';
+        // 'timeout' is the honest fault vocabulary for a stall; reason
+        // stays distinct so the ask view can name what happened.
+        e.code = 'timeout';
+        e.fault = F.fault({ code: 'timeout' });
+        return e;
+      }
+
       if (res.body && typeof res.body.getReader === 'function') {
         const decoder = new TextDecoder();
         let buffer = '';
         let full = '';
+        let sawChunk = false;
         const reader = res.body.getReader();
+        // Once tokens flow, a gap with zero chunks means the stream is
+        // dead: the idle bound fails fast instead of holding the ask open.
+        // The first read is not idle-bounded (cold model load); the overall
+        // chat timeout bounds it.
+        async function readChunk() {
+          if (!sawChunk) return reader.read();
+          let timer = null;
+          try {
+            return await Promise.race([
+              reader.read(),
+              new Promise((resolve, reject) => {
+                timer = setTimeout(() => reject(stallError()), idleMs);
+              }),
+            ]);
+          } finally {
+            if (timer) clearTimeout(timer);
+          }
+        }
         for (;;) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
+          let chunk;
+          try {
+            chunk = await readChunk();
+          } catch (err) {
+            // Release the hung body (best effort); the typed stall, the
+            // caller's cancellation or the overall timeout propagates
+            // unchanged, never swallowed into a partial answer. The cancel
+            // promise is its own fire-and-forget: a teardown that rejects
+            // during the abort must not surface as an unhandled rejection.
+            try {
+              const c = reader.cancel();
+              if (c && typeof c.catch === 'function') c.catch(() => {});
+            } catch { /* reader already closed */ }
+            throw err;
+          }
+          if (chunk.done) break;
+          sawChunk = true;
+          buffer += decoder.decode(chunk.value, { stream: true });
           let idx;
           while ((idx = buffer.indexOf('\n')) !== -1) {
             const line = buffer.slice(0, idx).trim();
@@ -184,14 +260,17 @@
             if (!line) continue;
             try {
               const ev = JSON.parse(line);
+              if (ev && ev.done === true) sawTerminal = true;
               const piece = ev.message && ev.message.content;
               if (piece) { full += piece; if (onToken) onToken(piece); }
             } catch { /* partial line: ignore */ }
           }
         }
         // Flush whatever the connection ended with: an unterminated final
-        // line still belongs to the answer, even when tokens already arrived.
+        // line still belongs to the answer, even when tokens already
+        // arrived. The terminal-event check reads what the flush parsed too.
         const tail = consume(buffer);
+        if (!sawTerminal) throw interruptedError(full + tail);
         return full + tail;
       }
       return consume(await res.text());

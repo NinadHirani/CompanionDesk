@@ -16,6 +16,7 @@
   const FAULT_CODES = Object.freeze([
     'unreachable', 'timeout', 'cancelled', 'http_error', 'malformed',
     'model_missing', 'capability_unknown', 'capability_unsuitable',
+    'stream_interrupted',
   ]);
 
   // Human strings for the Settings view. Every code must have one; the test
@@ -29,6 +30,7 @@
     model_missing: 'Model not installed',
     capability_unknown: 'Capability unknown',
     capability_unsuitable: 'Not capable of this task',
+    stream_interrupted: 'Response interrupted',
   });
 
   const ERRNO_RE = /^E[A-Z0-9_]+$/;
@@ -85,6 +87,13 @@
     if (status != null) return { code: 'http_error', detail: statusDetail(status) };
     const e = err || {};
     if (e.name === 'TimeoutError') return { code: 'timeout', detail: null };
+    // Typed reasons our own provider layer stamps on an error classify
+    // as themselves (lane 67co): only a frozen FAULT_CODES member is
+    // trusted and detail is forced null, so no unknown code or payload
+    // can ride in through err.code.
+    if (typeof e.code === 'string' && FAULT_CODES.indexOf(e.code) !== -1) {
+      return { code: e.code, detail: null };
+    }
     if (typeof e.code === 'string' && ERRNO_RE.test(e.code) && KNOWN_ERRNOS.has(e.code)) {
       return { code: 'unreachable', detail: e.code };
     }
