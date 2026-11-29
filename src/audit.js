@@ -40,12 +40,41 @@
     return FORBIDDEN_KEY_PARTS.some((p) => lower.includes(p));
   }
 
-  function sanitize(entry) {
-    if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) return ['entry_not_object'];
+  // Structural allowlist (29 Nov 2026, lane 67bk): only plain-object
+  // prototypes are accepted, and accessor, symbol and non-enumerable keys
+  // are refused BEFORE any value is read, mirroring the ipc-contract
+  // precedent: a spread copy invokes enumerable getters and carries
+  // enumerable symbol keys, so validation must reject every one of them
+  // before any value is read or copied, or a value could pass validation
+  // with one read and be stored with another.
+  function isPlainObject(v) {
+    if (v === null || typeof v !== 'object' || Array.isArray(v)) return false;
+    const proto = Object.getPrototypeOf(v);
+    return proto === Object.prototype || proto === null;
+  }
+
+  function structuralKeyErrors(obj, prefix) {
     const errors = [];
+    for (const key of Reflect.ownKeys(obj)) {
+      if (typeof key === 'symbol') { errors.push(prefix + 'symbol_key'); continue; }
+      const d = Object.getOwnPropertyDescriptor(obj, key);
+      if (!d) continue; // unreachable key: the field loop cannot read it either
+      if (d.get !== undefined || d.set !== undefined) errors.push(prefix + 'accessor_property:' + String(key));
+      else if (d.enumerable === false) errors.push(prefix + 'non_enumerable:' + String(key));
+    }
+    return errors;
+  }
+
+  function sanitize(entry) {
+    if (!isPlainObject(entry)) return ['entry_not_object'];
+    const structural = structuralKeyErrors(entry, '');
+    const errors = structural.slice();
     for (const k of Object.keys(entry)) {
       if (!ENTRY_FIELDS.includes(k)) errors.push('unknown_field:' + k);
     }
+    // Fail closed BEFORE any value read: a getter must never be invoked by
+    // validation, or it could pass with one value and be stored with another.
+    if (structural.length) return errors;
     if (typeof entry.actor !== 'string' || !ACTORS.includes(entry.actor)) errors.push('bad_actor');
     if (typeof entry.action !== 'string' || !ACTION_RE.test(entry.action)) errors.push('bad_action');
     if (entry.at !== undefined && (typeof entry.at !== 'string' || !AT_RE.test(entry.at))) errors.push('bad_at');
@@ -57,9 +86,12 @@
     }
     if (entry.detail !== undefined) {
       const d = entry.detail;
-      if (d === null || typeof d !== 'object' || Array.isArray(d)) {
+      if (!isPlainObject(d)) {
         errors.push('bad_detail');
       } else {
+        const dStructural = structuralKeyErrors(d, 'detail_');
+        errors.push(...dStructural);
+        if (dStructural.length) return errors; // fail closed before any detail value read
         const keys = Object.keys(d);
         if (keys.length > MAX_DETAIL_KEYS) errors.push('detail_too_many_keys');
         for (const k of keys) {
