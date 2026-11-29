@@ -25,6 +25,9 @@
 // wrapped src file that no longer exists, a require key pointing at a
 // module that is neither wrapped nor copied into web/core, and a module
 // both wrapped and separately copied all drift the bundle silently.
+// Lane 67bc (29 Nov 2026) extends it to what the repo's own scripts
+// import: a scripts/*.js file that requires an npm package package.json
+// never declares passes locally and fails CI's fresh install.
 // Nothing here builds, signs, publishes or distributes anything; it reads
 // files and reports, so a renamed script or moved doc cannot silently
 // break the documented install path before a release.
@@ -212,6 +215,44 @@ function checkWebWrap({ root, wrapScriptPath }) {
   return { ok: problems.length === 0, problems };
 }
 
+const SCRIPTS_DIR = 'scripts';
+const REQUIRE_CALL = /require\(\s*['"]([^'"]+)['"]\s*\)/g;
+
+function checkScriptDeps({ root, scriptsDir }) {
+  const rel = scriptsDir || SCRIPTS_DIR;
+  let pkg;
+  try {
+    pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+  } catch (e) {
+    // Without a package.json there is no declaration baseline to check
+    // against; the package.json script-target check (67ax) covers it.
+    return { ok: true, problems: [] };
+  }
+  const declared = new Set(Object.keys(Object.assign({}, pkg.dependencies, pkg.devDependencies)));
+  const builtin = new Set(require('module').builtinModules);
+  const abs = path.join(root, rel);
+  let files;
+  try {
+    files = fs.readdirSync(abs).filter((f) => f.endsWith('.js')).sort();
+  } catch (e) {
+    return { ok: true, problems: [] };
+  }
+  const problems = [];
+  for (const file of files) {
+    const relPath = rel + '/' + file;
+    const text = fs.readFileSync(path.join(abs, file), 'utf8');
+    for (const m of text.matchAll(REQUIRE_CALL)) {
+      const name = m[1];
+      if (name.startsWith('.') || name.startsWith('/')) continue;
+      const bare = name.startsWith('node:') ? name.slice(5) : name;
+      if (builtin.has(bare)) continue;
+      if (declared.has(name)) continue;
+      problems.push(relPath + ' requires "' + name + '", which package.json does not declare');
+    }
+  }
+  return { ok: problems.length === 0, problems };
+}
+
 function checkWorkflows({ files, root, scripts }) {
   const problems = [];
   for (const rel of files || []) {
@@ -281,6 +322,8 @@ function run({ out }) {
   result.problems.push.apply(result.problems, buildScriptResult.problems);
   const webWrapResult = checkWebWrap({ root });
   result.problems.push.apply(result.problems, webWrapResult.problems);
+  const scriptDepsResult = checkScriptDeps({ root });
+  result.problems.push.apply(result.problems, scriptDepsResult.problems);
   result.ok = result.problems.length === 0;
   if (result.ok) {
     (out || console).log('doc references ok (' + DOC_FILES.length + ' files, ' + Object.keys(pkg.scripts || {}).length + ' scripts, build config ok, ' + WORKFLOW_FILES.length + ' workflows, web build ok)');
@@ -291,7 +334,7 @@ function run({ out }) {
   return 1;
 }
 
-module.exports = { checkReferences, checkBuildConfig, checkBuildScript, checkWebWrap, checkWorkflows, collectRefs, DOC_FILES, WORKFLOW_FILES };
+module.exports = { checkReferences, checkBuildConfig, checkBuildScript, checkWebWrap, checkScriptDeps, checkWorkflows, collectRefs, DOC_FILES, WORKFLOW_FILES };
 
 if (require.main === module) {
   process.exit(run({}));
