@@ -117,6 +117,10 @@
       "reason": "Companion personality/behavior policy: desktop-only module, not wrappable for the web bundle."
     },
     {
+      "file": "companion-privacy.js",
+      "reason": "Companion permission/privacy framework: desktop-only module, not wrappable for the web bundle."
+    },
+    {
       "file": "companion-proactive.js",
       "reason": "Companion proactive notification policy: desktop-only module, not wrappable for the web bundle."
     },
