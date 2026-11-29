@@ -1,5 +1,7 @@
 'use strict';
 
+const path = require('path');
+
 // Encrypted-at-rest storage for the optional Gemini API key. Desktop only.
 // Electron's safeStorage encrypts with the OS credential vault (Keychain on
 // macOS, DPAPI on Windows, kwallet/libsecret on Linux); the ciphertext lands
@@ -81,17 +83,39 @@ function createSecureStore({ safeStorage, fs = require('fs'), filePath, log = ()
       // torn partial bytes at the key path (bytes that would report
       // configured=true while readKey fails closed to null forever).
       const tmp = filePath + '.tmp';
+      // A stale temp from an earlier run must not survive: the write's
+      // mode only applies at creation, so a pre-existing wider-permission
+      // temp would keep its mode through the rename.
+      try { fs.unlinkSync(tmp); } catch (e0) { /* not there: fine */ }
+      let fd = null;
       try {
-        fs.writeFileSync(tmp, Buffer.from(cipher), { mode: 0o600 });
-        fs.renameSync(tmp, filePath);
-      } catch (err2) {
-        try { fs.unlinkSync(tmp); } catch (e3) { /* already gone: fine */ }
-        throw err2;
+        fd = fs.openSync(tmp, 'w', 0o600);
+        fs.writeSync(fd, Buffer.from(cipher));
+        // Durability (67be, the 67aq contract): fsync the temp BEFORE the
+        // rename. Without an fsync, a power loss right after the rename
+        // can leave the key file holding bytes the OS never committed;
+        // readKey then fails closed to null and status() reports a
+        // configured key that can never decrypt. A failing fsync fails
+        // closed below, the previous key file untouched.
+        fs.fsyncSync(fd);
+      } finally {
+        if (fd !== null) { try { fs.closeSync(fd); } catch (e1) { /* already closed */ } }
       }
+      fs.renameSync(tmp, filePath);
     } catch {
+      try { fs.unlinkSync(filePath + '.tmp'); } catch (e2) { /* already gone: fine */ }
       log('secure-store: could not write the key file');
       return { ok: false, error: 'key_file_write_failed' };
     }
+    // Durability (67be, the 67aq contract): best-effort fsync of the
+    // containing directory after the swap so the rename itself survives a
+    // crash. Not every platform supports fsync on a directory fd (Windows
+    // refuses), so this stays best-effort by contract: the swap itself is
+    // already atomic.
+    try {
+      const dfd = fs.openSync(path.dirname(filePath), 'r');
+      try { fs.fsyncSync(dfd); } finally { fs.closeSync(dfd); }
+    } catch (e3) { /* directory fsync unsupported here: fine */ }
     return { ok: true, ...status() };
   }
 

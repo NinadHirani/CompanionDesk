@@ -18,11 +18,17 @@ const PATH_ = '/tmp/vault/gemini.key.bin';
 
 function fakeFs() {
   const files = new Map();
-  const calls = { writes: [], unlinks: [] };
+  const calls = { writes: [], opens: [], unlinks: [] };
   return {
     existsSync: (f) => files.has(f),
     readFileSync: (f) => { const v = files.get(f); if (v == null) { const e = new Error('no'); e.code = 'ENOENT'; throw e; } return v; },
-    writeFileSync: (f, data, opts) => { calls.writes.push({ f, data, opts }); files.set(f, data); },
+    // Lane 67be: the saver now writes through an fd (open/write/fsync/close)
+    // so the temp cipher can be fsynced before the atomic rename; the fake
+    // models the same calls, with the fd carrying the file path.
+    openSync: (f, flags, mode) => { calls.opens.push({ f, flags, mode }); files.set(f, Buffer.alloc(0)); return f; },
+    writeSync: (fd, data) => { calls.writes.push({ f: fd, data }); files.set(fd, data); return data.length; },
+    fsyncSync: () => {},
+    closeSync: () => {},
     renameSync: (a, b) => { if (!files.has(a)) { const e = new Error('no'); e.code = 'ENOENT'; throw e; } files.set(b, files.get(a)); files.delete(a); },
     unlinkSync: (f) => { calls.unlinks.push(f); if (!files.delete(f)) { const e = new Error('no'); e.code = 'ENOENT'; throw e; } },
     files, calls,
@@ -89,7 +95,8 @@ test('save and read round-trip; the file holds ciphertext, not plaintext', () =>
   assert.equal(res.configured, true);
   const blob = f.files.get(PATH_);
   assert.equal(blob.toString('utf8').includes(KEY), false);
-  assert.deepEqual(f.calls.writes[0].opts.mode, 0o600);
+  assert.deepEqual(f.calls.opens[0].mode, 0o600);
+  assert.equal(f.calls.opens[0].f, PATH_ + '.tmp', 'the ciphertext is written to the temp beside the target, never the key path');
   assert.equal(store.readKey(), KEY);
 });
 

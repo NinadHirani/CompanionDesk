@@ -21,12 +21,18 @@ function fakeFs({ failTmpWrite } = {}) {
   return {
     calls, exists, content,
     existsSync: (p) => exists.has(String(p)),
-    writeFileSync: (p, buf) => {
-      calls.push(['write', String(p)]);
+    // Lane 67be: the saver writes through an fd (open/write/fsync/close)
+    // so the temp cipher can be fsynced before the atomic rename; the fake
+    // models the same calls, with the fd carrying the file path. The
+    // failTmpWrite sim fires on writeSync, the call the saver makes.
+    openSync: (p, flags, mode) => { calls.push(['open', String(p)]); exists.add(String(p)); return String(p); },
+    writeSync: (fd, buf) => {
+      calls.push(['write', String(fd)]);
       if (failTmpWrite) throw new Error('disk full');
-      exists.add(String(p));
-      content.set(String(p), Buffer.from(buf));
+      content.set(String(fd), Buffer.from(buf));
     },
+    fsyncSync: (fd) => { calls.push(['fsync', String(fd)]); },
+    closeSync: () => {},
     renameSync: (a, b) => {
       calls.push(['rename', String(a), String(b)]);
       exists.delete(String(a)); exists.add(String(b));
