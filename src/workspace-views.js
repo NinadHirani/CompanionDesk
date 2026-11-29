@@ -12,16 +12,16 @@
 // whose record schema is not wired yet refuses to shape anything (fail
 // closed, never a guess at someone else's record shape).
 //
-// Six schemas are wired, each mirroring one owning module's rows exactly
-// and none of them touching a closed file: conversations
+// Every wired schema mirrors one owning module's rows exactly and none
+// of them touches a closed file: conversations
 // (chat-history.listConversations), tasks (agent-reminders), memory
 // (memory-session.items, sensitive-flagged rows skipped until M4 defines
 // the workspace treatment), tools (tool-registry.list), permissions
 // (device-access.list), activity (audit-log entries), integrations
-// (integrations.js list). Four stay unwired: files, workflows and models
-// have no owning row store yet (no stable rows to mirror), and settings'
-// owning module (settings.js) is in the m84 checkpoint-closed set, so its
-// schema waits until Ninad reopens that module.
+// (integrations.js list), and settings (settings.js's normalized output,
+// wired 29 Nov 2026, lane 68aa, after Ninad reopened the m84-closed
+// modules). Files, workflows and models stay unwired: they have no
+// owning row store yet (no stable rows to mirror).
 //
 // Boundaries (all fail closed), mirroring schedules-view.js:
 //   - Display cap: at most MAX_DISPLAY (10) records per call. A caller may
@@ -53,7 +53,7 @@
     { name: 'databases', label: 'Databases', wired: true },
     { name: 'appdata', label: 'App data', wired: true },
     { name: 'workflows', label: 'Workflows', wired: true },
-    { name: 'settings', label: 'Settings', wired: false },
+    { name: 'settings', label: 'Settings', wired: true }, // lane 68aa: schema mirrors settings.js's normalized output
     { name: 'permissions', label: 'Permissions', wired: true },
     { name: 'activity', label: 'Activity', wired: true },
     { name: 'models', label: 'Models', wired: true },
@@ -313,6 +313,29 @@
       },
       line(r) { return `#${r.id} [${r.source}] ${clip(r.title)}: ${clip(r.text)}`; },
     },
+
+    // Settings rows exactly as settingsRows() projects them from
+    // settings.js's normalized output (lane 68aa): one row per DEFAULTS
+    // key, { key, value, default, kind }, kind derived from the
+    // normalized value's own type (boolean | number | text). Values are
+    // plain config, never credentials (the vault holds those), and
+    // strings are already cleanLine-capped by settings.js; the schema
+    // still checks shape so a drifted provider can never display.
+    settings: {
+      fields: ['key', 'value', 'default', 'kind'],
+      check(r) {
+        if (typeof r.key !== 'string' || !/^[a-z][a-z0-9_]{0,39}$/.test(r.key)) return false;
+        if (typeof r.value !== 'string' || r.value.length > MAX_TITLE) return false;
+        if (typeof r.default !== 'string' || r.default.length > MAX_TITLE) return false;
+        if (!['boolean', 'number', 'text'].includes(r.kind)) return false;
+        return true;
+      },
+      line(r) {
+        return r.value !== r.default && r.default !== ''
+          ? `${r.key}: ${r.value} (default: ${r.default})`
+          : `${r.key}: ${r.value}`;
+      },
+    },
   };
 
   function view(name) {
@@ -396,5 +419,33 @@
     return { ok: true, header: `ranked index: ${lines.length} of ${results.length} matched`, lines, hidden: Math.max(0, results.length - shown.length) };
   }
 
-  return { MAX_DISPLAY, catalog, resolve, shape, fields, shapeIndexResults };
+  // Lane 68aa: project settings.js's normalized settings object into the
+  // rows the settings schema accepts, one row per DEFAULTS key. Pure: it
+  // takes plain data and touches no module. Fail closed: a hostile or
+  // exotic source yields [], a key whose normalized value is not a plain
+  // boolean/number/string is skipped, and keys outside DEFAULTS never
+  // render (the allowlist is the owning module's own key set).
+  function settingsRows(normalized, defaults) {
+    const proto = (o) => (o === null ? null : Object.getPrototypeOf(o));
+    const isPlain = (o) => o !== null && (proto(o) === Object.prototype || proto(o) === null);
+    if (!isPlain(normalized) || !isPlain(defaults)) return [];
+    const rows = [];
+    for (const key of Object.keys(defaults)) {
+      if (!/^[a-z][a-z0-9_]{0,39}$/.test(key)) continue;
+      const v = Object.prototype.hasOwnProperty.call(normalized, key) ? normalized[key] : undefined;
+      let kind;
+      if (typeof v === 'boolean') kind = 'boolean';
+      else if (typeof v === 'number' && Number.isFinite(v)) kind = 'number';
+      else if (typeof v === 'string') kind = 'text';
+      else continue;
+      const d = defaults[key];
+      if (typeof d !== 'string' && typeof d !== 'number' && typeof d !== 'boolean') continue;
+      const value = String(v);
+      if (value.length > MAX_TITLE) continue;
+      rows.push({ key, value, default: String(d), kind });
+    }
+    return rows;
+  }
+
+  return { MAX_DISPLAY, catalog, resolve, shape, fields, shapeIndexResults, settingsRows };
 });

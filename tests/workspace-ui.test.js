@@ -135,6 +135,15 @@ test('a wired view renders shaper lines and reports shown/total/skipped', async 
 
 test('an unwired view stays honest: not wired yet, no rows invented', async () => {
   installDom();
+  // Settings became wired on 29 Nov 2026 (lane 68aa), so the not-wired
+  // honest path is exercised through a simulated version drift: an older
+  // catalog that still reports settings unwired must get the same honest
+  // treatment, no rows invented and no fetch.
+  const real = global.window.CompanionWorkspaceViews;
+  const drift = Object.assign({}, real, {
+    catalog: () => real.catalog().map((c) => (c.name === 'settings' ? Object.assign({}, c, { wired: false }) : c)),
+  });
+  global.window.CompanionWorkspaceViews = drift;
   try {
     const bridge = bridgeStub({ rows: () => [GOOD_ROW] });
     const P = await loadPanel();
@@ -142,7 +151,7 @@ test('an unwired view stays honest: not wired yet, no rows invented', async () =
     assert.ok(await until(() => /not wired yet in this build/.test(statusText())));
     assert.strictEqual(rowsOf().length, 0);
     assert.strictEqual(bridge.__calls.rows.length, 0, 'no fetch for an unwired view');
-  } finally { uninstallDom(); }
+  } finally { global.window.CompanionWorkspaceViews = real; uninstallDom(); }
 });
 
 test('a wired row-store view with no rows shows its empty state, never invented rows', async () => {

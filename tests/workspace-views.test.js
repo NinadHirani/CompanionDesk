@@ -31,7 +31,7 @@ test('catalog: exactly the fourteen roadmap views, fixed order, fresh copies', (
   for (const n of ['files', 'databases', 'appdata', 'workflows', 'models']) {
     assert.equal(c.find(v => v.name === n).wired, true, n + ' wired by Gate 8 A + Gate 3');
   }
-  assert.equal(c.find(v => v.name === 'settings').wired, false, 'settings still unwired');
+  assert.equal(c.find(v => v.name === 'settings').wired, true, 'settings wired by lane 68aa after the 29 Nov reopening');
   c.push({ name: 'rogue' });
   c[0].name = 'rogue';
   assert.equal(wv.catalog()[0].name, 'conversations');
@@ -55,7 +55,7 @@ test('resolve: one active view at a time, unknown refused', () => {
 });
 
 test('shape: unwired views refuse, wired view shapes rows', () => {
-  assert.equal(wv.shape('settings', [conv()]).reason, 'view_not_wired');
+  assert.equal(wv.shape('settings', [conv()]).skipped, 1, 'a conversations row fails the settings schema');
   assert.equal(wv.shape('nope', [conv()]).reason, 'unknown_view');
   const s = wv.shape('conversations', [conv({ id: 7, title: 'Wake plan', message_count: 1 })]);
   assert.equal(s.ok, true);
