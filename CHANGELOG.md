@@ -1,3 +1,23 @@
+## 2026-11-29 - lane67cj: persona memory-row robustness (batch 63)
+
+- **Defect (found red-first):** `selectMemories`' defensive sensitive filter
+  was `.filter((m) => !m.sensitive)`, which threw on a corrupt row (null,
+  undefined, or a non-object entry) inside the filter itself. One bad store
+  row therefore took down the whole prompt build, killing every chat turn
+  with it: a fail-open path in the module whose contract is defensive
+  robustness.
+- **Fix:** the filter now skips non-object entries the same way it skips
+  sensitive ones (`m && typeof m === 'object' && !m.sensitive`), so a
+  corrupt row degrades to "row skipped" and the valid memories still reach
+  the prompt.
+- **Tests:** `tests/persona-memory-robustness.test.js` (2 tests): a
+  memories array containing null, undefined, a number and a string still
+  returns exactly the valid Preferences entry, and `buildPersona` completes
+  with the valid Goals memory in the prompt.
+- **Gates:** persona family focused 31/31; full suite 1994 tests, 1988
+  pass, the same 6 known environment fails as every prior lane; SELFTEST
+  PASS; doc references ok; release metadata ok.
+
 ## 2026-11-29 - lane67ci: connector calendar datetime gate (batch 62)
 
 - **Defect (found red-first):** the `google-calendar` and `microsoft-calendar`

@@ -106,7 +106,11 @@ function selectMemories(memories, question, { task = 'chat', derivedFrom = null,
   let budget = retrieval.BUDGETS[task] == null ? retrieval.BUDGETS.default : retrieval.BUDGETS[task];
   if (derivedFrom === 'screen') budget = retrieval.BUDGETS.vision;
   if (budget === 0) return []; // vision / screen-derived: zero memory, always-on included
-  const visible = (memories || []).filter((m) => !m.sensitive);
+  // Lane 67cj (29 Nov 2026): the filter is also defensive against corrupt
+  // rows. `!m.sensitive` alone threw on a null/undefined/non-object entry
+  // and took down the whole prompt build, so one bad store row could kill
+  // every chat turn. Non-object entries are skipped like sensitive ones.
+  const visible = (memories || []).filter((m) => m && typeof m === 'object' && !m.sensitive);
   const q = tokens(question);
   const picked = [];
   const used = {};
