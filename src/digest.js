@@ -115,7 +115,16 @@
     const len = bytes.length;
     const bitLenHi = Math.floor((len / 0x20000000)) >>> 0; // (len*8) / 2^32
     const bitLenLo = (len << 3) >>> 0;
-    const padded = new Uint8Array((((len + 9) >> 6) + 1) << 6);
+    // FIPS 180-4: the padded message is the original bytes, one 0x80 byte,
+    // k zero bytes, and the 8-byte bit length, with the total a multiple
+    // of 64. The total is therefore the smallest multiple of 64 that is
+    // >= len + 9. The previous formula (((len + 9) >> 6) + 1) << 6 added a
+    // whole extra 64-byte block whenever (len + 9) was itself a multiple
+    // of 64 (input lengths 55, 119, 183, ...), pushing the length field
+    // one block past where FIPS 180-4 requires it and producing digests
+    // that disagree with every standard SHA-256 at those lengths
+    // (lane 67bv, 29 Nov 2026).
+    const padded = new Uint8Array(Math.ceil((len + 9) / 64) << 6);
     padded.set(bytes);
     padded[len] = 0x80;
     const dv = new DataView(padded.buffer);
