@@ -1,3 +1,10 @@
+## M7 lane 67an (Q25 diagnostics hardening): component values are internal identifiers, never free text
+
+- Review follow-up on lane 67am (owner's diff review): detail.component previously accepted any string <= 40 chars, which could carry free text or PII under an "internal identifier" label.
+- src/diagnostics.js now validates component against a safe identifier pattern: /^[A-Za-z0-9][A-Za-z0-9._:-]{0,39}$/ (starts with a letter or digit, then token characters only: letters, digits, dot, underscore, colon, hyphen). Spaces, email-like strings (@), URLs and paths (/), quotes, and any other content are refused with bad_event, fail closed.
+- Everything else from 67am is unchanged and re-verified: DEFAULT OFF, no transport of any kind (source-scan test), disable deletes collected events, inspect-first export() stays a read-only payload with no wiring to any share action, buffer bounded, list() copies.
+- 1 red-first test added to tests/diagnostics.test.js (9 rejected content-like components: 'user@example.com', 'http://x/y', 'two words', 'C:/Users/ninad', 'foo/bar.js', '../secrets', quoted strings; 6 accepted identifiers). Diagnostics stays disabled and unwired. Focused 9/9; full suite 1840/1840; benchmark selftest PASS; web build clean; npm audit --omit=dev 0 vulnerabilities.
+
 ## M7 lane 67am (interview Q25 diagnostics core): minimal privacy-preserving diagnostics, DEFAULT OFF, local-only by construction
 
 - Q25 (docs/REQUIREMENTS_INTERVIEW_25Q.md, read-only): minimal technical metrics, local aggregation preferred, NO conversations/memories/credentials/screenshots/personal files in telemetry, configurable settings, disable anytime, inspect before export/share, no secret third-party telemetry.

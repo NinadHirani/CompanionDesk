@@ -91,3 +91,16 @@ test('strictly local-only by construction: no transport exists', () => {
     assert.equal(/send|upload|post|transport|webhook/i.test(key), false, 'no transport-shaped surface: ' + key);
   }
 });
+
+test('component is an internal identifier, never free text or PII', () => {
+  const d = diagnostics.created({ now: clock, enabled: true });
+  const rejected = ['user@example.com', 'http://x/y', 'https://a.b/c', 'two words', 'C:/Users/ninad', 'foo/bar.js', '../secrets', 'a b c', 'nick: "ninad"'];
+  for (const s of rejected) {
+    assert.deepEqual(d.record('error', { component: s }), { ok: false, error: 'bad_event' }, 'refuses content-like component: ' + s);
+  }
+  const accepted = ['memory.search', 'ui', 'src-main', 'web:panel', 'c2', 'a1-b2.c3'];
+  for (const s of accepted) {
+    assert.equal(d.record('startup', { component: s }).ok, true, 'accepts an internal identifier: ' + s);
+  }
+  assert.equal(d.state().count, accepted.length, 'only the accepted identifiers landed');
+});
