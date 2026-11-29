@@ -6,9 +6,12 @@
 // `npm run <script>` names a script in package.json, and every
 // node/bash/python invocation of a repo script names a file that exists.
 // Lane 67ax (29 Nov 2026) extends this to package.json's own script
-// commands: a script that runs a file that does not exist, or `npm run`s
-// a script package.json never defines, breaks the documented install path
+// commands: a script that runs a file that does not exist, or chains a
+// script package.json never defines, breaks the documented install path
 // with no document to blame, so the scripts are validated the same way.
+// Lane 67ay (29 Nov 2026) extends it to the electron-builder config: the
+// icon and packaged-in file paths the platform builds read must exist,
+// or dist breaks at packaging time with no document to blame.
 // Nothing here builds, signs, publishes or distributes anything; it reads
 // files and reports, so a renamed script or moved doc cannot silently
 // break the documented install path before a release.
@@ -94,12 +97,46 @@ function checkReferences({ files, root, scripts }) {
   return { ok: problems.length === 0, problems };
 }
 
+function checkBuildConfig({ build, root }) {
+  const problems = [];
+  if (!build || typeof build !== 'object') return { ok: true, problems };
+  const exists = (p) => fs.existsSync(path.join(root, p));
+  const isPlainFile = (p) => typeof p === 'string' && p.length > 0 && !/[*?!]/.test(p) && !p.startsWith('/');
+  for (const platform of ['mac', 'linux', 'win']) {
+    const icon = build[platform] && build[platform].icon;
+    if (isPlainFile(icon) && !exists(icon)) {
+      problems.push('"' + icon + '" (' + platform + ' icon) does not exist');
+    }
+  }
+  const buildResources = build.directories && build.directories.buildResources;
+  if (isPlainFile(buildResources) && !exists(buildResources)) {
+    problems.push('"' + buildResources + '" (directories.buildResources) does not exist');
+  }
+  for (const entry of Array.isArray(build.files) ? build.files : []) {
+    if (isPlainFile(entry) && !exists(entry)) {
+      problems.push('packaged file "' + entry + '" does not exist');
+    }
+  }
+  for (const key of ['extraResources', 'extraFiles']) {
+    for (const entry of Array.isArray(build[key]) ? build[key] : []) {
+      const p = typeof entry === 'string' ? entry : entry && entry.from;
+      if (isPlainFile(p) && !exists(p)) {
+        problems.push('packaged ' + key.slice(5).toLowerCase() + ' entry "' + p + '" does not exist');
+      }
+    }
+  }
+  return { ok: problems.length === 0, problems };
+}
+
 function run({ out }) {
   const root = path.join(__dirname, '..');
   const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
   const result = checkReferences({ files: DOC_FILES, root, scripts: pkg.scripts || {} });
+  const buildResult = checkBuildConfig({ root, build: pkg.build });
+  result.problems.push.apply(result.problems, buildResult.problems);
+  result.ok = result.problems.length === 0;
   if (result.ok) {
-    (out || console).log('doc references ok (' + DOC_FILES.length + ' files, ' + Object.keys(pkg.scripts || {}).length + ' scripts)');
+    (out || console).log('doc references ok (' + DOC_FILES.length + ' files, ' + Object.keys(pkg.scripts || {}).length + ' scripts, build config ok)');
     return 0;
   }
   (out || console).error('doc reference check failed (' + result.problems.length + ' problem' + (result.problems.length === 1 ? '' : 's') + '):');
@@ -107,7 +144,7 @@ function run({ out }) {
   return 1;
 }
 
-module.exports = { checkReferences, collectRefs, DOC_FILES };
+module.exports = { checkReferences, checkBuildConfig, collectRefs, DOC_FILES };
 
 if (require.main === module) {
   process.exit(run({}));
