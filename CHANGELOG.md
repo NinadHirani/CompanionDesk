@@ -1,3 +1,10 @@
+## M7 lane 67ax (release-readiness): package.json script targets are validated like the docs
+
+- Gap found in scripts/doc-reference-check.js: the 67au guard validated the install- and release-facing DOCS (links, chained script names, repo script paths) but never package.json's own script commands, so a script whose command names a moved or deleted file, or one that chains another script package.json never defines, breaks the documented install path with no document to blame. `npm run test` silently fails the moment `test:benchmark` is renamed, and nothing checks.
+- checkReferences now validates the scripts themselves: every node/bash/sh/python invocation inside a script command must name an existing file (shell globs like tests/*.test.js and tool flags like `electron .` are skipped by design), and every chained script name inside a script command must itself be defined. The green run() line now reports the script count alongside the file count.
+- Red-first offline tests in the new tests/pkg-script-targets.test.js (4 tests: a missing script target names the script and file; a chained script name that is not defined names both; existing targets, glob paths, flag-only commands and npm-run chains pass; the repo's own package.json pins green). First red run 2 pass/2 fail. Focused 7/7 with the 67au guard; full suite 1860/1860; benchmark selftest PASS; web build clean; npm audit --omit=dev 0 vulnerabilities.
+
+
 ## M7 lane 67ar (update feed build metadata): the version parser accepts what semver accepts, exactly as its own contract states
 
 - Gap found in src/update-policy.js: parseVersion's own contract comment says it "must accept exactly what semver accepts", but it rejected semver-VALID build metadata ('1.2.3+build.1'). electron-updater validates feed versions with the semver package, which accepts build metadata, so a feed carrying 'x.y.z+build' parsed as null here: compareVersions returned null and the update was silently never offered (the fail-safe direction, but against the stated contract).

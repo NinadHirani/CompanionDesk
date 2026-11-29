@@ -5,6 +5,10 @@
 // they make resolves: every local markdown link target exists, every
 // `npm run <script>` names a script in package.json, and every
 // node/bash/python invocation of a repo script names a file that exists.
+// Lane 67ax (29 Nov 2026) extends this to package.json's own script
+// commands: a script that runs a file that does not exist, or `npm run`s
+// a script package.json never defines, breaks the documented install path
+// with no document to blame, so the scripts are validated the same way.
 // Nothing here builds, signs, publishes or distributes anything; it reads
 // files and reports, so a renamed script or moved doc cannot silently
 // break the documented install path before a release.
@@ -37,6 +41,27 @@ function collectRefs(text) {
 
 function checkReferences({ files, root, scripts }) {
   const problems = [];
+  // Lane 67ax: package.json script targets. A command run by a script must
+  // name a file that exists, unless it carries a shell glob (node --test
+  // tests/*.test.js) or is a tool flag (electron ., electron-builder ...).
+  // A script may also chain another script by name; that name must exist.
+  const SCRIPT_CMD = /\b(?:node|bash|sh|python3?)\s+(\S+)/g;
+  for (const [name, cmd] of Object.entries(scripts || {})) {
+    for (const m of String(cmd).matchAll(SCRIPT_CMD)) {
+      const target = m[1];
+      if (target.includes('*')) continue;
+      if (!/\.(?:js|mjs|cjs|sh|py)$/.test(target)) continue;
+      if (!fs.existsSync(path.join(root, target))) {
+        problems.push('package.json script "' + name + '" runs "' + target + '", which does not exist');
+      }
+    }
+    for (const m of String(cmd).matchAll(NPM_RUN)) {
+      const dep = m[1];
+      if (!Object.prototype.hasOwnProperty.call(scripts, dep)) {
+        problems.push('package.json script "' + name + '" runs "npm run ' + dep + '", which package.json does not define');
+      }
+    }
+  }
   for (const rel of files) {
     const abs = path.join(root, rel);
     let text;
@@ -74,7 +99,7 @@ function run({ out }) {
   const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
   const result = checkReferences({ files: DOC_FILES, root, scripts: pkg.scripts || {} });
   if (result.ok) {
-    (out || console).log('doc references ok (' + DOC_FILES.length + ' files)');
+    (out || console).log('doc references ok (' + DOC_FILES.length + ' files, ' + Object.keys(pkg.scripts || {}).length + ' scripts)');
     return 0;
   }
   (out || console).error('doc reference check failed (' + result.problems.length + ' problem' + (result.problems.length === 1 ? '' : 's') + '):');
