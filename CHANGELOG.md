@@ -1,3 +1,22 @@
+## 2026-11-29 - lane68ai: companion persistent state core (state machine + crash recovery)
+
+- **Scope:** the companion's persistent state core (src/companion-state.js +
+  tests), foundation item 5 of section 18 in Ninad's 29 Nov spec. The spec's
+  eight UI states (idle, listening, thinking, speaking, working, paused,
+  awaiting_approval, error) with an explicit legal-transition table; illegal
+  transitions throw, nothing drifts.
+- **Persistence and recovery:** snapshot()/restore() carry state, bounded
+  history, and the working context as plain data with an injected store; a
+  restored snapshot with the companion mid-approval stays held
+  (isAwaitingApproval), never silently cleared. History is a bounded ring
+  (default 200).
+- **Resume:** "What was I doing?" recap reads the last working context back
+  (title required, set during working, survives pause and restart), and
+  restore validates version/state/history and refuses garbage.
+- **Tests:** tests/companion-state.test.js (4 cases): transition legality +
+  history, working-context recap through pause, snapshot/restore recovery with
+  approval held, ring bound.
+
 ## 2026-11-29 - lane68ah: companion personality and behavior module
 
 - **Scope:** the companion's pure personality/behavior policy
