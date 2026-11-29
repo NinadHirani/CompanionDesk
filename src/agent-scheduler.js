@@ -77,11 +77,11 @@
     if (!qh) return atMs;
     const d = new Date(atMs);
     let end = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, qh.endMin, 0, 0);
-    if (end.getTime() <= atMs) end = new Date(end.getTime() + 24 * 60 * 60 * 1000);
+    if (end.getTime() <= atMs) end = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, 0, qh.endMin, 0, 0);
     // Same-day windows that have already passed today end tomorrow.
     if (qh.startMin < qh.endMin) {
       const start = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, qh.startMin, 0, 0);
-      if (start.getTime() > atMs) end = new Date(end.getTime() + 24 * 60 * 60 * 1000);
+      if (start.getTime() > atMs) end = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, 0, qh.endMin, 0, 0);
     }
     return end.getTime();
   }
