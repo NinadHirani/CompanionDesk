@@ -131,6 +131,16 @@
       // An errno-shaped token that runs for hundreds of characters is not a
       // network code; the length bound keeps every surviving detail short
       // enough for the Settings line.
+      if (d != null && f.code === 'http_error') {
+        // Range hardening (29 Nov 2026): classifyFailure can only ever
+        // produce a real HTTP status (100-599), so the direct fault()
+        // path must not be the loophole that lets an impossible one
+        // ('999', '099', a fabricated number) ride into the Settings
+        // line. The shape test already passed; this adds the same
+        // numeric bound the classifier enforces.
+        const n = Number(d);
+        if (!Number.isInteger(n) || n < 100 || n > 599) d = null;
+      }
       if (d != null && d.length <= 32 && pattern.test(d) && detailAllowed(f.code, d)) detail = d;
     }
     return { code: f.code, detail };

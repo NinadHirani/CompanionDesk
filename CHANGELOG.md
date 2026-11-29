@@ -1,3 +1,9 @@
+## M7 lane 67ao (offline fault vocabulary regression hardening): fault() can no longer carry an impossible HTTP status
+
+- Gap found in the lane67ao candidate inspection of src/provider-faults.js: classifyFailure bounds its own status detail to real statuses (100-599 via statusDetail), but the direct fault({ code: 'http_error', detail }) path only checked the 3-digit shape, so an impossible or fabricated status ('999', '099', '000', 999, 99, 0, '600', '700') could ride into the Settings line as a detail despite the classifier never being able to produce one.
+- src/provider-faults.js fault() now applies the same numeric bound the classifier enforces: the coerced detail must be an integer 100-599 or it drops to null (fail closed). Real statuses ('100', '404', '599', 404, 500) survive unchanged.
+- Everything else is unchanged and re-verified: the strict errno allowlist for unreachable, the 32-char detail bound, the no-raw-content shape guard, and the 24 Nov/26 Nov/28 Nov hardening passes. 1 red-first test added to tests/provider-faults.test.js (8 impossible statuses drop, 5 real ones survive, describeFault can never emit an impossible status as a detail; first run failed on the assertion itself after fixing the test's own binding). Focused 25/25; full suite 1841/1841; benchmark selftest PASS; web build clean; npm audit --omit=dev 0 vulnerabilities.
+
 ## M7 lane 67an (Q25 diagnostics hardening): component values are internal identifiers, never free text
 
 - Review follow-up on lane 67am (owner's diff review): detail.component previously accepted any string <= 40 chars, which could carry free text or PII under an "internal identifier" label.

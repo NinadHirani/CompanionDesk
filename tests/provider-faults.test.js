@@ -358,3 +358,13 @@ test('classifyFailure carries the real DNS failure codes ENOTFOUND and EAI_AGAIN
   // And fabricated DNS-lookalike tokens stay refused.
   assert.deepEqual(F.fault({ code: 'unreachable', detail: 'ENOTFOUNDX' }), { code: 'unreachable', detail: null });
 });
+
+test('fault() never carries an impossible HTTP status (range hardening, 29 Nov 2026)', () => {
+  for (const bad of ['999', '099', '000', 999, 99, 0, '600', '700']) {
+    assert.deepEqual(F.fault({ code: 'http_error', detail: bad }), { code: 'http_error', detail: null }, 'impossible status drops its detail: ' + bad);
+  }
+  for (const ok of ['100', '404', '599', 404, 500]) {
+    assert.deepEqual(F.fault({ code: 'http_error', detail: ok }), { code: 'http_error', detail: String(ok) }, 'a real status survives: ' + ok);
+  }
+  assert.equal(F.describeFault({ code: 'http_error', detail: '999' }), 'Server error', 'an impossible status never reaches the Settings line as a detail');
+});
