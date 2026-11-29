@@ -93,3 +93,21 @@ test('files: errors are reported, not thrown', () => {
   assert.deepEqual(M.forgetMemory(file, 'Goals', 'Aim for a 9'), { ok: true });
   assert.deepEqual(M.listMemories(file), []);
 });
+
+// Lane 67al (interview Q2): replaceBullet, the pure edit primitive behind
+// the memory dashboard's edit. In-place line swap, same bullet syntax and
+// bounds as addBullet; the file is never reordered.
+test('replaceBullet swaps one bullet in place and keeps order', () => {
+  const md = '# About me\n\n## Facts\n\n- alpha\n- beta\n\n## Goals\n\n- gamma\n';
+  const res = M.replaceBullet(md, 'Facts', 'alpha', 'alpha prime');
+  assert.equal(res.replaced, true);
+  assert.deepEqual(M.parse(res.text).map((x) => x.text), ['alpha prime', 'beta', 'gamma']);
+  assert.ok(/## Facts[\s\S]*- alpha prime[\s\S]*## Goals/.test(res.text), 'the bullet stays in its section');
+});
+test('replaceBullet refuses empty text, a missing bullet and a duplicate target', () => {
+  const md = '# About me\n\n## Facts\n\n- alpha\n- beta\n';
+  assert.equal(M.replaceBullet(md, 'Facts', 'alpha', '   ').replaced, false, 'empty new text refuses');
+  assert.equal(M.replaceBullet(md, 'Facts', 'missing', 'x').replaced, false, 'unknown bullet refuses');
+  assert.equal(M.replaceBullet(md, 'Facts', 'alpha', 'beta').replaced, false, 'a duplicate target refuses');
+  assert.equal(M.replaceBullet(md, 'Nope', 'alpha', 'x').replaced, false, 'unknown section refuses');
+});

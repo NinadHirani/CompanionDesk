@@ -44,7 +44,9 @@ billing, local DB only.
 2. **Memory** - DONE. Local, editable, exportable About-me markdown file
    plus per-item delete and propose-then-confirm memory cards (src/memory.js,
    src/proposals.js); every stored fact is user-inspectable and stays on
-   disk.
+   disk. Lanes 67ak/67al (29 Nov 2026): the dashboard also gains capture
+   pause/clear and in-place edit of non-sensitive bullets (memory:edit;
+   sensitive entries refuse, the sidecar is never touched).
 3. **Voice in** - DONE as push-to-talk. Local whisper.cpp with a fixed-path
    allowlist and a visible recording indicator (src/voice.js, src/whisper.js,
    src/vad.js); cross-platform on desktop, not Windows-only. Wake word: the

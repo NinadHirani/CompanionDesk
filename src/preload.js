@@ -41,6 +41,7 @@ const IPC_CHANNELS = [
   'memory:paused',
   'memory:pause',
   'memory:clear',
+  'memory:edit',
   'patterns:get',
   'activity:clear',
   'onboarding:get',
