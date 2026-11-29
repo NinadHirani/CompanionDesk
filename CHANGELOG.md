@@ -1,3 +1,29 @@
+## 2026-11-29 - lane67ck: tool-registry object-argument bounds (batch 64)
+
+- **Defect (found red-first):** rule 3 of the typed tool registry says
+  bounded sizes, but an `object`-typed argument field bounded only its own
+  key count. The shared plain-data checker guarantees shape, never size, so
+  a nested string of any length (or a nested array of any length) inside an
+  object field passed `validateArgs` and would reach the tool
+  implementation, while every other type bounds string content at
+  LIMITS.maxString.
+- **Fix:** a recursive bounds walker now covers every value reachable under
+  an object field: any string at any depth is bounded at LIMITS.maxString,
+  any array at LIMITS.maxArray, any nested object at LIMITS.maxObjectKeys -
+  the same bounds their dedicated types enforce at the top level, no new
+  constants invented. The error code names the field and the specific bound
+  that fired (`object_value_too_large:<field>:<bound>`). The walker
+  terminates because plainDataProblem has already refused circularity and
+  over-deep data.
+- **Tests:** `tests/tool-registry-object-bounds.test.js` (6 tests): nested
+  long string refused, deeply nested long string refused, nested oversized
+  array refused, nested oversized object refused, values exactly at every
+  bound still validate, and a small well-formed object validates untouched.
+- **Gates:** tool-registry family 11/11; policy-engine/approval-dialog/
+  device-access/file-access focused ring 26/26; full suite 2000 tests, 1994
+  pass, the same 6 known environment fails as every prior lane; SELFTEST
+  PASS; doc references ok; release metadata ok.
+
 ## 2026-11-29 - lane67cj: persona memory-row robustness (batch 63)
 
 - **Defect (found red-first):** `selectMemories`' defensive sensitive filter
