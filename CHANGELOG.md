@@ -25,6 +25,18 @@
   show a pass state for a model it cannot size. Valid sizes keep the exact headroom math.
 - Mirrored to web/core/ollama-setup.js. Red-first test added (null, undefined, 0, negative,
   non-numeric, NaN, Infinity all fail closed; a real 2 GB size still passes with headroom).
+## M8 side lane 67v (registry lookups): inherited property names can no longer pass as registry entries
+
+- getProvider(), listModels() and getModel() indexed plain frozen objects directly, so a lookup
+  for an inherited name served Object.prototype members as if they were real entries:
+  getModel('ollama', 'constructor') returned the Object constructor and isSelectable() then
+  treated it as registry-managed, breaking the module's own "exact id only" contract.
+- All three lookups now use own-property checks only; unknown and inherited names return null /
+  [] exactly like any other unknown id, and exact ids resolve unchanged. isSelectable() keeps its
+  documented pass-through for unknown ids.
+- Red-first test added (constructor/toString as model id and provider id must be null; exact ids
+  still resolve). Mirrors nothing: provider-registry.js has no tracked web copy (web/core/ is
+  build-generated and gitignored).
 
 
 ## M8 batch 66 (28 Nov 2026, two lanes) - notification clock discipline + consent-record restore hardening
