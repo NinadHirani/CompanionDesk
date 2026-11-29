@@ -1,3 +1,10 @@
+## Lane 67cf (connector-requests restore reason parity): a restored reason obeys the same rule the live API enforces
+
+- Gap found in src/connector-requests.js: request() refuses a reason containing control characters (reason_invalid, c < 32 or 127), but restore() only checked the reason's length, so a hostile or damaged snapshot could restore a request whose reason carries control characters - a shape no live request() call can ever have produced, violating the module's own stated restore invariant ("always a shape the live API could have produced"). The Workspace panel would then display that reason.
+- The fix: the control-character check is now a shared predicate used by both paths. restore() refuses such a record with bad_reason exactly like its other malformed-field refusals; request() behaviour and its reason codes are unchanged.
+- Red-first: the restore guard in tests/connector-requests-restore-reason.test.js failed first (newline, tab, NUL and DEL reasons all restored cleanly); the live-API parity pin and the clean-reason lengths pin passed before and after.
+- Focused set 18/18 (3 new + 15 connector-requests neighbours: base, restore-invariants, restore-resolvedAt). Full suite, benchmark selftest PASS, web build, doc-reference-check and release-check all green.
+
 ## Lane 67ce (companion-window-state faults): a work area missing or carrying non-finite x/y is skipped, never a NaN placement
 
 - Gap found in src/companion-window-state.js: restoreBounds() validated only width/height on each work area. An entry missing x/y (or carrying a non-finite coordinate) passed the guard, poisoned intersectionArea() and centerDistance() with NaN, compared its area as 0, and could win the selection (first entry, or the area tie-break with a NaN distance), after which fitInto() returned a placement with x: NaN. A NaN placement is not the module's documented "any malformed input returns null and the caller keeps the default placement"; it is a corrupt restore that hands NaN to Electron setBounds.

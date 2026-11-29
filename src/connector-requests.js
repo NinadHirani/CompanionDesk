@@ -22,6 +22,17 @@
 
   function fail(reason) { return { ok: false, reason: reason }; }
 
+  // Shared by request() and restore(): a bounded reason with no control
+  // characters is the only reason shape the live API can produce, so it is
+  // the only shape restore() may admit.
+  function hasControlChars(s) {
+    for (let i = 0; i < s.length; i++) {
+      const c = s.charCodeAt(i);
+      if (c < 32 || c === 127) return true;
+    }
+    return false;
+  }
+
   function createConnectorRequestCenter(opts) {
     const clock = opts && typeof opts.clock === 'function' ? opts.clock : function () { return 0; };
     const exists = opts && typeof opts.exists === 'function' ? opts.exists : function () { return false; };
@@ -47,10 +58,7 @@
         if (!exists(connectorId)) return fail('unknown_connector');
         const reason = args && typeof args.reason === 'string' ? args.reason.trim() : '';
         if (reason.length === 0 || reason.length > REASON_MAX) return fail('reason_required_1_280');
-        for (let i = 0; i < reason.length; i++) {
-          const c = reason.charCodeAt(i);
-          if (c < 32 || c === 127) return fail('reason_invalid');
-        }
+        if (hasControlChars(reason)) return fail('reason_invalid');
         for (const r of requests.values()) {
           if (r.connectorId === connectorId && (r.status === 'pending' || r.status === 'approved')) {
             r.reason = reason;
@@ -105,6 +113,10 @@
           if (typeof r.id !== 'string' || !/^cr-[0-9]+$/.test(r.id)) { problems.push('bad_id'); continue; }
           if (typeof r.connectorId !== 'string' || !exists(r.connectorId)) { problems.push('unknown_connector'); continue; }
           if (typeof r.reason !== 'string' || r.reason.length === 0 || r.reason.length > REASON_MAX) { problems.push('bad_reason'); continue; }
+          // Same rule request() enforces: no control characters. Length
+          // alone let a hostile snapshot restore a reason the live API can
+          // never have produced.
+          if (hasControlChars(r.reason)) { problems.push('bad_reason'); continue; }
           if (r.status !== 'pending' && r.status !== 'approved' && r.status !== 'dismissed') { problems.push('bad_status'); continue; }
           if (typeof r.requestedAt !== 'number' || !isFinite(r.requestedAt)) { problems.push('bad_ts'); continue; }
           // Batch 66: resolvedAt follows its sibling's rule - a finite
