@@ -165,7 +165,8 @@ test('delivery bridge: a malformed record is refused unread before the sink', ()
     let calls = 0;
     const b = createDeliveryBridge({ notifications: d, sink: () => { calls += 1; return { ok: true }; } });
     const out = b.drain();
-    assert.equal(out.stopped, 'record_invalid');
+    assert.equal(out.stopped, null); // skipped, not a drain-stopping fault
+    assert.equal(out.refusedInvalid, 1);
     assert.equal(out.delivered, 0);
     assert.equal(calls, 0);
     assert.equal(d.acked.length, 0);
