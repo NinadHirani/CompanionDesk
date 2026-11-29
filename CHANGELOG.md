@@ -1,4 +1,7 @@
-# Changelog
+## M8 side lane 67ab (status modelLoaded match): status() reported the configured local model as loaded via startsWith(family), which matches across family boundaries (qwen2 vs qwen2.5) and accepts a same-family different-tag install that the router's isPresent() refuses; status() now uses the same tagged-exact / untagged-family semantics as isPresent and hasModel
+
+- src/ai.js status(): modelLoaded now matches a configured id WITH a tag exactly and an untagged id by family equality, the same semantics as the router's isPresent() and hasModel(). Before, a configured qwen2:7b with only qwen2.5:7b (or even qwen2:8b) installed reported modelLoaded true while every ask was refused for a missing model, so the health panel told the user the model was there and health.js never suggested the pull.
+- tests/ai-status-modelloaded.test.js: red-first, six tests. Tagged-vs-different-tag, tagged-vs-neighbour-family and untagged-vs-neighbour-family were red under startsWith (3 red first); exact-tag, untagged-family and empty-installs cases pin the true side. Neighbouring suites (ai, health, task-router, model-selection) stay 50/50.
 
 ## M8 batch 66 (28 Nov 2026, two lanes) - notification clock discipline + consent-record restore hardening
 

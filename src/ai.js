@@ -125,7 +125,15 @@
         out.ollama = true;
         out.fault = null;
         const family = localModel.split(':')[0];
-        out.modelLoaded = (data.models || []).some((m) => String(m.name || '').startsWith(family));
+        // Same matching semantics as the router's isPresent() and hasModel():
+        // a configured id WITH a tag must match exactly; without a tag, the
+        // family is enough. startsWith() used to say a qwen2.5 install was a
+        // loaded qwen2, and said a same-family different-tag install was
+        // loaded when every ask would still be refused for a missing model.
+        out.modelLoaded = (data.models || []).some((m) => {
+          const n = String((m && m.name) || '');
+          return localModel.includes(':') ? n === localModel : n.split(':')[0] === family;
+        });
         return out;
       } catch (err) {
         out.fault = F.fault(F.classifyFailure({ err, callerAborted: false }));
