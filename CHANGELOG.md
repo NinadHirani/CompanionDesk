@@ -1,3 +1,12 @@
+## M7 lane 67am (interview Q25 diagnostics core): minimal privacy-preserving diagnostics, DEFAULT OFF, local-only by construction
+
+- Q25 (docs/REQUIREMENTS_INTERVIEW_25Q.md, read-only): minimal technical metrics, local aggregation preferred, NO conversations/memories/credentials/screenshots/personal files in telemetry, configurable settings, disable anytime, inspect before export/share, no secret third-party telemetry.
+- src/diagnostics.js is a pure policy core and the whole of the capability: created({now, maxEvents, enabled}) with enabled DEFAULTING FALSE. record() refuses with diagnostics_disabled while off; a disable deletes everything collected (setEnabled(false) returns the cleared count), so nothing is retained while disabled.
+- Fail-closed typing: record() accepts only the kinds startup/crash/performance/error and a detail of only bounded internal keys (component string <= 40, finite ms number). No free text, no unknown fields: no field exists that could hold content, so Q25's exclusions hold by construction.
+- Strictly local-only by construction: the module contains no transport of any kind (no net/http/https, no fetch, no writer injection) and exposes no send/upload surface; a test reads the source and asserts it. The only egress is export(), an inspect-first read-only payload.
+- Bounded buffer (default 500, drop-oldest, injectable for tests); list() hands out copies; clear() deletes; state() reports {enabled, count}.
+- No wiring this lane: the opt-in control needs a surface decision (the renderer settings view stays owner-closed), so the core ships first per the established pure-core-first pattern. 8 red-first tests in tests/diagnostics.test.js; full suite 1839/1839, benchmark selftest PASS, web build clean, npm audit --omit=dev 0 vulnerabilities.
+
 ## M8 lane 67al (memory dashboard edit, interview Q2): a remembered bullet can now be edited in place from the dashboard
 
 - Q2 requires a dashboard with review/edit/delete/pause/clear. Review, delete, pause (67ak) and clear all existed; edit did not - no edit path existed anywhere in src or the renderer. Now: replaceBullet (src/memory.js, pure) swaps one bullet's line in place with the same bullet syntax and the same 200-char bound, refuses an empty new text, an unknown bullet, an unknown section and a duplicate target, and never reorders the file or rewrites it whole.
