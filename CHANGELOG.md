@@ -1,3 +1,20 @@
+## 2026-11-29 - lane68aw: companion chat integration (text pipeline)
+
+- **Scope:** the chat turn pipeline (src/companion-chat.js + tests), wiring
+  the foundation cores together for one conversation turn: personality
+  (context classification and tone directives out, never provider text),
+  memory recall, and the privacy framework. Text-only by construction;
+  voice stays an optional front-end owned by its own lane.
+- **Memory in the turn:** recalled entries thread into the reply context,
+  each flagged verified true/false so an ASSUMED entry can never be presented
+  to the model layer as a confirmed fact (assumption prevention).
+- **No execution here:** the pipeline never executes actions. proposeAction()
+  routes through the privacy framework; a sensitive tool without per-call
+  confirmation returns requiresApproval and the audit trail records the deny.
+- **Tests:** tests/companion-chat.test.js (4 cases): tone/context directives
+  with the no-forced-greeting gate, memory threading with verified flags,
+  sensitive-tool approval gating, and the text-only path.
+
 ## 2026-11-29 - lane68av: companion orb wiring (Electron-side composition)
 
 - **Scope:** the companion orb's desktop wiring (src/companion-orb.js + tests),
