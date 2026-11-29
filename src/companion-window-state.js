@@ -53,6 +53,8 @@ function centerDistance(a, b) {
 // null when the work area itself is unusable.
 function fitInto(rect, workArea) {
   if (!workArea || typeof workArea !== 'object' || !(workArea.width > 0) || !(workArea.height > 0)) return null;
+  if (typeof workArea.x !== 'number' || !Number.isFinite(workArea.x)) return null;
+  if (typeof workArea.y !== 'number' || !Number.isFinite(workArea.y)) return null;
   const width = Math.max(Math.min(rect.width, workArea.width), Math.min(MIN_WIDTH, workArea.width));
   const height = Math.max(Math.min(rect.height, workArea.height), Math.min(MIN_HEIGHT, workArea.height));
   const x = Math.max(workArea.x, Math.min(rect.x, workArea.x + workArea.width - width));
@@ -72,6 +74,12 @@ function restoreBounds(saved, workAreas) {
   for (let i = 0; i < workAreas.length; i++) {
     const wa = workAreas[i];
     if (!wa || typeof wa !== 'object' || !(wa.width > 0) || !(wa.height > 0)) continue;
+    // x/y are part of the shape: a work area missing them (or carrying a
+    // non-finite coordinate) would poison intersectionArea and
+    // centerDistance with NaN and could still win the selection, ending in
+    // a NaN placement. Skipped like any other malformed entry.
+    if (typeof wa.x !== 'number' || !Number.isFinite(wa.x)) continue;
+    if (typeof wa.y !== 'number' || !Number.isFinite(wa.y)) continue;
     const area = intersectionArea(rect, wa);
     const dist = centerDistance(rect, wa);
     if (area > bestArea || (area === bestArea && dist < bestDist)) {
