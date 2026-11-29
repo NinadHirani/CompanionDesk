@@ -1,3 +1,22 @@
+## 2026-11-29 - lane68ao: companion screen-awareness architecture
+
+- **Scope:** the companion's screen-awareness policy (src/companion-screen-policy.js
+  + tests), foundation item 12 of section 18 in Ninad's 29 Nov spec, governing
+  an injected capture engine (the M7 capture engine keeps its own lane).
+- **Disabled by default; visible indicator:** the state machine starts at
+  'disabled' and capture is refused (screen_disabled). Every capture marks
+  indicatorRequired and status reports indicatorVisible, so the renderer
+  cannot show captures without the indicator contract.
+- **Immediate pause, terminal stop:** pause() blocks capture at once
+  ('paused'), resume() restores, stop() is terminal until the owner
+  re-enables. Exclusions guard sensitive applications: a capture naming an
+  excluded app is refused (excluded) and never recorded.
+- **No continuous screenshot storage:** the policy stores capture metadata
+  only (never image bytes) and expires entries older than the retention
+  window on demand against the injected clock.
+- **Tests:** tests/companion-screen-policy.test.js (4 cases): disabled
+  default, indicator + exclusion guard, pause/resume/stop, retention sweep.
+
 ## 2026-11-29 - lane68an: companion voice architecture integration
 
 - **Scope:** the companion's voice contract layer (src/companion-voice.js +
