@@ -1,3 +1,22 @@
+## 2026-11-29 - lane68ar: companion cross-device architecture
+
+- **Scope:** the companion's cross-device pairing/continuity layer
+  (src/companion-crossdevice.js + tests), foundation item 14 of section 18 in
+  Ninad's 29 Nov spec (Mac first, then Android).
+- **Pairing needs confirmation:** a device joins as pending_pair and syncs
+  nothing until the primary device confirms it; unconfirmed devices are
+  refused (not_paired).
+- **Offline-first and encrypted by construction:** sync is an explicit
+  handoff (the payload returns as a blob to carry; this module sends nothing
+  anywhere), and nothing leaves unencrypted: without an encryptor, sync
+  refuses (encryption_unavailable) rather than shipping plaintext. Shared
+  continuity (tasks, memory refs, session) round-trips through sync/receive.
+- **Revocation is immediate:** unpair removes the device at once; revoked
+  devices can neither send (revoked) nor receive (no_paired_device).
+- **Tests:** tests/companion-crossdevice.test.js (4 cases): pairing
+  confirmation, encryption gate + continuity round-trip, immediate
+  revocation, unknown-device receive refusal.
+
 ## 2026-11-29 - lane68as: companion multi-model routing
 
 - **Scope:** the companion's multi-model intelligence routing

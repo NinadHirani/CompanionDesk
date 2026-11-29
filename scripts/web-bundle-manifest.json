@@ -109,6 +109,10 @@
       "reason": "Companion context/device-awareness abstractions: desktop-only module, not wrappable for the web bundle."
     },
     {
+      "file": "companion-crossdevice.js",
+      "reason": "Companion cross-device pairing/continuity: desktop-only module, not wrappable for the web bundle."
+    },
+    {
       "file": "companion-memory.js",
       "reason": "Companion memory architecture: desktop-only module, not wrappable for the web bundle."
     },
