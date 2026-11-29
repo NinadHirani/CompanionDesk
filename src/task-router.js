@@ -73,6 +73,18 @@
 
     if (!Registry || !Registry.isKnownTask(task)) return refuse('unknown_task');
 
+    // Privacy-mode totality (29 Nov 2026, lane 67bo): privacyMode is one of
+    // exactly 'standard' | 'local_only'. A PRESENT value that is neither is
+    // not a privacy mode at all, and the router never guesses: it refuses
+    // with a typed reason instead of silently treating the value as
+    // 'standard', which would ARM the cloud route under a corrupted or
+    // foreign settings value. An ABSENT privacyMode keeps the documented
+    // 'standard' default (the destructuring default is part of the
+    // contract); only a present-but-unrecognized value is corruption.
+    if (input.privacyMode !== undefined && input.privacyMode !== 'standard' && input.privacyMode !== 'local_only') {
+      return refuse('privacy_mode_invalid');
+    }
+
     // Health must be KNOWN healthy: an unknown state refuses, it is never
     // read as healthy. ollama === true is the only healthy answer for the
     // local route; anything else names why.
