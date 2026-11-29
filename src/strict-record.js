@@ -16,6 +16,17 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   function plainRecords(value) {
     if (!Array.isArray(value)) return { ok: false, reason: 'not_array' };
+    // Array.isArray reads the internal slot, not the prototype, so a dense
+    // array with a replaced (or removed) prototype still counts as an array.
+    // The index probe `i in value` and the read `value[i]` below would then
+    // walk the replacement prototype chain, and a getter inherited from it
+    // would execute during validation itself, before the per-element
+    // descriptor checks. Only arrays whose prototype is exactly
+    // Array.prototype are plain records (29 Nov 2026, lane 67br), the same
+    // totality rule digest.js enforces since lane 67bq.
+    if (Object.getPrototypeOf(value) !== Array.prototype) {
+      return { ok: false, reason: 'not_plain_array' };
+    }
     for (let i = 0; i < value.length; i++) {
       if (!(i in value)) return { ok: false, reason: 'sparse_array', index: i };
       const r = value[i];

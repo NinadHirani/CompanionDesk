@@ -612,3 +612,20 @@ Defect: connector-actions.js set the run's action-attempt count (`out.attempts =
   ordinary arrays and every pre-existing refusal).
 - Suite 1937/1937 pass, selftest PASS, web bundle 40 files, npm audit clean,
   doc-reference-check ok.
+
+## Lane 67br: strict-record outer-array prototype totality (2026-11-29)
+- `src/strict-record.js`: `plainRecords` now refuses an outer array whose
+  prototype is not exactly `Array.prototype` with a typed `not_plain_array`
+  result. `Array.isArray` reads the internal slot, not the prototype, so a
+  dense array with a replaced (or removed) prototype previously passed the
+  outer guard, and the index probe `i in value` plus the read `value[i]`
+  then walked the replacement chain: a getter inherited from it executed
+  during validation itself, before the per-element descriptor checks that
+  promise "a hostile getter is never invoked". Same totality rule digest.js
+  enforces since lane 67bq. Per-record validation is unchanged.
+- New `tests/strict-record-array-prototype.test.js` (3 tests, red-first:
+  hostile-prototype array with an inherited getter that must never run,
+  null-prototype outer array, regression guard for every pre-existing
+  acceptance and refusal).
+- Suite 1940/1940 pass, selftest PASS, web bundle 40 files, npm audit clean,
+  doc-reference-check ok.
