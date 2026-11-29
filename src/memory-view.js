@@ -41,7 +41,22 @@
 
   function shapeSearch(res) {
     if (!res || res.ok !== true) return { ok: false, error: 'unavailable' };
-    const results = Array.isArray(res.results) ? res.results.filter((r) => r && typeof r.text === 'string') : [];
+    // Lane 67cc: the same never-lie contract the items shaper holds. A
+    // search result row must be a full row: a result missing its id or
+    // section is a malformed row, skipped and counted, never rendered as
+    // literal "undefined [undefined]" garbage in the human-readable panel.
+    // And the header quotes the service's own accounting, so the fields it
+    // quotes are validated first: a response missing its budget, task, or
+    // sensitive counts is an unavailable search, never a header that says
+    // "keeps undefined" or a consent line claiming "no sensitive entries"
+    // when the service simply never reported them.
+    const isCount = (n) => typeof n === 'number' && Number.isFinite(n) && n >= 0;
+    if (typeof res.task !== 'string' || res.task.length === 0) return { ok: false, error: 'unavailable' };
+    if (!isCount(res.budget) || !isCount(res.candidates)) return { ok: false, error: 'unavailable' };
+    if (!isCount(res.sensitiveTotal) || !isCount(res.sensitiveIncluded)) return { ok: false, error: 'unavailable' };
+    const raw = Array.isArray(res.results) ? res.results : [];
+    const results = raw.filter((r) => r && typeof r.id === 'string' && typeof r.section === 'string' && typeof r.text === 'string');
+    const skipped = raw.length - results.length;
     const shown = results.slice(0, MAX_RESULTS);
     const noun = (n) => (n === 1 ? 'sensitive entry' : 'sensitive entries');
     const consent = res.sensitiveIncluded > 0
@@ -56,7 +71,7 @@
       const terms = Array.isArray(r.matched) && r.matched.length ? ' \u2014 matched: ' + r.matched.join(', ') : '';
       return r.id + ' [' + r.section + '] ' + r.text + ' (score ' + score + terms + ')';
     });
-    return { ok: true, header, lines, hidden: Math.max(0, results.length - shown.length) };
+    return { ok: true, header, lines, hidden: Math.max(0, results.length - shown.length), skipped };
   }
 
   // Plain-text outcomes for the status region. This panel speaks in its own
