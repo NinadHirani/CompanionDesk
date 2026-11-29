@@ -128,6 +128,10 @@
       if (scopes.length > MAX_SCOPES) return { ok: false, reason: 'too_many_scopes' };
       for (const s of scopes) {
         if (typeof s !== 'string' || !s.trim() || s.length > MAX_SCOPE_LEN) return { ok: false, reason: 'scope_invalid' };
+        // "no wildcards" is the owner's standing requirement: a scope that
+        // carries any '*' is never a least-privilege grant, so it is
+        // refused here rather than merely dead weight behind authorize().
+        if (s.includes('*')) return { ok: false, reason: 'wildcard_scope' };
       }
       if (!grants.has(appId) && grants.size >= MAX_APPS) return { ok: false, reason: 'too_many_apps' };
       if (!grants.has(appId)) grants.set(appId, new Map());
