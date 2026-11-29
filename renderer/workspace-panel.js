@@ -128,6 +128,11 @@
     const rowsEl = document.getElementById('ws-rows');
     const connEl = document.getElementById('ws-connectors');
     if (!sel || !refreshBtn || !statusEl || !rowsEl || !connEl) return null;
+    // Every status, refusal and confirmation line renders through say() into
+    // this region; the element itself lives in index.html, so the panel owns
+    // declaring it live for screen readers (same pattern as the memory and
+    // schedules panels).
+    statusEl.setAttribute('aria-live', 'polite');
     const explicitApi = opts && opts.api !== undefined ? opts.api : undefined;
     const v = shaper();
 

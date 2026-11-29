@@ -262,6 +262,16 @@ gated, disabled, or unmeasured; every line matches the roadmap evidence.
 
 ## [Unreleased]
 
+### Fixed - workspace status region announces to screen readers (29 Nov 2026)
+
+- The Workspace panel wrote every status, refusal and confirmation line
+  into #ws-status without marking that region live, so a screen reader
+  announced none of it (the memory and schedules panels already mark
+  theirs). The panel now declares aria-live="polite" on the region at
+  mount, on every path that renders; the element itself lives in
+  index.html, which stays untouched. Pinned behaviorally by
+  tests/workspace-panel-a11y.test.js.
+
 ### Added - Gate 2 3j.9 Stage C: per-call approval delivery (28 Nov 2026)
 
 - Decision D2 resolved as the out-of-renderer surface: a run parked at
