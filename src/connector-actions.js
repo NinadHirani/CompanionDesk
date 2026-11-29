@@ -272,7 +272,14 @@
           const rf = await tryRefresh(id, pb.blob);
           if (rf.ok) {
             const retry = await requestOnce(id, action, params, JSON.stringify(rf.blob));
-            if (!retry.builtFailed) out = retry;
+            if (!retry.builtFailed) {
+              // Lane 67ac: the retry is a real second action attempt, so it
+              // carries the count the contract pins (the audit trail shows
+              // two action calls for a recovered 401; the result must match
+              // instead of dropping to undefined).
+              retry.attempts = attempts + 1;
+              out = retry;
+            }
           }
           // A failed post-401 refresh leaves the original 401 standing:
           // honest provider_error with the status the provider returned.
