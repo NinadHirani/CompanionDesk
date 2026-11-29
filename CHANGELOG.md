@@ -1,3 +1,26 @@
+## 2026-11-29 - lane68aq: companion permission and privacy framework
+
+- **Scope:** the companion's permission/privacy framework
+  (src/companion-privacy.js + tests), foundation item 11 of section 18 in
+  Ninad's 29 Nov spec, as a pure decision layer over tool authorization.
+- **Least privilege:** no tool is enabled by default; an action naming a tool
+  not explicitly authorized is refused (tool_not_authorized).
+- **Sensitive actions always confirmed:** filesystem writes, deletions,
+  network sends and root shell (default sensitive list, owner-extensible)
+  answer confirmation_required even when the tool is authorized, and change
+  nothing until confirmed: true arrives; per-call approval, never
+  auto-approval.
+- **Audit trail with export/delete:** every decision, granted or denied, is
+  recorded with time, action, decision and reason; the user can export the
+  whole trail and erase it.
+- **Emergency stop:** one call pauses all authorization at once; refusals
+  name it (emergency_stop) instead of failing silently.
+- **Prompt-injection defense:** untrusted content that looks like instructions
+  to the agent (ignore previous instructions, system prompt, you are now) is
+  flagged instruction_like, never executed.
+- **Tests:** tests/companion-privacy.test.js (5 cases): least privilege,
+  confirmation + audit, export/erase, emergency stop, injection scanning.
+
 ## 2026-11-29 - lane68ao: companion screen-awareness architecture
 
 - **Scope:** the companion's screen-awareness policy (src/companion-screen-policy.js
