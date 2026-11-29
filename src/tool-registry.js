@@ -137,6 +137,32 @@
     return errors;
   }
 
+  // Bounds for every value reachable under an 'object'-typed argument
+  // (lane 67ck): the per-value bounds of dedicated types (string
+  // maxLength, string_array maxItems, object maxKeys) did not reach
+  // inside an object field, so a nested string of any length passed
+  // validation. One bound per node kind, reusing only LIMITS.
+  function objectValueProblem(v) {
+    if (typeof v === 'string') return v.length > LIMITS.maxString ? 'string_too_long' : null;
+    if (Array.isArray(v)) {
+      if (v.length > LIMITS.maxArray) return 'array_too_long';
+      for (const e of v) {
+        const p = objectValueProblem(e);
+        if (p) return p;
+      }
+      return null;
+    }
+    if (v && typeof v === 'object') {
+      if (Object.keys(v).length > LIMITS.maxObjectKeys) return 'too_many_keys';
+      for (const key of Object.keys(v)) {
+        const p = objectValueProblem(v[key]);
+        if (p) return p;
+      }
+      return null;
+    }
+    return null; // numbers, booleans and null: plainDataProblem already handled shape and finiteness
+  }
+
   const FORBIDDEN_ARG_KEYS = ['__proto__', 'constructor', 'prototype'];
 
   function validateArgsAgainst(def, args) {
@@ -185,10 +211,19 @@
         }
         case 'object': {
           // Plain JSON-like data is already enforced by plainDataProblem
-          // above, so no hostile structure reaches here; only the key
-          // count is bounded. Values keep their own plainData checks.
+          // above, so no hostile STRUCTURE reaches here; plainDataProblem
+          // checks shape, never size, so sizes are bounded here. Rule 3
+          // says bounded sizes: every string at any depth under an object
+          // field is bounded at LIMITS.maxString, every array at
+          // LIMITS.maxArray, every object at LIMITS.maxObjectKeys - the
+          // same bounds their dedicated types enforce at the top level -
+          // so an object field can no longer carry an unbounded payload
+          // (lane 67ck). The walker terminates because plainDataProblem
+          // has already refused circularity and over-deep data.
           const max = spec.maxKeys !== undefined ? spec.maxKeys : LIMITS.maxObjectKeys;
           if (Object.keys(v).length > max) errors.push('too_many_keys:' + k);
+          const vp = objectValueProblem(v);
+          if (vp) errors.push('object_value_too_large:' + k + ':' + vp);
           break;
         }
         default:
