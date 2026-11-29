@@ -262,6 +262,9 @@ gated, disabled, or unmeasured; every line matches the roadmap evidence.
 
 ## [Unreleased]
 ### Fixed
+- Companion view switches now announce themselves to screen readers (29 Nov 2026). Lane 67aw. renderer/dom.js show() hid every section, flipped tab aria-current and recovered stranded focus, but the switch itself was silent, so a screen-reader user had no way to tell which view was now showing. Red-first behavioral test against the real dom.js (tests/dom-view-announce.test.js, red then green): a single polite live region (view-announcer) is created once on the first switch, appended to document.body, and rewritten on every switch to name the view now showing using the active tab's own label ("Ask view", "Workspace view"...); no duplicate regions. Guarded against environments without document.body. Suite 1856/1856, web bundle assembled, audit 0 vulnerabilities.
+
+### Fixed
 - First-run onboarding progress and message lines now announce to screen readers (29 Nov 2026). Lane 67av. The onboarding panel rewrote both lines with textContent on every step, so "Question 1 of 7..." and any skip confirmation or friendly error appeared silently. Red-first behavioral test against the real renderer (tests/onboarding-a11y.test.js, red 0/1 then green); fix sets aria-live="polite" on both elements at mount, matching the workspace/memory/schedules/agent panel pattern. No markup file touched. Suite 1855/1855, web bundle assembled, audit 0 vulnerabilities.
 
 ### Added
