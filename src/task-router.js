@@ -103,6 +103,17 @@
           const v = hasCapability(capabilities, candidate, 'vision');
           if (v === false) continue; // a text model never answers a screenshot question
           if (v === null) return refuse('vision_unverified');
+        } else {
+          // Lane 67cb: chat parity with the cloud route. An EXPLICITLY
+          // negative chat capability is honored, never silently ignored:
+          // an installed model whose capability map lacks chat (an
+          // embedding or otherwise non-chat model the user configured) is
+          // skipped, not silently routed for chat. Unknown capability
+          // stays permissive on the local path (Ollama does not report
+          // capabilities by default); the cloud route's stricter
+          // verify-true rule below is unchanged.
+          const c = hasCapability(capabilities, candidate, 'chat');
+          if (c === false) continue; // an explicitly non-chat model never answers chat
         }
         return route('ollama', candidate, candidate === requestedModel ? 'requested_model' : 'local_available', false);
       }
