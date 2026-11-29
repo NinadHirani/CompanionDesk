@@ -262,6 +262,16 @@ gated, disabled, or unmeasured; every line matches the roadmap evidence.
 
 ## [Unreleased]
 
+### Fixed - agent status line announces to screen readers (29 Nov 2026)
+
+- The agent status panel rewrote its content on every refresh without a
+  live region, so the one line that changes meaning between refreshes
+  ("agent: unavailable" on a refused channel, the stopped/active-run
+  summary otherwise) was never announced. The status line now renders
+  into a persistent aria-live="polite" element, matching the workspace,
+  memory and schedules panels. Pinned behaviorally by
+  tests/agent-panel-a11y.test.js.
+
 ### Fixed - workspace status region announces to screen readers (29 Nov 2026)
 
 - The Workspace panel wrote every status, refusal and confirmation line

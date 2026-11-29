@@ -26,3 +26,56 @@ test('the self-mounted agent status section carries an accessible name', () => {
 test('the a11y change stays inside the panel contract: textContent only', () => {
   assert.doesNotMatch(src, /\.innerHTML/, 'the panel must keep rendering with textContent only');
 });
+
+// Lane 67at (29 Nov 2026): refresh() rewrites the panel, and the status
+// line ("agent: unavailable" on refusal, the stopped/active-run summary
+// otherwise) is the one line that changes meaning between refreshes, but
+// nothing marked it live, so a screen reader never heard it (the
+// workspace, memory and schedules panels already mark theirs). The fix
+// renders the status line into a persistent aria-live="polite" element.
+
+function stubElement(tag) {
+  const el = { tagName: tag, children: [], attrs: {}, handlers: {}, textContent: '', id: '', value: '', disabled: false };
+  el.appendChild = function (child) { el.children.push(child); };
+  el.setAttribute = function (k, v) { el.attrs[k] = String(v); };
+  el.addEventListener = function (name, fn) { (el.handlers[name] = el.handlers[name] || []).push(fn); };
+  return el;
+}
+
+function deepChildren(el, out) {
+  for (const c of el.children) { out.push(c); deepChildren(c, out); }
+  return out;
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+test('the agent status line renders inside a polite live region', async () => {
+  const created = [];
+  const doc = {
+    readyState: 'complete',
+    body: stubElement('body'),
+    createElement(tag) { const e = stubElement(tag); created.push(e); return e; },
+    getElementById() { return null; },
+    addEventListener() {},
+  };
+  const bridge = {};
+  for (const m of ['status_get', 'runs_get', 'audit_read', 'providers_get', 'notifications_read', 'reminders_read']) {
+    bridge[m] = () => Promise.resolve({ ok: false });
+  }
+  global.document = doc;
+  global.window = { document: doc, companiondesk: bridge };
+  try {
+    const modPath = require.resolve('../renderer/agent-panel.js');
+    delete require.cache[modPath];
+    require('../renderer/agent-panel.js');
+    for (let i = 0; i < 100 && !created.some((e) => e.id === 'agent-status'); i++) await sleep(5);
+    const panel = created.find((e) => e.id === 'agent-status');
+    assert.ok(panel, 'the panel section self-mounts on refusal');
+    const lines = deepChildren(panel, []).filter((c) => c.textContent === 'agent: unavailable');
+    assert.equal(lines.length, 1, 'the unavailable status line renders exactly once');
+    assert.equal(lines[0].attrs['aria-live'], 'polite', 'the status line must be a polite live region');
+  } finally {
+    delete global.document;
+    delete global.window;
+  }
+});
