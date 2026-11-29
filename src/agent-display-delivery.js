@@ -156,10 +156,20 @@ function createDisplayDelivery({ readDesk, store, maxBatch } = {}) {
     let droppedOrphans = 0;
     const droppedIds = [];
     for (const id of orphans) {
-      const v = store.drop(id);
+      // Lane 67bz (29 Nov 2026): a store fault during orphan GC is a
+      // failure, not a fallback, exactly like an append fault. append is
+      // wrapped and verdict-checked; leaving drop bare meant a throwing
+      // drop escaped deliver() entirely and an unrecognized verdict was
+      // silently swallowed while the pass still reported ok:true.
+      let v;
+      try { v = store.drop(id); } catch (e) {
+        return { ok: false, reason: 'store_error', delivered: 0, duplicates: 0, refused, droppedOrphans };
+      }
       if (v && v.ok === true) {
         droppedOrphans += 1;
         if (droppedIds.length < MAX_IDS_REPORTED) droppedIds.push(id);
+      } else {
+        return { ok: false, reason: 'store_error', delivered: 0, duplicates: 0, refused, droppedOrphans };
       }
     }
 
