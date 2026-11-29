@@ -101,6 +101,10 @@
       "reason": "Screen capture / observation engine surface: desktop-only, not wrappable for the web bundle."
     },
     {
+      "file": "companion-chat.js",
+      "reason": "Companion chat integration (policy composition): pure core consumed by the model layer, not wrappable for the web bundle."
+    },
+    {
       "file": "companion-config.js",
       "reason": "Companion settings/configuration architecture: desktop-only module, not wrappable for the web bundle."
     },
