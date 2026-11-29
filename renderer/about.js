@@ -99,6 +99,63 @@
     if (!secSelect.options.length) for (const s of res.sections) secSelect.appendChild(new Option(s, s));
   }
 
+  // Lane 68ax (interview Q2): pause/clear for memory capture. One status
+  // line shaped by the pure shaper in src/memory-view.js, one toggle button,
+  // and one clear button that asks before it deletes. The web build has no
+  // pause/clear channels, so it degrades to the status line instead of a
+  // dead control.
+  const pauseLine = document.getElementById('mem-pause-line');
+  const pauseBtn = document.getElementById('mem-pause-btn');
+  const clearBtn = document.getElementById('mem-clear-btn');
+  const memMsg = document.getElementById('mem-msg');
+  const memControlsReady = typeof api.memory_paused === 'function'
+    && typeof api.memory_pause === 'function' && typeof api.memory_clear === 'function';
+  function memFail(res) {
+    memMsg.textContent = UI.friendlyError(res.error || 'bad_request');
+    memMsg.className = 'hint error';
+  }
+  async function refreshMemoryPause() {
+    if (!memControlsReady) {
+      pauseLine.textContent = 'Pause and clear controls are available in the desktop app.';
+      pauseLine.className = 'hint';
+      pauseBtn.hidden = true;
+      clearBtn.hidden = true;
+      return;
+    }
+    let res;
+    try { res = await api.memory_paused(); } catch { res = { ok: false, error: 'bad_request' }; }
+    const shaped = window.CompanionMemoryView
+      ? window.CompanionMemoryView.shapePauseControl(res)
+      : { ok: false, error: 'bad_input' };
+    if (!shaped.ok) { pauseLine.textContent = ''; pauseBtn.hidden = true; clearBtn.hidden = true; return; }
+    pauseLine.textContent = shaped.line;
+    pauseLine.className = 'hint';
+    pauseBtn.dataset.action = shaped.action;
+    pauseBtn.textContent = shaped.action === 'resume' ? 'Resume memory' : 'Pause memory';
+    pauseBtn.hidden = false;
+    clearBtn.hidden = false;
+  }
+  pauseBtn.addEventListener('click', async () => {
+    const next = pauseBtn.dataset.action === 'pause';
+    let res;
+    try { res = await api.memory_pause({ paused: next }); } catch { res = { ok: false, error: 'bad_request' }; }
+    if (!res.ok) memFail(res);
+    else {
+      memMsg.textContent = next ? 'Memory paused. Nothing new is saved until you resume.' : 'Memory resumed.';
+      memMsg.className = 'hint';
+    }
+    await refreshMemoryPause();
+  });
+  clearBtn.addEventListener('click', async () => {
+    if (!window.confirm('Delete every memory bullet? This cannot be undone.')) return;
+    let res;
+    try { res = await api.memory_clear(); } catch { res = { ok: false, error: 'bad_request' }; }
+    if (!res.ok) memFail(res);
+    else { memMsg.textContent = 'Memory cleared.'; memMsg.className = 'hint'; }
+    await refresh();
+  });
+  refreshMemoryPause();
+
   document.getElementById('mem-add').addEventListener('click', async () => {
     const text = document.getElementById('mem-text');
     const msg = document.getElementById('mem-msg');

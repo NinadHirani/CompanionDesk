@@ -1,3 +1,9 @@
+## Lane 68ax (29 Nov 2026) - memory dashboard pause/clear controls (interview Q2)
+
+- Added `shapePauseControl` to src/memory-view.js: shapes the pause record the session reports into one human line plus the single next action; a malformed or unreadable pause state still reads capture-on (fail-open per the memory-pause contract) but says it was unreadable instead of hiding it; reason/since clipped to the memory-pause bounds.
+- Wired the controls into the About view's What-I-know card (renderer/about.js + index.html, mirrored in the web build): pause status line, one Pause/Resume toggle, one Clear-all button that asks before it deletes, refusals reported in place; the web build degrades to a status line instead of dead buttons (no pause/clear channels there).
+- Red-first: tests/memory-view-pause-control.test.js (6 tests) written and failing before the shaper existed; tests/about-memory-reporting.test.js extended with the new element ids.
+
 ## 2026-11-29 - lane68aw: companion chat integration (text pipeline)
 
 - **Scope:** the chat turn pipeline (src/companion-chat.js + tests), wiring

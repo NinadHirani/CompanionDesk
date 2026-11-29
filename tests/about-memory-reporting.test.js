@@ -25,6 +25,7 @@ const IDS = [
   'about-file', 'about-items', 'about-version', 'activity-clear', 'app-version',
   'cloud-key', 'cloud-remove', 'cloud-save', 'cloud-status', 'cloud-test',
   'doc-privacy', 'doc-terms', 'health-body', 'health-refresh', 'health-summary',
+  'mem-controls', 'mem-pause-line', 'mem-pause-btn', 'mem-clear-btn',
   'hw-note', 'mem-add', 'mem-msg', 'mem-section', 'mem-text', 'models-note',
   'ov-hotkey', 'ov-msg', 'ov-open', 'ov-save', 'patterns-text', 'provider-list',
   'provider-msg', 'provider-refresh', 's-aimodel', 's-assistant', 's-brevity',
