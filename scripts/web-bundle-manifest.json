@@ -92,6 +92,10 @@
       "file": "audit.js",
       "reason": "Desktop-side module (audit chain, Gate 2 registry, Gate 8 stores or a desktop panel): desktop-only surface."
     },
+    {"file": "capture-wiring.js", "reason": "Screen capture / observation engine surface: desktop-only, not wrappable for the web bundle."},
+
+    {"file": "capture-driver-adapter.js", "reason": "Screen capture / observation engine surface: desktop-only, not wrappable for the web bundle."},
+
     {
       "file": "capture-engine.js",
       "reason": "Screen capture / observation engine surface: desktop-only, not wrappable for the web bundle."

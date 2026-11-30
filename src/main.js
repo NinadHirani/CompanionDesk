@@ -67,6 +67,13 @@ const { CONNECTORS_TOOL_DEFINITION, createConnectorsTool } = require('./agent-to
 const { FILE_OUTPUT_TOOL_DEFINITION, createFileOutputTool } = require('./agent-tool-file-output');
 const { CALENDAR_UPCOMING_DEF } = require('./agent-tool-calendar');
 const { createFileOutputRootConfig } = require('./file-output-config');
+// M7 capture engine wiring (30 Nov 2026, under Ninad's 29 Nov authorization
+// reopening the M7 software build): the capture engine's main-process
+// service and its driver bridge. The real screen source stays the
+// device-validation lane's job; this slice wires the bridge, the master
+// gate, the tick loop and the session controls, all of which fail closed.
+const { createCaptureWiring } = require('./capture-wiring');
+const { createCaptureDriver } = require('./capture-driver-adapter');
 const fsPromises = require('fs').promises;
 // Gate 4 execution slice: the real io adapter the file-access executor runs
 // through. OS errors surface verbatim from these calls (code + message);
@@ -255,6 +262,7 @@ let agentConnectors = null;
 let agentFileOutput = null;
 let agentFileOutputConfig = null;
 let agentFileOutputRebuild = null;
+let captureWiring = null;
 let agentApprovals = null;
 let agentStop = null;
 let agentAudit = null;
@@ -638,6 +646,34 @@ async function init() {
       // lets no run start: requestRun still has no caller in this build,
       // and no plan is ever formed here.
       agentRegistry.define(CALENDAR_UPCOMING_DEF);
+      // M7 capture engine wiring (30 Nov 2026, under Ninad's 29 Nov
+      // authorization reopening the M7 software build): the engine's
+      // main-process service. The master switch (screen_observation_enabled)
+      // stays false by default, so nothing runs; start is only ever the
+      // policy's explicit user_action source; session mode still spends one
+      // explicit grant per capture; background mode still needs its own
+      // consent plus a valid config (30 s floor, at least one exclusion)
+      // and is desktop-only. The driver bridge refreshes the real window
+      // list through src/screen-capture.js (its own sensitive-title and
+      // own-window rules stay in force) and the engine reads the cache
+      // synchronously. The frame handler has NO local vision route in this
+      // build: every captured frame is dropped immediately (reason
+      // local_vision_unconfigured) and nothing is stored, so the engine's
+      // zero-retention promise holds end to end.
+      captureWiring = createCaptureWiring({
+        getSetting: (k, d) => agentDb.getSetting(k, d),
+        platform: process.platform,
+        driver: createCaptureDriver({
+          fetchFrames: async () => {
+            const r = await listWindows({ desktopCapturer, systemPreferences, platform: process.platform });
+            if (!r || r.ok === false) throw new Error((r && r.error) || 'capture_failed');
+            return r.windows
+              .filter((w) => w && !w.blocked && w.thumbnail)
+              .map((w) => ({ windowId: String(w.id), title: w.name, image: w.thumbnail }));
+          },
+        }),
+        handleFrame: () => ({ ok: true, handled: false, reason: 'local_vision_unconfigured' }),
+      });
       agentApprovals = stack.approvals;
       agentStop = stack.emergencyStop;
       agentAudit = stack.audit;
@@ -1289,6 +1325,18 @@ function registerIpc() {
       askControllers.delete(requestId);
     }
   });
+
+  // M7 capture engine session controls (30 Nov 2026): every control goes
+  // through the wiring's fail-closed gates (master switch, policy consent,
+  // per-capture grants). With the master off, or the wiring not built, the
+  // refusals below are what the renderer sees. screen:status already
+  // serves the manual-look surface and is untouched.
+  ipcMain.handle('screen:start', async (_e, payload) => captureWiring ? captureWiring.start(payload) : { ok: false, reason: 'screen_observation_disabled' });
+  ipcMain.handle('screen:stop', async () => captureWiring ? captureWiring.stop() : { ok: false, reason: 'not_active' });
+  ipcMain.handle('screen:pause', async () => captureWiring ? captureWiring.pause() : { ok: false, reason: 'not_capturing' });
+  ipcMain.handle('screen:resume', async () => captureWiring ? captureWiring.resume() : { ok: false, reason: 'not_paused' });
+  ipcMain.handle('screen:grant', async () => captureWiring ? captureWiring.grantOnce() : { ok: false, reason: 'screen_observation_disabled' });
+  ipcMain.handle('screen:session', async () => captureWiring ? captureWiring.status() : { masterEnabled: false, mode: 'manual', active: false, indicator: { visible: false, label: null, persistent: false }, snapshot: null, driver: null });
 
   ipcMain.handle('health:check', async () =>
     collectHealth({
