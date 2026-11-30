@@ -1,4 +1,36 @@
 # CompanionDesk next decisions sheet
+## 9. Gate 2 Stage B review (30 Nov 2026, run under Ninad's 29 Nov reopening)
+
+A dated review pass over the run-driver owner gates on merged main
+(`d591b6e`), evidence read live this morning; nothing changed in this review
+except this note.
+
+- **The production registry carries exactly five tools** (the same five
+  literals the gate2 enable tests pin): `schedule_create`
+  (SCHEDULING_TOOL_DEFINITION), `file_access`, the connector
+  status/request tool, `file_write`, and the Stage B `calendar_upcoming`
+  read-only projection (main.js, five `agentRegistry.define` calls).
+- **No run can start**: `requestRun` is defined only in
+  `src/agent-run-entry.js` and has no caller anywhere in the shipped app
+  (main.js references are comments). D-S2 stays deferred per
+  `docs/D_S2_DECISION_BRIEF.md`: the driver still refuses the `scheduled`
+  kind.
+- **Stage B holds its shape**: `calendar_upcoming` is registered only (28
+  Nov enable), stays a read-only projection of user-imported local
+  calendars with the service injected at the plan-forming site, drops uid
+  and location, caps rows and the envelope, and the closed ICS generator
+  files are untouched.
+- **Guardrails green on current main**: 112/112 across
+  `tests/gate2-scheduling-enable.test.js`, `tests/gate2-agent-safety.test.js`,
+  `tests/calendar.test.js` and the scheduling / run-driver / run-entry
+  suites. Full suite on merged main this morning: 2142/2142, doc-reference
+  and release checks ok.
+- **Standing**: every registered tool is sensitive, so a fresh one-time
+  approval is required per call; a standing grant can never authorize one.
+  Registration alone still lets no run start. Enablement state is unchanged
+  by this review; the next owner input on this gate is the same as the
+  roadmap's: a run entry point decision (D-S2) or the physical pass, both
+  Ninad's calls.
 
 Prepared by Fo, 26 Nov 2026 evening (docs-only, no code changed). The morning
 decision sheet is fully executed: items 1, 2, 3, 5, 6 and 7 landed and are
