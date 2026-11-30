@@ -27,6 +27,7 @@
     var dir = typeof opts.dir === 'string' && opts.dir.length > 0 ? opts.dir : null;
     var clock = typeof opts.clock === 'function' ? opts.clock : function () { return Date.now(); };
     var log = typeof opts.log === 'function' ? opts.log : function () {};
+    var prompter = typeof opts.biometricPrompter === 'function' ? opts.biometricPrompter : null;
     if (!fs || !dir) throw new Error('credential-authorization: fs and dir are required');
 
     function pathFor(id) { return dir + '/auth-' + id + '.json'; }
@@ -45,6 +46,21 @@
       } catch (e) { return { bad: true }; }
     }
 
+    // Shared validation so the biometric path pre-checks BEFORE prompting:
+    // a malformed request never reaches the user's finger.
+    function validateSpec(spec) {
+      if (!isPlainObject(spec)) return 'bad_request';
+      if (spec.kind === 'session') return null;
+      if (spec.kind === 'period') {
+        if (typeof spec.durationMs !== 'number' || !Number.isSafeInteger(spec.durationMs)
+          || spec.durationMs < MIN_PERIOD_MS || spec.durationMs > MAX_PERIOD_MS) {
+          return 'bad_duration';
+        }
+        return null;
+      }
+      return 'bad_request';
+    }
+
     function setAuthorization(id, spec) {
       if (typeof id !== 'string' || !ID_RE.test(id)) return { ok: false, reason: 'bad_request' };
       if (!isPlainObject(spec)) return { ok: false, reason: 'bad_request' };
@@ -53,10 +69,7 @@
       if (spec.kind === 'session') {
         rec = { id: id, kind: 'session', createdAt: now, expiresAt: null };
       } else if (spec.kind === 'period') {
-        if (typeof spec.durationMs !== 'number' || !Number.isSafeInteger(spec.durationMs)
-          || spec.durationMs < MIN_PERIOD_MS || spec.durationMs > MAX_PERIOD_MS) {
-          return { ok: false, reason: 'bad_duration' };
-        }
+        if (validateSpec(spec)) return { ok: false, reason: 'bad_duration' };
         rec = { id: id, kind: 'period', createdAt: now, expiresAt: now + spec.durationMs };
       } else {
         return { ok: false, reason: 'bad_request' };
@@ -96,8 +109,30 @@
       return { ok: true };
     }
 
+    // Lane 68az: the biometric step of Q4 ("biometric authentication where
+    // supported"). An explicit grant that additionally asks the platform's
+    // biometric prompt where one exists, and fails CLOSED everywhere else:
+    // no prompter configured means biometric_unavailable (never a silent
+    // skip to an unguarded grant), a refused prompt means biometric_refused,
+    // a crashed prompter means biometric_failed. In every refusal nothing
+    // is written, so the vault's readAuthorized answer is untouched.
+    function setAuthorizationWithBiometric(id, spec) {
+      if (typeof id !== 'string' || !ID_RE.test(id)) return Promise.resolve({ ok: false, reason: 'bad_request' });
+      var specError = validateSpec(spec);
+      if (specError) return Promise.resolve({ ok: false, reason: specError });
+      if (!prompter) return Promise.resolve({ ok: false, reason: 'biometric_unavailable' });
+      var verdict;
+      try { verdict = prompter({ id: id, kind: spec.kind }); }
+      catch (e) { return Promise.resolve({ ok: false, reason: 'biometric_failed' }); }
+      return Promise.resolve(verdict).then(function (v) {
+        if (v !== true) return { ok: false, reason: 'biometric_refused' };
+        return setAuthorization(id, spec);
+      }, function () { return { ok: false, reason: 'biometric_failed' }; });
+    }
+
     return {
       setAuthorization: setAuthorization,
+      setAuthorizationWithBiometric: setAuthorizationWithBiometric,
       readAuthorized: readAuthorized,
       relock: relock,
       clearAuthorization: clearAuthorization,
@@ -105,5 +140,49 @@
     };
   }
 
-  return { createCredentialAuthorizations: createCredentialAuthorizations };
+  // Lane 68az: a context shield for anything headed toward model context
+  // (a chat reply, a memory summary, a debug dump). It redacts the shapes
+  // credentials actually take — credential-bearing URL parameters and
+  // bearer tokens — counts what it removed, and never echoes the secret:
+  // the parameter name survives, the value does not. Strings pass through;
+  // objects and arrays are walked; non-strings are returned untouched.
+  var SECRET_PARAM_RE = /((?:api_?key|access_token|client_secret|sig|signature|token|key)=)[^&\s"'<>]+/gi;
+  var SECRET_BEARER_RE = /(Bearer\s+)[A-Za-z0-9._~+/=-]{8,}/g;
+
+  function shieldText(text) {
+    var findings = 0;
+    // A replacer FUNCTION's return value is inserted verbatim (no $1
+    // expansion), so the group is passed explicitly.
+    var redacted = text.replace(SECRET_PARAM_RE, function (_m, p1) { findings += 1; return p1 + '[redacted]'; });
+    var final = redacted.replace(SECRET_BEARER_RE, function (_m, p1) { findings += 1; return p1 + '[redacted]'; });
+    return { ok: true, redacted: final, findings: findings };
+  }
+
+  function shieldForSecrets() {
+    return function shield(value) {
+      if (value === null || value === undefined || typeof value === 'number' || typeof value === 'boolean') {
+        return { ok: true, redacted: value, findings: 0 };
+      }
+      if (typeof value === 'string') return shieldText(value);
+      if (Array.isArray(value)) {
+        var findings = 0;
+        var out = value.map(function (v) { var r = shield(v); findings += r.findings; return r.redacted; });
+        return { ok: true, redacted: out, findings: findings };
+      }
+      if (typeof value === 'object') {
+        var f2 = 0;
+        var o2 = {};
+        for (var k in value) {
+          if (!Object.prototype.hasOwnProperty.call(value, k)) continue;
+          var r2 = shield(value[k]);
+          f2 += r2.findings;
+          o2[k] = r2.redacted;
+        }
+        return { ok: true, redacted: o2, findings: f2 };
+      }
+      return { ok: true, redacted: String(value), findings: 0 };
+    };
+  }
+
+  return { createCredentialAuthorizations: createCredentialAuthorizations, shieldForSecrets: shieldForSecrets };
 });
