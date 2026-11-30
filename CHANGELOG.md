@@ -1,3 +1,20 @@
+## Lane 68bc: M9 release readiness consolidated (30 Nov 2026)
+
+- Added `docs/M9_RELEASE_CHECKLIST.md`: the consolidated owner-run release
+  checklist (clean-clone acceptance, release-candidate tag, draft-gated
+  stable build, packaged smoke run, publish decision), with the
+  owner-gated decisions (signing, notarization, public distribution,
+  tagged release candidate, physical smoke) and the release-notes honesty
+  rules stated explicitly.
+- Extended `tests/m9-release-readiness.test.js` with three pins: the
+  checklist exists and stays owner-gated, package.json is the single
+  version source that every release path derives from, and the tracked
+  release surfaces (src/scripts/renderer/docs) carry no credential-shaped
+  literals.
+- Clean-clone acceptance verified on main at efee18e: fresh clone, 374
+  packages installed, full suite 2142/2142, doc-reference and release
+  checks green, no credential-shaped literals in the tree.
+
 ## lane68ba: M7 capture engine wiring (driver bridge, master gate, session controls)
 
 - `src/capture-driver-adapter.js`: the bridge between the capture engine's synchronous driver contract and the real Electron screen source. One async `refresh()` populates the cache (descriptors plus frames, through `src/screen-capture.js`, whose sensitive-title and own-window rules stay in force); the engine reads synchronously from it. A failed refresh drops the whole cache, so nothing stale stays readable; a window that errored at capture surfaces its error verbatim.
