@@ -1,3 +1,10 @@
+## lane68az: credential-vault biometric gate + model-context shield (interview Q4 follow-on)
+
+- `src/credential-authorization.js` gains `setAuthorizationWithBiometric`: an explicit grant that additionally runs the platform biometric prompt where one exists, failing closed everywhere else. No prompter configured is `biometric_unavailable`, a refused prompt is `biometric_refused`, a crashed prompter is `biometric_failed`; in every refusal nothing is written and the vault's `readAuthorized` answer is untouched. Requests are validated BEFORE the prompt, so a malformed id or spec never reaches the user's finger.
+- The module exports `shieldForSecrets()`, a context shield for anything headed toward model context: it redacts credential-bearing URL parameters and bearer tokens, counts what it removed, and never echoes the secret. Strings, arrays and objects pass through and are walked; other values are returned untouched.
+- Spec validation is shared (`validateSpec`), so both the plain and biometric paths enforce the same session/period limits (1 minute to 30 days).
+- 5 new tests in `tests/credential-authorization.test.js`: fail-closed without a prompter, refused/failed prompts write nothing, an approved prompt lands the same explicit grant, bad requests fail closed through the biometric path, and the shield redacts without echoing.
+
 ## lane68ay: sensitive-memory dashboard filter (interview Q3, 29 Nov 2026)
 
 - Deeply personal (sensitive) entries are hidden from the memory dashboard by default, with one Settings toggle (memory_show_sensitive) to show them; a hidden-count line appears when entries are withheld, so nothing disappears silently. Storage untouched: sensitive entries stay session-only sidecar / marked bullets (display-control only).
