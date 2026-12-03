@@ -21,8 +21,23 @@ function studentActive(db, settings) {
   return studentEnabled(settings) && hasCourseData(db);
 }
 
-function activeSkills(db, settings) {
-  return studentActive(db, settings) ? ['student'] : [];
+// The saved companion character (lane 68bd) is its own skill: active only
+// when a character definition is stored. Lazy + guarded require: the web
+// bundle wraps this module without a module system, so a missing require
+// means no character, never a crash.
+function characterActive(db) {
+  try {
+    const C = require('./character');
+    return Boolean(C.loadCharacter(db));
+  } catch (e) {
+    return false;
+  }
 }
 
-module.exports = { PERSONAL_COURSE, hasCourseData, studentEnabled, studentActive, activeSkills };
+function activeSkills(db, settings) {
+  const skills = studentActive(db, settings) ? ['student'] : [];
+  if (characterActive(db)) skills.push('character');
+  return skills;
+}
+
+module.exports = { PERSONAL_COURSE, hasCourseData, studentEnabled, studentActive, characterActive, activeSkills };

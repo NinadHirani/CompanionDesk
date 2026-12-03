@@ -13,6 +13,7 @@ const retrieval = require('./memory-retrieval');
 const { cleanLine } = require('./settings');
 const { describePatterns } = require('./patterns');
 const { isConfirmedDate } = require('./extraction-core');
+const { characterLines } = require('./character');
 
 const TONE_LINE = {
   direct: 'Be plain and brisk. No small talk.',
@@ -145,7 +146,7 @@ function selectMemories(memories, question, { task = 'chat', derivedFrom = null,
 // -> { system, prompt, cloud }
 //   cloud is null when the user allowed personal context in cloud calls (the
 //   cloud then sees the same prompt), otherwise a minimal { system, prompt }.
-function buildPersona({ settings, memories = [], patterns = null, contextPack, calendarBlock = '', skills = [], question, task = 'chat', derivedFrom = null }) {
+function buildPersona({ settings, memories = [], patterns = null, contextPack, calendarBlock = '', skills = [], question, task = 'chat', derivedFrom = null, character = null }) {
   const student = skills.includes('student');
   const assistant = cleanLine(settings.assistant_name, 40) || 'CompanionDesk';
   const q = cleanLine(question, 2000);
@@ -159,7 +160,9 @@ function buildPersona({ settings, memories = [], patterns = null, contextPack, c
     if (habit) about.push(`- ${habit}`);
   }
 
-  const system = `${rules(assistant, { student })} ${styleLines(settings)}`;
+  // Lane 68bd: a saved character shapes the LOCAL voice; the minimized cloud
+  // prompt never receives it (the cloud path below is left untouched).
+  const system = `${rules(assistant, { student })} ${styleLines(settings)}${character ? ' ' + characterLines(character) : ''}`;
   const aboutBlock = about.length ? `${student ? 'About the student' : 'About the user'}:\n${about.join('\n')}\n\n` : '';
   const calendarPart = calendarBlock ? `${calendarBlock}\n\n` : '';
   const prompt = `${contextPack}\n\n${calendarPart}${aboutBlock}Question: ${q}`;

@@ -27,6 +27,8 @@ const IPC_CHANNELS = [
   'assignment:setCategory',
   'settings:get',
   'settings:save',
+  'character:get',
+  'character:save',
   'hardware:report',
   'provider:status',
   'memory:list',

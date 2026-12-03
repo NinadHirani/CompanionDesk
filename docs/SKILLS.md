@@ -39,6 +39,11 @@ module that calls `createSkills(extra)`):
 - `general`: base companion voice.
 - `student`: courses, deadlines, syllabus import framing. Assets:
   `prompts/syllabus-extract.md`.
+- `character` (lane 68bd): the saved on-screen character (src/character.js).
+  The character's definition is the skill: plain validated data under the
+  `companion_character` settings key, prompt lines through
+  `characterSkill()`/`characterLines()`. Local prompt only; the minimized
+  cloud prompt never receives it.
 
 ## Web build note
 

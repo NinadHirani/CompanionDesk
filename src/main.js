@@ -8,6 +8,7 @@
 
 const { app, BrowserWindow, ipcMain, dialog, session, desktopCapturer, systemPreferences, shell, safeStorage } = require('electron');
 const { createOverlayController } = require('./overlay');
+const Character = require('./character');
 // M6 slice 4: wake word. The engine owns the gate chain and the session
 // machine (src/wake-engine.js); main wires it to real settings, model
 // files and, later, the listener page.
@@ -1107,6 +1108,23 @@ function registerIpc() {
     // window immediately, no restart needed.
     if (res && res.ok && overlay) overlay.setAlwaysOnTop(res.settings.companion_always_on_top !== false);
     return res;
+  });
+
+  // Lane 68bd (3 Dec 2026): the saved companion character (Ninad's request:
+  // a visible character whose setup saves for later reuse). Read returns the
+  // stored definition or null; save validates through src/character.js and
+  // refuses bad data without touching the store.
+  ipcMain.handle('character:get', async () => {
+    try { return { ok: true, character: Character.loadCharacter(db) }; }
+    catch (e) { return { ok: false, error: e.code || 'character_read_failed' }; }
+  });
+  ipcMain.handle('character:save', async (_e, payload) => {
+    try {
+      const def = Character.saveCharacter(db, payload && payload.character);
+      return { ok: true, character: def };
+    } catch (e) {
+      return { ok: false, error: e.code || 'invalid_character', errors: e.errors || [] };
+    }
   });
 
   ipcMain.handle('memory:list', async () => P.listMemory(ctx()));

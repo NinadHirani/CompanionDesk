@@ -19,6 +19,7 @@ const { addDaysIso } = require('./dates');
 const { validIsoDate } = require('./extraction-core');
 const { PERSONAL_COURSE, activeSkills } = require('./skills');
 const chatHistory = require('./chat-history');
+const { loadCharacter } = require('./character');
 
 
 // ---- settings ---------------------------------------------------------------
@@ -217,6 +218,7 @@ async function ask({ db, ai, meFile }, payload, todayIso, { onToken, model, sign
     settings,
     skills,
     task: 'chat',
+    character: loadCharacter(db),
     memories: session.get(meFile).list(),
     patterns: computePatterns(db.listEvents('assignment_done')),
     contextPack,

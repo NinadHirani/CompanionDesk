@@ -16,6 +16,7 @@ const MODULES = [
   { src: 'src/dates.js', global: 'CompanionDates', requires: {} },
   { src: 'src/settings.js', global: 'CompanionSettings', requires: {} },
   { src: 'src/skills.js', global: 'CompanionSkills', requires: {} },
+  { src: 'src/character.js', global: 'CompanionCharacter', requires: {} },
   { src: 'src/patterns.js', global: 'CompanionPatterns', requires: {} },
   { src: 'src/grades.js', global: 'CompanionGrades', requires: {} },
   { src: 'src/gradebook.js', global: 'CompanionGradebook', requires: { './grades': 'CompanionGrades' } },

@@ -22,6 +22,7 @@ are extended, not duplicated.
 | 68ap | renderer floating companion shell (movable/resizable/opacity/always-on-top/expand/compact/hotkey/tray/persist) | m84 float-toggle files (reopened 29 Nov), hotkey |
 | 68aq | multi-model routing: task-based routing, health monitoring, fallback, cost consciousness | model-selection, provider-registry |
 | 68ar | cross-device architecture: DOCUMENT ONLY (no implementation; long-term per section 13) | - |
+| 68bd (3 Dec 2026, Ninad's request) | companion character: visible moving avatar, activity display, saved-as-skill definition (src/character.js, renderer/character.js + css + boot, character:get/save IPC, skills/persona wiring) | companion-state states, skills contract (docs/SKILLS.md), overlay page |
 
 Owner-gated, never implemented autonomously:
 - M8 connector activation (Ninad's credentials, per-connector picks). The

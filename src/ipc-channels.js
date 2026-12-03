@@ -27,6 +27,8 @@ const IPC_CHANNELS = Object.freeze([
   'assignment:setCategory',
   'settings:get',
   'settings:save',
+  'character:get',
+  'character:save',
   'memory:list',
   'memory:add',
   'memory:forget',

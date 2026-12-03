@@ -1,0 +1,103 @@
+/* Lane 68bd (3 Dec 2026): the companion character's motion and look.
+   Every animation is a CSS keyframe keyed by state class, so the DOM drives
+   nothing with timers and prefers-reduced-motion turns motion off cleanly. */
+
+.cd-character {
+  --cd-primary: #2dd4bf;
+  --cd-accent: #0f766e;
+  --cd-tempo: 1.4s;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  user-select: none;
+}
+.cd-character.cd-size-small { --cd-px: 64px; }
+.cd-character.cd-size-medium { --cd-px: 88px; }
+.cd-character.cd-size-large { --cd-px: 116px; }
+
+.cd-stage { width: var(--cd-px); height: var(--cd-px); }
+.cd-stage svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.cd-character [role="img"] { transform-origin: 50% 78%; }
+
+/* Idle: a gentle breathing bob on the whole body. */
+.cd-state-idle .cd-body { animation: cd-breathe calc(var(--cd-tempo) * 1.6) ease-in-out infinite; }
+@keyframes cd-breathe {
+  0%, 100% { transform: translateY(0) scaleY(1); }
+  50% { transform: translateY(-2%) scaleY(0.975); }
+}
+
+/* Listening: the accent ring pulses softly, body leans toward the user. */
+.cd-state-listening .cd-ring { opacity: 0.7; animation: cd-pulse var(--cd-tempo) ease-in-out infinite; }
+.cd-state-listening .cd-body { transform: translateY(-2%); }
+@keyframes cd-pulse {
+  0%, 100% { opacity: 0.25; transform: scale(0.92); }
+  50% { opacity: 0.8; transform: scale(1.04); }
+}
+
+/* Thinking: two dots orbit the body while it tilts side to side. */
+.cd-state-thinking .cd-orbit { opacity: 1; animation: cd-orbit calc(var(--cd-tempo) * 1.2) linear infinite; transform-origin: 50% 50%; }
+.cd-state-thinking .cd-orbit-b { animation-delay: calc(var(--cd-tempo) * -0.6); }
+.cd-state-thinking .cd-body { animation: cd-tilt calc(var(--cd-tempo) * 2) ease-in-out infinite; }
+@keyframes cd-orbit {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes cd-tilt {
+  0%, 100% { transform: rotate(-3deg); }
+  50% { transform: rotate(3deg); }
+}
+
+/* Speaking: the mouth opens and closes; .cd-talking (speech output active)
+   keeps the mouth moving even when the state machine hasn't flipped. */
+.cd-state-speaking .cd-mouth,
+.cd-talking .cd-mouth { animation: cd-talk calc(var(--cd-tempo) / 3) ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes cd-talk {
+  0%, 100% { transform: scaleY(1); }
+  50% { transform: scaleY(0.35); }
+}
+
+/* Working: a steady working bob, and the activity line is live. */
+.cd-state-working .cd-body { animation: cd-work calc(var(--cd-tempo) / 2) ease-in-out infinite; }
+@keyframes cd-work {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  25% { transform: translateY(-3%) rotate(-2deg); }
+  75% { transform: translateY(-1%) rotate(2deg); }
+}
+
+/* Paused: dimmed and still. */
+.cd-state-paused .cd-body { opacity: 0.45; animation: none; }
+.cd-state-paused .cd-activity { opacity: 0.6; }
+
+/* Awaiting approval: a clear attention pulse on the ring. */
+.cd-state-awaiting_approval .cd-ring { opacity: 1; animation: cd-attention calc(var(--cd-tempo) / 2) ease-in-out infinite; }
+@keyframes cd-attention {
+  0%, 100% { opacity: 0.9; transform: scale(0.96); }
+  50% { opacity: 0.3; transform: scale(1.05); }
+}
+
+/* Error: a short shake, then it settles; the shake loops slowly. */
+.cd-state-error .cd-body { animation: cd-shake calc(var(--cd-tempo) * 3) ease-in-out infinite; }
+@keyframes cd-shake {
+  0%, 20%, 40%, 100% { transform: translateX(0); }
+  10% { transform: translateX(-4%); }
+  30% { transform: translateX(4%); }
+}
+
+/* The activity line: always readable, never in the way. */
+.cd-activity {
+  max-width: var(--cd-px);
+  min-height: 1em;
+  font: 12px/1.35 system-ui, sans-serif;
+  color: var(--cd-accent);
+  text-align: center;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+.cd-activity.cd-activity-live { opacity: 1; }
+.cd-activity[hidden] { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .cd-character * { animation: none !important; transition: none !important; }
+  .cd-state-idle .cd-body, .cd-state-listening .cd-body { transform: none; }
+}

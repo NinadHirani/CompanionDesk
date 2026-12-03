@@ -35,10 +35,26 @@
     'When student context is present, act as a chief of staff for it.',
     'NEVER invent a deadline or a course.',
   ].join(' ');
+  // Lane 68bd: mirror the desktop character skill. The web build reads the
+  // same 'companion_character' settings key; a stored definition adds the
+  // character voice line, a missing or corrupt one adds nothing.
+  function characterVoice() {
+    try {
+      const raw = db && db.getSetting ? db.getSetting('companion_character', '') : '';
+      if (!raw || typeof raw !== 'string') return '';
+      const def = JSON.parse(raw);
+      const name = def && typeof def.name === 'string' && def.name.trim() ? def.name.trim().slice(0, 40) : null;
+      if (!name) return '';
+      return 'You appear on screen as a visible character named ' + name
+        + '; your on-screen activity stays visible while you work.';
+    } catch (e) { return ''; }
+  }
   function composeVoice() {
     let student = false;
     try { student = Boolean(db && db.listCourses && db.listCourses().length); } catch { student = false; }
-    return student ? GENERAL_VOICE + ' ' + STUDENT_VOICE : GENERAL_VOICE;
+    let voice = student ? GENERAL_VOICE + ' ' + STUDENT_VOICE : GENERAL_VOICE;
+    const character = characterVoice();
+    return character ? voice + ' ' + character : voice;
   }
 
   let readyResolve = null;

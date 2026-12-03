@@ -15,6 +15,7 @@ const { getSettings } = require('./personal');
 const { activeSkills } = require('./skills');
 const { SCREEN_NOTE } = require('./screen');
 const { cleanLine } = require('./settings');
+const { loadCharacter } = require('./character');
 
 // deps: { capture(windowId), visionModel, onToken }
 async function askAboutScreen({ db, ai, meFile }, payload, todayIso, deps) {
@@ -54,6 +55,7 @@ async function askAboutScreen({ db, ai, meFile }, payload, todayIso, deps) {
     settings,
     skills,
     task: 'vision',
+    character: loadCharacter(db),
     memories: session.get(meFile).list(),
     patterns: computePatterns(db.listEvents('assignment_done')),
     contextPack: renderContextPack({ today: todayIso, courses: db.listCourses(), due: db.listDue(todayIso, addDaysIso(todayIso, 7)), student: skills.includes('student') }),
