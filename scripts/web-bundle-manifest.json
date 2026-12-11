@@ -33,6 +33,10 @@
       "reason": "Agent runtime / tool layer (desktop wiring over persistence, IPC and fs): desktop-only."
     },
     {
+      "file": "planner-surface.js",
+      "reason": "Agent runtime / tool layer (IPC surface for the proposal-only planner; desktop agent surface): desktop-only."
+    },
+    {
       "file": "agent-planner-model.js",
       "reason": "Agent runtime / tool layer (local-model adapter for the proposal-only planner; desktop agent surface): desktop-only."
     },

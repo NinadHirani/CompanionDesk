@@ -113,6 +113,9 @@ const IPC_CHANNELS = [
   'schedules:resume',
   'schedules:cancel',
   'schedules:update',
+  // Operator-core G1.1: proposal-only planner (product channel, read-only
+  // display data; cannot start, approve or advance a run).
+  'planner:propose',
 
   'status:get',
   'runs:get',

@@ -51,6 +51,9 @@ const policy = require('./update-policy');
 // emergency stop and persistence are main-only and are NOT wired to any
 // handler in this slice: nothing in this file calls them either.
 const { createRegistry } = require('./tool-registry');
+const { createPlanner } = require('./agent-planner');
+const { createLocalPlannerModel } = require('./agent-planner-model');
+const { createPlannerSurface } = require('./planner-surface');
 const { createApprovalDesk } = require('./approval');
 const { createEmergencyStop } = require('./emergency-stop');
 const { createAuditLog } = require('./audit');
@@ -276,6 +279,7 @@ let agentNotifications = null;
 let agentScheduling = null;
 let agentScheduler = null;
 let schedulerSurface = null;
+let plannerSurface = null;
 // Main-owned notification display store (blueprint 3j.3): separate from the
 // persisted desk, in-memory only, no read semantics. The renderer reads it
 // through the existing notifications:read channel and can never write it.
@@ -1468,6 +1472,26 @@ app.whenReady().then(async () => {
     ipcMain.handle('schedules:resume', schedulerSurface.handlers['schedules:resume']);
     ipcMain.handle('schedules:cancel', schedulerSurface.handlers['schedules:cancel']);
     ipcMain.handle('schedules:update', schedulerSurface.handlers['schedules:update']);
+    // Operator-core G1.1: the proposal-only planner. Product channel, like
+    // schedules:*. It plans with the LOCAL model only, returns display data
+    // (executable:false) and never reaches the run driver, approvals or
+    // persistence. Decision D1 (no model-driven execution) is unchanged.
+    plannerSurface = createPlannerSurface({
+      planner: {
+        propose: async (request) => {
+          if (!agentRegistry || !ai) return { ok: false, reason: 'planner_unavailable' };
+          const model = createLocalPlannerModel({
+            ai,
+            getModel: async () => {
+              const sel = await modelSelection();
+              return sel && sel.chat && typeof sel.chat.model === 'string' ? sel.chat.model : null;
+            },
+          });
+          return createPlanner({ registry: agentRegistry, model }).propose(request);
+        },
+      },
+    });
+    ipcMain.handle('planner:propose', plannerSurface.handlers['planner:propose']);
   } catch (e) {
     console.error('[agent] read-only surface unavailable:', e && e.message);
   }
