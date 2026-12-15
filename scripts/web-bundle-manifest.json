@@ -33,6 +33,10 @@
       "reason": "Agent runtime / tool layer (desktop wiring over persistence, IPC and fs): desktop-only."
     },
     {
+      "file": "proposal-run-entry.js",
+      "reason": "Agent runtime / tool layer (second run entry: native-confirmed model plans, decision D1-LIFT; desktop agent surface): desktop-only."
+    },
+    {
       "file": "planner-surface.js",
       "reason": "Agent runtime / tool layer (IPC surface for the proposal-only planner; desktop agent surface): desktop-only."
     },

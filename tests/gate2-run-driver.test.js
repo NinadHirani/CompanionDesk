@@ -419,7 +419,13 @@ test('static guards: the driver stays pure, main wires it without registering to
   assert.ok(mainSrc.includes('agentRegistry.define(CONNECTORS_TOOL_DEFINITION)'), 'the connector status/request tool is the third registration');
   assert.ok(mainSrc.includes('agentRegistry.define(FILE_OUTPUT_TOOL_DEFINITION)'), 'the file-output tool is the fourth registration');
   assert.ok(mainSrc.includes('agentRegistry.define(CALENDAR_UPCOMING_DEF)'), 'the Stage B calendar projection is the fifth registration');
-  assert.equal(strip(mainSrc).includes('requestRun('), false, 'no executable call site of requestRun in main');
+  // D1-LIFT (Ninad, 11 Dec 2026, "approved for all"): model-planned runs are
+  // allowed for plans he confirms in a native dialog. The scheduling-gate
+  // entry (D-S2, scheduled kind) STILL has no call site in main. The one
+  // other requestRun call site is the proposal run entry, exactly once.
+  assert.equal(strip(mainSrc).includes('agentRunEntry.requestRun('), false, 'the scheduling-gate run entry has no call site in main');
+  assert.equal(strip(mainSrc).split('requestRun(').length - 1, 1, 'exactly one requestRun call site in main');
+  assert.ok(strip(mainSrc).includes('proposalRunEntry.requestRun('), 'the one call site is the native-confirmed proposal entry');
   const preloadSrc = fs.readFileSync('src/preload.js', 'utf8');
   assert.equal(preloadSrc.includes('run-driver'), false);
   const rendererFiles = ['renderer/app.js', 'renderer/index.html'].filter((f) => fs.existsSync(f));

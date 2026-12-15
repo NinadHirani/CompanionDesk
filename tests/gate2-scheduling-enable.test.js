@@ -76,7 +76,11 @@ test('the enable registers exactly five tools in main and nothing else fires', (
   assert.ok(main.includes('audit: stack.durableAudit'), 'the scheduling tool audits through the durable writer');
   assert.ok(main.includes("require('./agent-tool-file-access')"), 'main requires the file-access module');
   const strip = (t) => t.replace(/\/\/[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '');
-  assert.equal(strip(main).includes('requestRun('), false, 'no executable call site of requestRun in main');
+  // D1-LIFT (11 Dec 2026): see gate2-run-driver.test.js. The scheduling-gate
+  // entry still has no call site; the single other one is the proposal entry.
+  assert.equal(strip(main).includes('agentRunEntry.requestRun('), false, 'the scheduling-gate run entry has no call site in main');
+  assert.equal(strip(main).split('requestRun(').length - 1, 1, 'exactly one requestRun call site in main');
+  assert.ok(strip(main).includes('proposalRunEntry.requestRun('), 'the one call site is the native-confirmed proposal entry');
   const preload = fs.readFileSync('src/preload.js', 'utf8');
   assert.equal(preload.includes('schedule_create'), false, 'the renderer never sees the tool');
   assert.equal(preload.includes('run-driver'), false);

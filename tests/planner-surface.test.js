@@ -7,8 +7,8 @@ const { createPlannerSurface } = require('../src/planner-surface');
 const okPlanner = (extra) => ({ propose: async () => ({ ok: true, proposal: Object.assign({ kind: 'plan', executable: false, steps: [] }, extra || {}) }) });
 const call = (s, p) => s.handlers['planner:propose'](p);
 
-test('exposes exactly one channel', () => {
-  assert.deepEqual(Object.keys(createPlannerSurface({ planner: okPlanner() }).handlers), ['planner:propose']);
+test('exposes exactly two channels', () => {
+  assert.deepEqual(Object.keys(createPlannerSurface({ planner: okPlanner() }).handlers), ['planner:propose', 'planner:requestRun']);
 });
 
 test('valid request returns a JSON-safe, non-executable proposal', async () => {
@@ -73,7 +73,54 @@ test('a stuck planner times out and frees the surface', async () => {
 test('the surface cannot reach the run machinery', () => {
   const src = fs.readFileSync(require.resolve('../src/planner-surface'), 'utf8');
   const code = src.split('\n').filter((l) => !l.trim().startsWith('//')).join('\n');
-  for (const w of ['orchestrator', 'approvals', 'persistence', 'requestRun', 'run-driver', 'emergencyStop', "require('fs')", 'fetch(']) assert.equal(code.includes(w), false, w);
+  for (const w of ['orchestrator', 'approvals', 'persistence', 'run-driver', 'driver.run', 'emergencyStop', "require('fs')", 'fetch(']) assert.equal(code.includes(w), false, w);
+});
+
+test('propose attaches a proposalId only for kept plans', async () => {
+  const kept = [];
+  const s = createPlannerSurface({ planner: okPlanner({ kind: 'plan' }), remember: (p) => { kept.push(p); return { ok: true, proposalId: 'p-aaaaaaaa' }; } });
+  const r = await call(s, { request: 'a' });
+  assert.equal(r.proposalId, 'p-aaaaaaaa');
+  assert.equal(kept.length, 1);
+  const clarify = createPlannerSurface({ planner: okPlanner({ kind: 'clarify' }), remember: () => { throw new Error('must not be called'); } });
+  assert.equal('proposalId' in (await call(clarify, { request: 'a' })), false);
+  const failing = createPlannerSurface({ planner: okPlanner({ kind: 'plan' }), remember: () => { throw new Error('x'); } });
+  const f = await call(failing, { request: 'a' });
+  assert.equal(f.ok, true);
+  assert.equal('proposalId' in f, false);
+  const refused = createPlannerSurface({ planner: okPlanner({ kind: 'plan' }), remember: () => ({ ok: false, reason: 'proposal_invalid' }) });
+  assert.equal('proposalId' in (await call(refused, { request: 'a' })), false);
+});
+
+const run = (s, p) => s.handlers['planner:requestRun'](p);
+
+test('requestRun forwards only an id and sanitizes the reply', async () => {
+  const seen = [];
+  const s = createPlannerSurface({ planner: okPlanner(), requestRun: async (r) => { seen.push(r); return { ok: true, runId: 'run-1', steps: 2, args: { secret: 1 }, plan: [1] }; } });
+  assert.deepEqual(await run(s, { proposalId: 'p-aaaaaaaa' }), { ok: true, runId: 'run-1', steps: 2 });
+  assert.deepEqual(seen, [{ proposalId: 'p-aaaaaaaa' }]);
+});
+
+test('requestRun rejects any payload that is not exactly { proposalId }', async () => {
+  const s = createPlannerSurface({ planner: okPlanner(), requestRun: async () => { throw new Error('must not be called'); } });
+  for (const bad of [undefined, null, 'p-1', [], {}, { proposalId: 5 }, { proposalId: 'p-aaaaaaaa', steps: [] }, { proposalId: 'p-aaaaaaaa', plan: [{}] }, { id: 'p-aaaaaaaa' }, Object.create({ proposalId: 'x' })]) {
+    assert.deepEqual(await run(s, bad), { ok: false, reason: 'invalid_payload' });
+  }
+});
+
+test('requestRun fails closed: unavailable, refused, throwing, and one at a time', async () => {
+  assert.deepEqual(await run(createPlannerSurface({ planner: okPlanner() }), { proposalId: 'p-aaaaaaaa' }), { ok: false, reason: 'run_unavailable' });
+  const refused = createPlannerSurface({ planner: okPlanner(), requestRun: async () => ({ ok: false, reason: 'not_confirmed', detail: 'secret' }) });
+  assert.deepEqual(await run(refused, { proposalId: 'p-aaaaaaaa' }), { ok: false, reason: 'not_confirmed' });
+  const throws = createPlannerSurface({ planner: okPlanner(), requestRun: async () => { throw new Error('token=SECRET'); } });
+  assert.deepEqual(await run(throws, { proposalId: 'p-aaaaaaaa' }), { ok: false, reason: 'run_failed' });
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const slow = createPlannerSurface({ planner: okPlanner(), requestRun: async () => { await gate; return { ok: true, runId: 'run-9', steps: 1 }; } });
+  const first = run(slow, { proposalId: 'p-aaaaaaaa' });
+  assert.deepEqual(await run(slow, { proposalId: 'p-bbbbbbbb' }), { ok: false, reason: 'busy' });
+  release();
+  assert.equal((await first).ok, true);
 });
 
 // ---- Integration with the REAL tool definitions and the real main.js ----
@@ -108,4 +155,14 @@ test('main.js compiles and registers planner:propose exactly once', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'utf8');
   assert.doesNotThrow(() => new vm.Script('(function (exports, require, module, __filename, __dirname) {' + src + '\n})', { filename: 'main.js' }));
   assert.equal(src.split("ipcMain.handle('planner:propose'").length - 1, 1);
+  assert.equal(src.split("ipcMain.handle('planner:requestRun'").length - 1, 1);
+});
+
+test('main.js declares every planner-run variable once, at module level (scope guard)', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'utf8');
+  for (const name of ['proposalRunEntry', 'plannerSurface', 'agentRegistry']) {
+    const decls = src.split('\n').filter((l) => new RegExp('^\\s*let ' + name + '\\b').test(l));
+    assert.equal(decls.length, 1, name + ' must be declared exactly once');
+    assert.match(decls[0], new RegExp('^let ' + name + '\\b'), name + ' must be declared at module level (column 0)');
+  }
 });

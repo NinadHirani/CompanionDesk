@@ -54,6 +54,8 @@ const { createRegistry } = require('./tool-registry');
 const { createPlanner } = require('./agent-planner');
 const { createLocalPlannerModel } = require('./agent-planner-model');
 const { createPlannerSurface } = require('./planner-surface');
+const { createProposalRunEntry, createRunnableRegistryView } = require('./proposal-run-entry');
+const nodeCrypto = require('crypto');
 const { createApprovalDesk } = require('./approval');
 const { createEmergencyStop } = require('./emergency-stop');
 const { createAuditLog } = require('./audit');
@@ -69,7 +71,7 @@ const { SCHEDULING_TOOL_DEFINITION, createSchedulingTool } = require('./agent-to
 const { FILE_ACCESS_TOOL_DEFINITION, createFileAccessTool } = require('./agent-tool-file-access');
 const { CONNECTORS_TOOL_DEFINITION, createConnectorsTool } = require('./agent-tool-connectors');
 const { FILE_OUTPUT_TOOL_DEFINITION, createFileOutputTool } = require('./agent-tool-file-output');
-const { CALENDAR_UPCOMING_DEF } = require('./agent-tool-calendar');
+const { CALENDAR_UPCOMING_DEF, calendarUpcomingRun } = require('./agent-tool-calendar');
 const { createFileOutputRootConfig } = require('./file-output-config');
 // M7 capture engine wiring (30 Nov 2026, under Ninad's 29 Nov authorization
 // reopening the M7 software build): the capture engine's main-process
@@ -280,6 +282,9 @@ let agentScheduling = null;
 let agentScheduler = null;
 let schedulerSurface = null;
 let plannerSurface = null;
+// Declared at module level on purpose: it is assigned during agent start-up
+// and read by the planner IPC handlers, which live in another scope.
+let proposalRunEntry = null;
 // Main-owned notification display store (blueprint 3j.3): separate from the
 // persisted desk, in-memory only, no read semantics. The renderer reads it
 // through the existing notifications:read channel and can never write it.
@@ -310,6 +315,31 @@ async function approvalPresenter(prompt) {
   });
   return r && r.response === 0 ? 'approve' : 'deny';
 }
+// Operator-core G1.2 (decision D1-LIFT, 11 Dec 2026): the native "run this
+// plan?" confirmation. Same rules as the approval presenter: a main-side
+// dialog the renderer cannot click, Cancel is the default, Esc and
+// dismissal cancel. It can only answer a request, never start one.
+async function planConfirmPresenter(prompt) {
+  const r = await dialog.showMessageBox({
+    type: 'question',
+    title: prompt.title,
+    message: prompt.message,
+    detail: prompt.detail,
+    buttons: prompt.buttons,
+    defaultId: 1,
+    cancelId: 1,
+    noLink: true,
+  });
+  return !!r && r.response === 0;
+}
+// The ONLY tools a model-planned run may execute today. A tool is listed
+// here only after its executor exists and is tested; the planner is shown
+// this list and nothing else. Today: the read-only local calendar view.
+// Writing tools join one at a time, each with its own tests and its own
+// per-step approval.
+const PLANNER_EXECUTORS = {
+  calendar_upcoming: () => calendarUpcomingRun({ service: CAL, db, todayIso: todayIso() }),
+};
 const notificationsDisplay = createNotificationsDisplayStore();
 const displayDelivery = createDisplayDelivery({
   readDesk: () => (agentNotifications ? agentNotifications.list() : null),
@@ -715,6 +745,19 @@ async function init() {
         driver: agentRunDriver,
         book: stack.schedules,
         audit: stack.persistence.durableAudit(),
+      });
+      // Operator-core G1.2 (D1-LIFT): the second, native-confirmed run
+      // entry for model-planned runs. Same driver, same durable audit
+      // (intent entry BEFORE the run), kind always 'user'.
+      proposalRunEntry = createProposalRunEntry({
+        driver: agentRunDriver,
+        audit: stack.persistence.durableAudit(),
+        registry: stack.registry,
+        executors: PLANNER_EXECUTORS,
+        confirm: planConfirmPresenter,
+        now: () => Date.now(),
+        randomHex: (n) => nodeCrypto.randomBytes(Math.ceil(n / 2)).toString('hex').slice(0, n),
+        grantTool: (a) => stack.engine.grantTool(a),
       });
       // Gate 2 3j.9 Stage C (28 Nov 2026), decision D2 resolved as the
       // OUT-OF-RENDERER surface: a run parked at awaiting_approval gets a
@@ -1487,11 +1530,15 @@ app.whenReady().then(async () => {
               return sel && sel.chat && typeof sel.chat.model === 'string' ? sel.chat.model : null;
             },
           });
-          return createPlanner({ registry: agentRegistry, model }).propose(request);
+          const runnable = createRunnableRegistryView(agentRegistry, Object.keys(PLANNER_EXECUTORS));
+          return createPlanner({ registry: runnable, model }).propose(request);
         },
       },
+      remember: (p) => (proposalRunEntry ? proposalRunEntry.remember(p) : { ok: false, reason: 'run_unavailable' }),
+      requestRun: (r) => (proposalRunEntry ? proposalRunEntry.requestRun(r) : { ok: false, reason: 'run_unavailable' }),
     });
     ipcMain.handle('planner:propose', plannerSurface.handlers['planner:propose']);
+    ipcMain.handle('planner:requestRun', plannerSurface.handlers['planner:requestRun']);
   } catch (e) {
     console.error('[agent] read-only surface unavailable:', e && e.message);
   }

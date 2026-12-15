@@ -390,3 +390,12 @@ stays reserved and unused by this design.
       (existing) or redact args from projections at Stage C.
   D7  Goal/plan provenance wording for the ledger 'kind' field once D1
       lands.
+
+## D1-LIFT (11 Dec 2026): model-planned runs, owner-approved
+
+Ninad lifted the standing "model-driven execution is forbidden" constraint for plans he confirms ("approved for all", 11 Dec 2026). What changed and what did not:
+
+- Changed: a plan drafted by the local model may start a run, but only through `src/proposal-run-entry.js`, after a native main-side confirmation dialog listing the exact steps. The renderer sends a proposal id only.
+- Unchanged: the driver still never plans, kind is always `user`, the durable intent entry precedes `driver.run()`, per-step approvals use the Stage C native dialog, the emergency stop outranks everything, step arguments never reach the renderer, and the scheduling-gate entry (D-S2, scheduled kind) still has no caller.
+- Scope today: only read-only `calendar_upcoming` has an executor. Each further tool joins by adding an executor and tests.
+
