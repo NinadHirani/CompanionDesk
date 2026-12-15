@@ -1,0 +1,186 @@
+'use strict';
+// Command bar (operator core, G1.8 first slice). The user types what they
+// want. The local model drafts a PLAN, which this panel only displays.
+// Running it is a separate, explicit click; even then the real approval is
+// a native dialog in the main process that this page cannot click.
+//
+// Security contract (pinned by tests):
+//   - textContent only, never innerHTML.
+//   - speaks exactly two channels: planner_propose and planner_requestRun.
+//   - sends only { request } and { proposalId }. Steps, tools and arguments
+//     never travel from this page to main.
+//   - a missing or refused channel keeps the panel quiet.
+(function () {
+  const METHODS = ['planner_propose', 'planner_requestRun'];
+
+  function api() {
+    const a = typeof window !== 'undefined' ? window.companiondesk : null;
+    if (!a || typeof a !== 'object') return null;
+    for (const m of METHODS) {
+      if (typeof a[m] !== 'function') return null;
+    }
+    return a;
+  }
+
+  function say(code) {
+    if (typeof window !== 'undefined' && typeof window.friendlyError === 'function') return window.friendlyError(code);
+    return 'Something went wrong.';
+  }
+
+  function el(tag, text, cls) {
+    const n = document.createElement(tag);
+    if (text !== undefined) n.textContent = text;
+    if (cls) n.className = cls;
+    return n;
+  }
+
+  function panelEl() {
+    let panel = document.getElementById('planner-panel');
+    if (!panel) {
+      panel = document.createElement('section');
+      panel.id = 'planner-panel';
+      panel.setAttribute('aria-label', 'Command bar');
+      document.body.appendChild(panel);
+    }
+    return panel;
+  }
+
+  function init() {
+    const a = api();
+    if (!a) return;
+    const panel = panelEl();
+    if (panel.querySelector('#planner-request')) return;
+
+    const heading = el('h2', 'Command bar');
+    panel.appendChild(heading);
+
+    const row = el('div');
+    const input = document.createElement('input');
+    input.id = 'planner-request';
+    input.type = 'text';
+    input.maxLength = 2000;
+    input.placeholder = 'For example: what is on my calendar this week';
+    input.setAttribute('aria-label', 'What should I do?');
+    const planBtn = el('button', 'Draft a plan');
+    planBtn.id = 'planner-plan';
+    planBtn.type = 'button';
+    row.appendChild(input);
+    row.appendChild(planBtn);
+    panel.appendChild(row);
+
+    const status = el('p');
+    status.id = 'planner-status';
+    status.setAttribute('role', 'status');
+    status.setAttribute('aria-live', 'polite');
+    panel.appendChild(status);
+
+    const card = el('div');
+    card.id = 'planner-card';
+    card.hidden = true;
+    panel.appendChild(card);
+
+    let busy = false;
+    let currentId = null;
+
+    function setBusy(b) {
+      busy = b;
+      planBtn.disabled = b;
+      const run = document.getElementById('planner-run');
+      if (run) run.disabled = b;
+    }
+
+    function clearCard() {
+      while (card.firstChild) card.removeChild(card.firstChild);
+      card.hidden = true;
+      currentId = null;
+    }
+
+    function renderProposal(reply) {
+      clearCard();
+      const p = reply.proposal;
+      card.hidden = false;
+      const title = el('h3', p.kind === 'clarify' ? 'A question before I can plan' : 'Proposed plan');
+      title.tabIndex = -1;
+      card.appendChild(title);
+      if (p.kind === 'clarify') {
+        card.appendChild(el('p', String(p.clarify || '')));
+        title.focus();
+        return;
+      }
+      if (p.summary) card.appendChild(el('p', String(p.summary)));
+      const list = document.createElement('ol');
+      for (const s of p.steps) {
+        const li = document.createElement('li');
+        const gated = s.needsApproval === true;
+        li.appendChild(el('strong', String(s.tool)));
+        li.appendChild(el('span', gated ? '  asks for your approval before it acts' : '  read only'));
+        if (s.why) li.appendChild(el('div', String(s.why), 'muted'));
+        let argText = '';
+        try { argText = JSON.stringify(s.args); } catch (e) { argText = ''; }
+        if (argText && argText !== '{}') li.appendChild(el('code', argText.length > 240 ? argText.slice(0, 240) + '\u2026' : argText));
+        list.appendChild(li);
+      }
+      card.appendChild(list);
+      card.appendChild(el('p', 'This is only a draft. Nothing has run.', 'muted'));
+      if (typeof reply.proposalId === 'string') {
+        currentId = reply.proposalId;
+        const run = el('button', 'Run this plan\u2026');
+        run.id = 'planner-run';
+        run.type = 'button';
+        run.addEventListener('click', onRun);
+        card.appendChild(run);
+      }
+      title.focus();
+    }
+
+    async function onPlan() {
+      if (busy) return;
+      const request = input.value.trim();
+      if (!request) { status.textContent = say('request_empty'); input.focus(); return; }
+      setBusy(true);
+      clearCard();
+      status.textContent = 'Drafting a plan with the local model\u2026';
+      try {
+        const reply = await a.planner_propose({ request });
+        if (!reply || reply.ok !== true || !reply.proposal) {
+          status.textContent = say(reply && reply.reason);
+        } else {
+          status.textContent = reply.proposal.kind === 'clarify' ? '' : 'Plan ready. Read it, then choose whether to run it.';
+          renderProposal(reply);
+        }
+      } catch (e) {
+        status.textContent = say('planner_unavailable');
+      } finally {
+        setBusy(false);
+      }
+    }
+
+    async function onRun() {
+      if (busy || !currentId) return;
+      setBusy(true);
+      status.textContent = 'Waiting for your answer in the confirmation window\u2026';
+      try {
+        const reply = await a.planner_requestRun({ proposalId: currentId });
+        if (reply && reply.ok === true) {
+          status.textContent = 'Started. Progress and any approvals appear in the activity panel.';
+          clearCard();
+        } else {
+          status.textContent = say(reply && reply.reason);
+          if (reply && reply.reason === 'proposal_unknown') clearCard();
+        }
+      } catch (e) {
+        status.textContent = say('run_failed');
+      } finally {
+        setBusy(false);
+      }
+    }
+
+    planBtn.addEventListener('click', onPlan);
+    input.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); onPlan(); } });
+  }
+
+  if (typeof document !== 'undefined') {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+    else init();
+  }
+})();

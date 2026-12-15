@@ -6,11 +6,12 @@ Owner decision D1-LIFT (Ninad, 11 Dec 2026, "approved for all"): model-planned r
 - `src/agent-planner-model.js`: local-only Ollama adapter (never the cloud path), temperature 0, cancel support, fixed error codes.
 - `src/planner-surface.js`: `planner:propose` (request in, plan to read out, plus a `proposalId` for kept plans) and `planner:requestRun` (id only). One in flight each, strict payloads, JSON-safe replies.
 - `src/proposal-run-entry.js`: second run entry. Proposals live in main (bounded, expiring, single use). The run starts only after a NATIVE dialog the renderer cannot click (Cancel is the default). Durable `run.request` entry is written BEFORE `driver.run()`. `needsApproval` comes from the registry, never from the plan. Read-only tools get a 10-minute grant from the confirmation; anything above read-only still pauses for its own approval dialog.
+- `renderer/planner-panel.js`: the command bar. Type a request, read the drafted plan, then "Run this plan..." opens the native confirmation. Text only (no innerHTML), two channels, friendly wording for every refusal code in `renderer/errors.js`, 9 tests.
 - Executors: only `calendar_upcoming` (read-only) can execute today. The planner is shown that list only (`createRunnableRegistryView`).
 - Guards updated for D1-LIFT: `gate2-run-driver` and `gate2-scheduling-enable` now require that `agentRunEntry.requestRun(` has no call site and that exactly one `requestRun(` call site exists in main, the proposal entry.
 - Found and fixed along the way: a duplicate `let` in main.js and a wrong-scope declaration both compiled cleanly; added compile and scope guards.
 - Known gap: a sensitive step is offered for approval even when its tool has no standing grant, then denied. Safe (nothing runs) but a poor experience; preflight the grant before the plan dialog.
-- Tests: 2,219 pass on Linux (baseline 2,154). Not run in Electron, on a Mac or against a real model.
+- Tests: 2,228 pass on Linux (baseline 2,154). Not run in Electron, on a Mac or against a real model.
 
 ## Lane 68bc: M9 release readiness consolidated (30 Nov 2026)
 
