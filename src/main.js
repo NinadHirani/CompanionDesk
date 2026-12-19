@@ -55,6 +55,9 @@ const { createPlanner } = require('./agent-planner');
 const { createLocalPlannerModel } = require('./agent-planner-model');
 const { createPlannerSurface } = require('./planner-surface');
 const { createProposalRunEntry, createRunnableRegistryView } = require('./proposal-run-entry');
+const { createAwaitStep } = require('./async-step-guard');
+const { lazyExecutor } = require('./planner-executors');
+const { formatStepOutput } = require('./run-output');
 const nodeCrypto = require('crypto');
 const { createApprovalDesk } = require('./approval');
 const { createEmergencyStop } = require('./emergency-stop');
@@ -285,6 +288,8 @@ let plannerSurface = null;
 // Declared at module level on purpose: it is assigned during agent start-up
 // and read by the planner IPC handlers, which live in another scope.
 let proposalRunEntry = null;
+let plannerRunDriver = null;
+let plannerOrchestrator = null;
 // Main-owned notification display store (blueprint 3j.3): separate from the
 // persisted desk, in-memory only, no read semantics. The renderer reads it
 // through the existing notifications:read channel and can never write it.
@@ -338,7 +343,15 @@ async function planConfirmPresenter(prompt) {
 // Writing tools join one at a time, each with its own tests and its own
 // per-step approval.
 const PLANNER_EXECUTORS = {
-  calendar_upcoming: () => calendarUpcomingRun({ service: CAL, db, todayIso: todayIso() }),
+  [CALENDAR_UPCOMING_DEF.name]: () => calendarUpcomingRun({ service: CAL, db, todayIso: todayIso() }),
+  // The instances below are looked up when a plan is built (they can be
+  // rebuilt, for example when the output folder changes). Sensitive ones
+  // (reminders, file access, file writes) still pause for their own native
+  // approval per call; none of them has a standing grant.
+  [SCHEDULING_TOOL_DEFINITION.name]: lazyExecutor(() => agentScheduling),
+  [FILE_ACCESS_TOOL_DEFINITION.name]: lazyExecutor(() => agentFileAccess),
+  [FILE_OUTPUT_TOOL_DEFINITION.name]: lazyExecutor(() => agentFileOutput),
+  [CONNECTORS_TOOL_DEFINITION.name]: lazyExecutor(() => agentConnectors),
 };
 const notificationsDisplay = createNotificationsDisplayStore();
 const displayDelivery = createDisplayDelivery({
@@ -722,6 +735,7 @@ async function init() {
       // gate's definition, enabled 26 Nov 2026); nothing in this build
       // starts a run, so no step can execute.
       agentRunDriver = createRunDriver({
+        awaitStep: createAwaitStep({ timeoutMs: 60000 }),
         orchestrator: stack.orchestrator,
         persistence: stack.persistence,
         notifications: stack.notifications,
@@ -749,6 +763,8 @@ async function init() {
       // Operator-core G1.2 (D1-LIFT): the second, native-confirmed run
       // entry for model-planned runs. Same driver, same durable audit
       // (intent entry BEFORE the run), kind always 'user'.
+      plannerRunDriver = agentRunDriver;
+      plannerOrchestrator = stack.orchestrator;
       proposalRunEntry = createProposalRunEntry({
         driver: agentRunDriver,
         audit: stack.persistence.durableAudit(),
@@ -1536,9 +1552,25 @@ app.whenReady().then(async () => {
       },
       remember: (p) => (proposalRunEntry ? proposalRunEntry.remember(p) : { ok: false, reason: 'run_unavailable' }),
       requestRun: (r) => (proposalRunEntry ? proposalRunEntry.requestRun(r) : { ok: false, reason: 'run_unavailable' }),
+      getStatus: (runId) => {
+        if (!plannerRunDriver || !plannerOrchestrator) return { ok: false, reason: 'status_unavailable' };
+        const run = plannerOrchestrator.getRun(runId);
+        if (!run) return { ok: false, reason: 'run_unknown' };
+        const results = plannerRunDriver.results(runId) || [];
+        return {
+          ok: true,
+          status: {
+            state: String(run.state),
+            stepsDone: Number.isInteger(run.stepIndex) ? run.stepIndex : 0,
+            stepsTotal: Array.isArray(run.steps) ? run.steps.length : 0,
+            output: results.map((r) => ({ stepId: r.stepId, tool: r.tool, ok: r.ok === true, text: formatStepOutput(r).text })),
+          },
+        };
+      },
     });
     ipcMain.handle('planner:propose', plannerSurface.handlers['planner:propose']);
     ipcMain.handle('planner:requestRun', plannerSurface.handlers['planner:requestRun']);
+    ipcMain.handle('planner:status', plannerSurface.handlers['planner:status']);
   } catch (e) {
     console.error('[agent] read-only surface unavailable:', e && e.message);
   }

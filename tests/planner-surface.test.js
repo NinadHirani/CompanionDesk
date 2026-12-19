@@ -7,8 +7,8 @@ const { createPlannerSurface } = require('../src/planner-surface');
 const okPlanner = (extra) => ({ propose: async () => ({ ok: true, proposal: Object.assign({ kind: 'plan', executable: false, steps: [] }, extra || {}) }) });
 const call = (s, p) => s.handlers['planner:propose'](p);
 
-test('exposes exactly two channels', () => {
-  assert.deepEqual(Object.keys(createPlannerSurface({ planner: okPlanner() }).handlers), ['planner:propose', 'planner:requestRun']);
+test('exposes exactly three channels', () => {
+  assert.deepEqual(Object.keys(createPlannerSurface({ planner: okPlanner() }).handlers), ['planner:propose', 'planner:requestRun', 'planner:status']);
 });
 
 test('valid request returns a JSON-safe, non-executable proposal', async () => {
@@ -123,6 +123,26 @@ test('requestRun fails closed: unavailable, refused, throwing, and one at a time
   assert.equal((await first).ok, true);
 });
 
+const status = (s, p) => s.handlers['planner:status'](p);
+
+test('status: strict payload, read-only, sanitized, typed failures', async () => {
+  const seen = [];
+  const s = createPlannerSurface({ planner: okPlanner(), getStatus: async (id) => { seen.push(id); return { ok: true, status: { state: 'completed', stepsDone: 1, stepsTotal: 1, output: [{ stepId: 'a', tool: 't', ok: true, text: 'hi' }], fn: () => 1 } }; } });
+  const r = await status(s, { runId: 'run-1' });
+  assert.equal(r.ok, true);
+  assert.equal(r.status.state, 'completed');
+  assert.equal('fn' in r.status, false);
+  assert.deepEqual(seen, ['run-1']);
+  for (const bad of [undefined, null, 'x', [], {}, { runId: 5 }, { runId: 'a', extra: 1 }, { id: 'a' }, { runId: 'x'.repeat(129) }]) {
+    assert.deepEqual(await status(s, bad), { ok: false, reason: 'invalid_payload' });
+  }
+  assert.deepEqual(await status(createPlannerSurface({ planner: okPlanner() }), { runId: 'a' }), { ok: false, reason: 'status_unavailable' });
+  const unknown = createPlannerSurface({ planner: okPlanner(), getStatus: async () => ({ ok: false, reason: 'run_unknown', detail: 'x' }) });
+  assert.deepEqual(await status(unknown, { runId: 'a' }), { ok: false, reason: 'run_unknown' });
+  const boom = createPlannerSurface({ planner: okPlanner(), getStatus: async () => { throw new Error('token=SECRET'); } });
+  assert.deepEqual(await status(boom, { runId: 'a' }), { ok: false, reason: 'status_failed' });
+});
+
 // ---- Integration with the REAL tool definitions and the real main.js ----
 const vm = require('node:vm');
 const path = require('node:path');
@@ -156,11 +176,12 @@ test('main.js compiles and registers planner:propose exactly once', () => {
   assert.doesNotThrow(() => new vm.Script('(function (exports, require, module, __filename, __dirname) {' + src + '\n})', { filename: 'main.js' }));
   assert.equal(src.split("ipcMain.handle('planner:propose'").length - 1, 1);
   assert.equal(src.split("ipcMain.handle('planner:requestRun'").length - 1, 1);
+  assert.equal(src.split("ipcMain.handle('planner:status'").length - 1, 1);
 });
 
 test('main.js declares every planner-run variable once, at module level (scope guard)', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'utf8');
-  for (const name of ['proposalRunEntry', 'plannerSurface', 'agentRegistry']) {
+  for (const name of ['proposalRunEntry', 'plannerSurface', 'agentRegistry', 'plannerRunDriver', 'plannerOrchestrator']) {
     const decls = src.split('\n').filter((l) => new RegExp('^\\s*let ' + name + '\\b').test(l));
     assert.equal(decls.length, 1, name + ' must be declared exactly once');
     assert.match(decls[0], new RegExp('^let ' + name + '\\b'), name + ' must be declared at module level (column 0)');

@@ -121,6 +121,7 @@ const IPC_CHANNELS = Object.freeze([
   // display data; cannot start, approve or advance a run).
   'planner:propose',
   'planner:requestRun',
+  'planner:status',
 
   'status:get',
   'runs:get',

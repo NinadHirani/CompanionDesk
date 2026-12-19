@@ -22,6 +22,7 @@ const { CALENDAR_UPCOMING_DEF, calendarUpcomingRun } = require('../src/agent-too
 const { createPlanner } = require('../src/agent-planner');
 const { createPlannerSurface } = require('../src/planner-surface');
 const { createProposalRunEntry } = require('../src/proposal-run-entry');
+const { formatStepOutput } = require('../src/run-output');
 
 const NOW = 1_800_000_000_000;
 
@@ -43,7 +44,7 @@ async function world(extra) {
   const orch = createOrchestrator({ engine, approvals, emergencyStop: stop, audit: p.durableAudit(), clock });
   const parked = [];
   const driver = createRunDriver({ orchestrator: orch, persistence: p, notifications, registry, clock, randomHex: () => 'abc123', onAwaitingApproval: (i) => parked.push(i) });
-  return { db, registry, audit, engine, stop, p, driver, parked };
+  return { db, registry, audit, engine, stop, p, driver, parked, orch };
 }
 
 const FAKE_CAL = { upcoming: () => ({ ok: true, occurrences: [{ title: 'Standup', date: '2026-12-12', time: '09:00', allDay: false }], unsupportedCount: 0, calendars: ['work'] }) };
@@ -56,7 +57,13 @@ function loop(w, executors, modelText, confirmAnswer) {
     now: () => NOW, randomHex: () => 'deadbeef', grantTool: (a) => w.engine.grantTool(a),
   });
   const planner = createPlanner({ registry: w.registry, model: async () => modelText });
-  const surface = createPlannerSurface({ planner, remember: (p) => entry.remember(p), requestRun: (r) => entry.requestRun(r) });
+  const getStatus = (runId) => {
+    const run = w.orch.getRun(runId);
+    if (!run) return { ok: false, reason: 'run_unknown' };
+    const results = w.driver.results(runId) || [];
+    return { ok: true, status: { state: String(run.state), stepsDone: run.stepIndex, stepsTotal: run.steps.length, output: results.map((r) => ({ stepId: r.stepId, tool: r.tool, ok: r.ok === true, text: formatStepOutput(r).text })) } };
+  };
+  const surface = createPlannerSurface({ planner, remember: (p) => entry.remember(p), requestRun: (r) => entry.requestRun(r), getStatus });
   return { entry, surface, prompts };
 }
 
@@ -150,4 +157,39 @@ test('a hostile plan never reaches a run', async () => {
   assert.equal(planned.ok, false);
   assert.equal(w.p.listRuns().length, 0);
   assert.equal(l.prompts.length, 0);
+});
+
+
+test('the person can read what the run produced (calendar events as text)', async () => {
+  const w = await world();
+  const l = loop(w, { calendar_upcoming: () => calendarUpcomingRun({ service: FAKE_CAL, db: null, todayIso: '2026-12-11' }) }, CAL_PLAN, true);
+  const planned = await l.surface.handlers['planner:propose']({ request: 'what is on my calendar' });
+  const started = await l.surface.handlers['planner:requestRun']({ proposalId: planned.proposalId });
+  const st = await l.surface.handlers['planner:status']({ runId: started.runId });
+  assert.equal(st.ok, true);
+  assert.equal(st.status.state, 'completed');
+  assert.equal(st.status.stepsDone, 1);
+  assert.equal(st.status.output[0].text, '2026-12-12 09:00  Standup');
+  // Step arguments and approval details never travel through status.
+  assert.equal(JSON.stringify(st).includes('days'), false);
+});
+
+const ASYNC_READ = { name: 'web_read', description: 'Read a web page (async fixture)', capability: 'read_only', schema: { properties: { q: { type: 'string', maxLength: 40 } } } };
+
+test('an async tool runs through the same loop and its output appears', async () => {
+  const w = await world([ASYNC_READ]);
+  const plan = JSON.stringify({ summary: 'Look it up', steps: [{ tool: 'web_read', args: { q: 'weather' }, why: 'look up' }], clarify: null });
+  const l = loop(w, { web_read: () => async (a) => ({ ok: true, summary: 'read', answer: 'Sunny ' + a.q }) }, plan, true);
+  const planned = await l.surface.handlers['planner:propose']({ request: 'weather' });
+  const started = await l.surface.handlers['planner:requestRun']({ proposalId: planned.proposalId });
+  assert.equal(started.ok, true);
+  let st;
+  for (let i = 0; i < 50; i++) {
+    st = await l.surface.handlers['planner:status']({ runId: started.runId });
+    if (st.status.state === 'completed') break;
+    await new Promise((r) => setImmediate(r));
+  }
+  assert.equal(st.status.state, 'completed');
+  assert.match(st.status.output[0].text, /Sunny weather/);
+  assert.equal(w.p.listRuns()[0].status, 'succeeded');
 });

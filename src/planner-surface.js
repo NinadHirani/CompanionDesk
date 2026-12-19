@@ -17,6 +17,10 @@
 //        arguments. Main re-validates the stored plan and asks the user in
 //        a native dialog the renderer cannot click (decision D1-LIFT,
 //        11 Dec 2026). Nothing runs without that click.
+//   planner:status { runId: string }
+//     -> { ok: true, status } | { ok: false, reason }
+//        Read-only. What the run is doing and what it produced, as bounded
+//        display text. Step arguments and approval details never travel.
 //
 // What it keeps:
 //   - Strict payload: a plain object with exactly one string field, request.
@@ -41,7 +45,7 @@
     return p === Object.prototype || p === null;
   }
 
-  function createPlannerSurface({ planner, remember, requestRun, timeoutMs = DEFAULT_TIMEOUT_MS, setTimer = setTimeout, clearTimer = clearTimeout } = {}) {
+  function createPlannerSurface({ planner, remember, requestRun, getStatus, timeoutMs = DEFAULT_TIMEOUT_MS, setTimer = setTimeout, clearTimer = clearTimeout } = {}) {
     const limit = Number.isInteger(timeoutMs) && timeoutMs > 0 && timeoutMs <= MAX_TIMEOUT_MS ? timeoutMs : DEFAULT_TIMEOUT_MS;
     let inFlight = false;
     let runInFlight = false;
@@ -94,6 +98,19 @@
           runInFlight = false;
         }
       },
+    };
+    handlers['planner:status'] = async (payload) => {
+      if (typeof getStatus !== 'function') return { ok: false, reason: 'status_unavailable' };
+      if (!isPlain(payload)) return { ok: false, reason: 'invalid_payload' };
+      const keys = Object.keys(payload);
+      if (keys.length !== 1 || keys[0] !== 'runId' || typeof payload.runId !== 'string' || payload.runId.length > 128) return { ok: false, reason: 'invalid_payload' };
+      try {
+        const st = await getStatus(payload.runId);
+        if (!st || st.ok !== true || !st.status) return { ok: false, reason: st && typeof st.reason === 'string' ? st.reason.slice(0, 40) : 'status_failed' };
+        return { ok: true, status: JSON.parse(JSON.stringify(st.status)) };
+      } catch (e) {
+        return { ok: false, reason: 'status_failed' };
+      }
     };
     return { handlers };
   }

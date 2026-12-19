@@ -117,6 +117,7 @@ const IPC_CHANNELS = [
   // display data; cannot start, approve or advance a run).
   'planner:propose',
   'planner:requestRun',
+  'planner:status',
 
   'status:get',
   'runs:get',

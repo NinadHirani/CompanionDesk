@@ -37,6 +37,14 @@
       "reason": "Agent runtime / tool layer (second run entry: native-confirmed model plans, decision D1-LIFT; desktop agent surface): desktop-only."
     },
     {
+      "file": "run-output.js",
+      "reason": "Agent runtime / tool layer (formats step results for the command bar; fed by main-only run data): desktop-only."
+    },
+    {
+      "file": "planner-executors.js",
+      "reason": "Agent runtime / tool layer (executor helpers for the proposal run entry): desktop-only."
+    },
+    {
       "file": "planner-surface.js",
       "reason": "Agent runtime / tool layer (IPC surface for the proposal-only planner; desktop agent surface): desktop-only."
     },
