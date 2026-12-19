@@ -63,11 +63,20 @@ const TERMINAL_STATUS = { completed: 'succeeded', aborted: 'aborted' };
     return v !== null && typeof v === 'object' && !Array.isArray(v);
   }
 
-  function createRunDriver({ orchestrator, persistence, notifications, registry, clock, randomHex, onAwaitingApproval } = {}) {
+  function createRunDriver({ orchestrator, persistence, notifications, registry, clock, randomHex, onAwaitingApproval, awaitStep } = {}) {
     // Stage C (28 Nov 2026): the optional out-of-renderer approval hook
     // (decision D2). Fire-and-forget, after every transition side effect:
     // its failure never changes a run outcome. Omitted (the default) the
     // driver behaves exactly as Stage A specified.
+    // Async tools (operator core, 12 Dec 2026): a step may return a promise.
+    // The orchestrator parks the run in_flight; the driver awaits the
+    // outcome through this injected function (main supplies one with a
+    // timeout) and hands it back through orchestrator.settle(). The default
+    // has no timeout and exists for tests and pure callers.
+    const waitForStep = typeof awaitStep === 'function'
+      ? awaitStep
+      : (pending) => Promise.resolve(pending).then((value) => ({ value }), (err) => ({ threw: err || new Error('step_rejected') }));
+    const MAX_ASYNC_HOPS = 64;
     for (const name of ['startRun', 'step', 'resume', 'getRun']) {
       if (!orchestrator || typeof orchestrator[name] !== 'function') {
         throw new TypeError('run driver needs an orchestrator with ' + name);
@@ -206,6 +215,7 @@ const TERMINAL_STATUS = { completed: 'succeeded', aborted: 'aborted' };
         }
         if (r.state === 'completed') return { terminal: 'completed' };
         if (r.state === 'paused_stop' || r.state === 'awaiting_approval') return { paused: r.state };
+        if (r.state === 'in_flight') return { inflight: { pending: r.pending, stepId: r.stepId } };
         if (r.state === 'running') continue;
         return { error: 'step_state_invalid' };
       }
@@ -259,6 +269,47 @@ const TERMINAL_STATUS = { completed: 'succeeded', aborted: 'aborted' };
       return report;
     }
 
+    // Await an in-flight async step, settle it, and keep driving until the
+    // next stop. Never throws and never rejects: every failure becomes a
+    // recorded outcome. A late result after a timeout is refused by the
+    // orchestrator (not_in_flight), never applied twice.
+    async function settleLoop(runId, planLen, driven, report) {
+      let cur = driven;
+      let hops = 0;
+      while (cur && cur.inflight && hops < MAX_ASYNC_HOPS) {
+        hops += 1;
+        let outcome;
+        try {
+          outcome = await waitForStep(cur.inflight.pending);
+        } catch (err) {
+          outcome = { threw: err || new Error('step_rejected') };
+        }
+        if (!outcome || typeof outcome !== 'object') outcome = { threw: new Error('step_outcome_invalid') };
+        let st;
+        try {
+          st = orchestrator.settle(runId, outcome);
+        } catch (err) {
+          cur = { error: 'settle_error' };
+          break;
+        }
+        if (!st || typeof st !== 'object') { cur = { error: 'settle_invalid' }; break; }
+        if (st.ok === false) {
+          cur = st.state === 'aborted' ? { terminal: 'aborted' } : { error: String(st.reason || 'settle_refused') };
+          break;
+        }
+        cur = driveToStop(runId, planLen);
+      }
+      if (cur && cur.inflight) cur = { stopped: 'async_hop_guard' };
+      return finishPass(runId, cur || { error: 'unknown' }, report);
+    }
+
+    // First pass met an async step: return now with a completion promise.
+    function startAsync(runId, planLen, driven, report) {
+      const initial = Object.assign({}, report, { state: 'in_flight' });
+      initial.completion = settleLoop(runId, planLen, driven, report);
+      return initial;
+    }
+
     function run({ goal, plan, kind, runId } = {}) {
       const pre = preValidate({ goal, plan, kind, runId });
       if (!pre.ok) return { ok: false, reason: pre.reason };
@@ -295,6 +346,7 @@ const TERMINAL_STATUS = { completed: 'succeeded', aborted: 'aborted' };
         report.ledgerStartReason = 'persist_error';
       }
       const driven = driveToStop(id, plan.length);
+      if (driven.inflight) return startAsync(id, plan.length, driven, report);
       return finishPass(id, driven, report);
     }
 
@@ -323,12 +375,22 @@ const TERMINAL_STATUS = { completed: 'succeeded', aborted: 'aborted' };
         saved: false,
       };
       const driven = driveToStop(runId, planLen);
+      if (driven.inflight) return startAsync(runId, planLen, driven, report);
       return finishPass(runId, driven, report);
+    }
+
+    // In-memory step output for display (never persisted). null when the
+    // orchestrator keeps none or the run is unknown.
+    function results(runId) {
+      if (typeof runId !== 'string' || !RUN_ID_RE.test(runId)) return null;
+      if (typeof orchestrator.getResults !== 'function') return null;
+      try { return orchestrator.getResults(runId); } catch (err) { return null; }
     }
 
     return {
       run,
       resume,
+      results,
       kinds: KINDS.slice(),
       maxPlanSteps: MAX_PLAN_STEPS,
     };

@@ -54,13 +54,13 @@ test('a valid read-only plan becomes a non-executable proposal', () => {
   for (const s of p.steps) assert.equal(typeof s.run, 'undefined');
 });
 
-test('write and sensitive steps are flagged as needing approval', () => {
+test('only sensitive or critical steps are flagged as needing approval (policy engine rule)', () => {
   const r = parseProposal(plan([
     { tool: 'note_create', args: { title: 'Plan' }, why: 'save' },
     { tool: 'file_write', args: { path: '/tmp/a' }, why: 'export' },
   ]), makeRegistry());
   assert.equal(r.ok, true);
-  assert.deepEqual(r.proposal.steps.map((s) => s.needsApproval), [true, true]);
+  assert.deepEqual(r.proposal.steps.map((s) => s.needsApproval), [false, true]);
   assert.deepEqual(r.proposal.steps.map((s) => s.id), ['s1', 's2']);
 });
 

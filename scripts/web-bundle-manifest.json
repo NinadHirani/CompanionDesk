@@ -45,6 +45,10 @@
       "reason": "Agent runtime / tool layer (local-model adapter for the proposal-only planner; desktop agent surface): desktop-only."
     },
     {
+      "file": "async-step-guard.js",
+      "reason": "Agent runtime / tool layer (timeout wrapper for async run steps; main wires it into the run driver): desktop-only."
+    },
+    {
       "file": "agent-planner.js",
       "reason": "Agent runtime / tool layer (proposal-only planner over the tool registry; desktop agent surface): desktop-only."
     },

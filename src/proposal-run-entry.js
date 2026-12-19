@@ -15,6 +15,9 @@
 //   - Audit first: a durable user-intent entry (action run.request, source
 //     proposal_dialog) is appended BEFORE driver.run(). If the append fails,
 //     nothing starts.
+//   - Approval levels follow the policy engine exactly: sensitive or
+//     critical tools need a fresh one-time approval per call; everything
+//     else runs on the grant the user's confirmation creates.
 //   - The driver still enforces everything it enforced: registry existence,
 //     capability, args schema, policy, per-step approvals (the Stage C
 //     native dialog), emergency stop. Kind is always 'user'.
@@ -57,7 +60,8 @@
     const lines = steps.map((s, i) => {
       let a;
       try { a = JSON.stringify(s.args); } catch (e) { a = '(unprintable)'; }
-      return (i + 1) + '. ' + bounded(s.tool, MAX_FIELD) + ' [' + bounded(s.capability, 40) + (s.needsApproval ? ', asks again before it acts' : ', read only') + ']' +
+      const note = s.needsApproval ? ', asks again before it acts' : (s.capability === 'read_only' ? ', read only' : ', small reversible change');
+      return (i + 1) + '. ' + bounded(s.tool, MAX_FIELD) + ' [' + bounded(s.capability, 40) + note + ']' +
         (a && a !== '{}' ? ' ' + bounded(a, MAX_ARGS_CHARS) : '');
     });
     return {
@@ -124,11 +128,11 @@
         // approval dialog before it can act (the orchestrator's existing
         // needsApproval gate). The proposal's own flag is never trusted:
         // this value comes from the registry definition.
-        const needsApproval = def.capability !== 'read_only';
+        const needsApproval = def.capability === 'sensitive' || def.critical === true;
         plan.push(needsApproval
           ? { id: s.id, tool: s.tool, args: JSON.parse(JSON.stringify(s.args)), run, needsApproval: true }
           : { id: s.id, tool: s.tool, args: JSON.parse(JSON.stringify(s.args)), run });
-        view.push({ tool: s.tool, capability: def.capability, needsApproval: def.capability !== 'read_only', args: s.args });
+        view.push({ tool: s.tool, capability: def.capability, needsApproval, args: s.args });
       }
       return { ok: true, plan, view };
     }
@@ -166,14 +170,16 @@
         } catch (e) { intent = null; }
         if (!intent || intent.ok !== true) return { ok: false, reason: 'intent_audit_failed' };
 
-        // The user just confirmed exactly these steps. For the READ-ONLY
-        // tools among them that confirmation is the short standing grant
-        // the policy engine needs. Anything above read-only gets no grant
-        // here: it still pauses for its own per-step approval dialog.
+        // The user just confirmed exactly these steps. For the tools among
+        // them that need no per-call approval (read-only and reversible
+        // writes, never sensitive or critical) that confirmation is the
+        // short standing grant the policy engine needs. Sensitive or
+        // critical tools get no grant here: they pause for their own
+        // per-step approval dialog, exactly as before.
         if (typeof grantTool === 'function') {
           const done = new Set();
           for (const v of built.view) {
-            if (v.capability !== 'read_only' || done.has(v.tool)) continue;
+            if (v.needsApproval || done.has(v.tool)) continue;
             let g = null;
             try { g = grantTool({ tool: v.tool, ttlMs: GRANT_TTL_MS }); } catch (e) { g = null; }
             if (!g || g.ok !== true) return { ok: false, reason: 'grant_failed' };

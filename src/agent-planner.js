@@ -178,9 +178,9 @@
         why,
         capability: def.capability,
         critical: def.critical === true,
-        // Everything above read_only needs the user's explicit approval
-        // before any future execution. This flag is information only.
-        needsApproval: def.capability !== 'read_only',
+        // Mirrors the policy engine: sensitive or critical tools need a
+        // fresh one-time approval per call. Information only.
+        needsApproval: def.capability === 'sensitive' || def.critical === true,
       });
     }
     return {

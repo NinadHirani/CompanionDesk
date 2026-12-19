@@ -41,6 +41,9 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   const MAX_STEPS = 64;
   const MAX_SUMMARY = 200;
+  // Rich step output kept IN MEMORY ONLY so the person can see what a run
+  // produced. Never written to the audit log or the ledger.
+  const MAX_DATA_BYTES = 32768;
   const MAX_GOAL = 200;
   const MAX_RUN_ID = 128;
   const MAX_STEP_ID = 64;
@@ -61,13 +64,34 @@
   // Observe: normalize one step result. Only { ok: boolean, summary? } shapes
   // and plain undefined/null (a void step) are interpretable; anything else
   // fails closed.
+  function boundedData(raw) {
+    const rest = {};
+    for (const k of Object.keys(raw)) {
+      if (k === 'ok' || k === 'summary') continue;
+      rest[k] = raw[k];
+    }
+    if (Object.keys(rest).length === 0) return null;
+    let text;
+    try { text = JSON.stringify(rest); } catch (e) { return null; }
+    if (typeof text !== 'string' || text.length > MAX_DATA_BYTES) return null;
+    try { return JSON.parse(text); } catch (e) { return null; }
+  }
+
   function observeResult(raw) {
-    if (raw === undefined || raw === null) return { ok: true, summary: null };
+    if (raw === undefined || raw === null) return { ok: true, summary: null, data: null };
     if (isPlainObject(raw) && typeof raw.ok === 'boolean') {
       const summary = typeof raw.summary === 'string' ? clip(raw.summary, MAX_SUMMARY) : null;
-      return { ok: raw.ok, summary };
+      return { ok: raw.ok, summary, data: boundedData(raw) };
     }
-    return { ok: false, summary: null, malformed: true };
+    return { ok: false, summary: null, malformed: true, data: null };
+  }
+
+  // The step result the engine hands back to callers never carries the
+  // rich data; that goes through getResults() only.
+  function publicResult(observed) {
+    const pub = Object.assign({}, observed);
+    delete pub.data;
+    return pub;
   }
 
   function planIssue(plan) {
@@ -195,6 +219,8 @@
         startedAt: now(),
         finishedAt: null,
         pendingApproval: null,
+        inflight: null,
+        results: {},
       };
       if (!audited('run.started', { run_id: runId, goal: shaped.goal, steps: shaped.plan.length }).ok) {
         return { ok: false, reason: 'audit_failed' };
@@ -273,6 +299,7 @@
       if (run.state === 'completed' || run.state === 'aborted') return { ok: false, reason: 'run_finished', state: run.state };
       if (run.state === 'paused_stop') return { ok: true, state: 'paused_stop', stepId: run.plan[run.stepIndex] ? run.plan[run.stepIndex].id : null };
       if (run.state === 'awaiting_approval') return { ok: true, state: 'awaiting_approval', stepId: run.pendingApproval ? run.pendingApproval.stepId : null };
+      if (run.state === 'in_flight') return { ok: true, state: 'in_flight', stepId: run.inflight ? run.inflight.stepId : null };
 
       if (run.stepIndex >= run.plan.length) {
         if (!finish(run, 'completed', 'run.completed', { run_id: run.runId })) return { ok: false, reason: 'audit_failed' };
@@ -330,14 +357,27 @@
       const attempt = (run.attempts[step.id] || 0) + 1;
       run.attempts[step.id] = attempt;
 
-      let observed = null;
+      let raw;
       let threw = null;
       try {
-        observed = observeResult(step.run(step.args));
+        raw = step.run(step.args);
       } catch (err) {
         threw = err;
-        observed = { ok: false, summary: null };
       }
+      // Async tools (network, files): the run parks in_flight. The driver
+      // awaits the promise and hands the outcome to settle(). Nothing about
+      // the audit ordering changes: step_started is already written.
+      if (!threw && raw && typeof raw.then === 'function') {
+        run.state = 'in_flight';
+        run.inflight = { stepId: step.id, attempt, settled: false };
+        return { ok: true, state: 'in_flight', stepId: step.id, pending: raw };
+      }
+      return commit(run, step, attempt, threw ? { ok: false, summary: null, data: null } : observeResult(raw), threw);
+    }
+
+    // Everything after the tool returned: verify, audit the outcome, then
+    // advance, retry, skip or abort. Shared by the sync path and settle().
+    function commit(run, step, attempt, observed, threw) {
       // Verify: the step's own check runs after the result normalizes; a
       // throwing verify is a failed verification, not a crash.
       if (observed.ok && step.verify) {
@@ -356,10 +396,11 @@
         return { ok: false, reason: 'audit_failed' };
       }
 
+      run.results[step.id] = { ok: observed.ok === true, summary: observed.summary, data: observed.ok ? observed.data : null };
       if (observed.ok) {
         run.stepIndex += 1;
         run.state = 'running';
-        return { ok: true, state: 'running', stepId: step.id, result: observed };
+        return { ok: true, state: 'running', stepId: step.id, result: publicResult(observed) };
       }
 
       if (attempt <= step.retries) {
@@ -370,7 +411,7 @@
           if (!pauseForApproval(run, step)) return { ok: false, reason: 'audit_failed' };
           return { ok: true, state: 'awaiting_approval', stepId: step.id, tool: step.tool, retrying: true };
         }
-        return { ok: true, state: 'running', stepId: step.id, retrying: true, result: observed };
+        return { ok: true, state: 'running', stepId: step.id, retrying: true, result: publicResult(observed) };
       }
 
       if (step.recovery === 'skip') {
@@ -383,14 +424,46 @@
       if (!finish(run, 'aborted', 'run.aborted', { run_id: run.runId, step_id: step.id, summary: observed.summary || 'step_failed' })) {
         return { ok: false, reason: 'audit_failed' };
       }
-      return { ok: false, state: 'aborted', stepId: step.id, result: observed };
+      return { ok: false, state: 'aborted', stepId: step.id, result: publicResult(observed) };
+    }
+
+    // Hand the outcome of an in-flight async step back to the engine. Only
+    // the driver calls this, once per in-flight step. A late or duplicate
+    // settle (for example after a timeout) is refused, never applied twice.
+    function settle(runId, outcome) {
+      const p = poisoned();
+      if (p) return p;
+      const run = runs.get(runId);
+      if (!run) return { ok: false, reason: 'run_unknown' };
+      if (run.state !== 'in_flight' || !run.inflight || run.inflight.settled) return { ok: false, reason: 'not_in_flight' };
+      const step = run.plan[run.stepIndex];
+      if (!step || step.id !== run.inflight.stepId) return { ok: false, reason: 'not_in_flight' };
+      const attempt = run.inflight.attempt;
+      run.inflight.settled = true;
+      run.inflight = null;
+      run.state = 'running';
+      const threw = outcome && outcome.threw ? outcome.threw : null;
+      const observed = threw ? { ok: false, summary: null, data: null } : observeResult(outcome ? outcome.value : undefined);
+      return commit(run, step, attempt, observed, threw);
+    }
+
+    // In-memory step output for display, in plan order. Never persisted.
+    function getResults(runId) {
+      const run = runs.get(runId);
+      if (!run) return null;
+      const out = [];
+      for (const st of run.plan) {
+        const r = run.results[st.id];
+        if (r) out.push({ stepId: st.id, tool: st.tool, ok: r.ok, summary: r.summary, data: r.data });
+      }
+      return out;
     }
 
     function activeRun() {
       return activeRunId ? getRun(activeRunId) : null;
     }
 
-    return { startRun, step, resume, getRun, activeRun };
+    return { startRun, step, resume, settle, getResults, getRun, activeRun };
   }
 
   return { createOrchestrator };

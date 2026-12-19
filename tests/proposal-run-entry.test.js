@@ -10,12 +10,14 @@ function registry() {
   const r = createRegistry();
   r.define({ name: 'cal_read', description: 'Read events', capability: 'read_only', schema: { properties: { days: { type: 'integer' } } } });
   r.define({ name: 'note_make', description: 'Make a note', capability: 'reversible_write', schema: { properties: { title: { type: 'string', required: true, maxLength: 60 } } } });
+  r.define({ name: 'file_put', description: 'Write a file', capability: 'sensitive', schema: { properties: { path: { type: 'string', required: true, maxLength: 80 } } } });
   r.define({ name: 'wipe', description: 'forbidden', capability: 'forbidden', schema: { properties: {} } });
   return r;
 }
 const proposal = (steps) => ({ kind: 'plan', executable: false, provenance: 'model_proposal', summary: 'Look at my week', clarify: null, steps });
 const calStep = (id, args) => ({ id, tool: 'cal_read', args: args || {}, why: 'x', capability: 'read_only', critical: false, needsApproval: false });
-const noteStep = (id) => ({ id, tool: 'note_make', args: { title: 'A' }, why: 'x', capability: 'reversible_write', critical: false, needsApproval: true });
+const noteStep = (id) => ({ id, tool: 'note_make', args: { title: 'A' }, why: 'x', capability: 'reversible_write', critical: false, needsApproval: false });
+const putStep = (id) => ({ id, tool: 'file_put', args: { path: '/tmp/a' }, why: 'x', capability: 'sensitive', critical: false, needsApproval: true });
 
 function rig(over) {
   over = over || {};
@@ -25,7 +27,7 @@ function rig(over) {
     driver: { run: (a) => { log.push('driver'); rig.lastRun = a; return ('runResult' in over) ? over.runResult : { ok: true, runId: 'run-1' }; } },
     audit: { append: (e) => { log.push('audit'); rig.lastAudit = e; if (over.auditThrows) throw new Error('x'); return ('auditResult' in over) ? over.auditResult : { ok: true }; } },
     registry: over.registry || registry(),
-    executors: over.executors || { cal_read: () => () => ({ ok: true }), note_make: () => () => ({ ok: true }) },
+    executors: over.executors || { cal_read: () => () => ({ ok: true }), note_make: () => () => ({ ok: true }), file_put: () => () => ({ ok: true }) },
     confirm: over.confirm || (async (p) => { log.push('confirm'); rig.lastPrompt = p; return true; }),
     now: () => clock,
     randomHex: () => { n++; return ('0000000' + n).slice(-8).replace(/./g, (c) => 'abcdef0123456789'[(Number(c) || 0) % 16]); },
@@ -119,17 +121,17 @@ test('a failed grant means no run', async () => {
   }
 });
 
-test('only read-only tools get a grant; writes still need their own approval', async () => {
+test('grants follow the policy engine: read-only and reversible get one, sensitive never does', async () => {
   const r = rig();
-  const id = r.entry.remember(proposal([calStep('s1'), noteStep('s2'), calStep('s3')])).proposalId;
+  const id = r.entry.remember(proposal([calStep('s1'), noteStep('s2'), putStep('s3'), calStep('s4')])).proposalId;
   await r.entry.requestRun({ proposalId: id });
-  assert.deepEqual(r.log.filter((x) => x.startsWith('grant')), ['grant:cal_read']);
-  assert.deepEqual(rig.lastRun.plan.map((p) => p.needsApproval === true), [false, true, false]);
+  assert.deepEqual(r.log.filter((x) => x.startsWith('grant')), ['grant:cal_read', 'grant:note_make']);
+  assert.deepEqual(rig.lastRun.plan.map((p) => p.needsApproval === true), [false, false, true, false]);
 });
 
 test('needsApproval comes from the registry, never from the proposal', async () => {
   const r = rig();
-  const lie = Object.assign(noteStep('s1'), { needsApproval: false, capability: 'read_only' });
+  const lie = Object.assign(putStep('s1'), { needsApproval: false, capability: 'read_only' });
   const id = r.entry.remember(proposal([lie])).proposalId;
   await r.entry.requestRun({ proposalId: id });
   assert.equal(rig.lastRun.plan[0].needsApproval, true);
@@ -137,7 +139,7 @@ test('needsApproval comes from the registry, never from the proposal', async () 
 
 test('a tool with no executor refuses before any dialog', async () => {
   const r = rig({ executors: { cal_read: () => () => ({ ok: true }) } });
-  const id = r.entry.remember(proposal([calStep('s1'), noteStep('s2')])).proposalId;
+  const id = r.entry.remember(proposal([calStep('s1'), putStep('s2')])).proposalId;
   assert.deepEqual(await r.entry.requestRun({ proposalId: id }), { ok: false, reason: 'no_executor' });
   assert.deepEqual(r.log, []);
   // An executors map with inherited keys is refused at construction.
@@ -189,11 +191,13 @@ test('the dialog copy lists steps, is bounded, and separates read-only from appr
   const p = buildPlanConfirmPrompt({ goal: 'g'.repeat(500), steps: [
     { tool: 'cal_read', capability: 'read_only', needsApproval: false, args: {} },
     { tool: 'note_make', capability: 'reversible_write', needsApproval: true, args: { title: 'x'.repeat(900) } },
+    { tool: 'tag_add', capability: 'reversible_write', needsApproval: false, args: {} },
   ] });
   assert.equal(p.buttons[1], 'Cancel');
   assert.ok(p.message.length <= 201);
   assert.match(p.detail, /1\. cal_read \[read_only, read only\]/);
   assert.match(p.detail, /2\. note_make \[reversible_write, asks again before it acts\]/);
+  assert.match(p.detail, /3\. tag_add \[reversible_write, small reversible change\]/);
   assert.ok(p.detail.length < 900);
 });
 
