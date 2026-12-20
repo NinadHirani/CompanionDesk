@@ -3,8 +3,8 @@
    nothing with timers and prefers-reduced-motion turns motion off cleanly. */
 
 .cd-character {
-  --cd-primary: #2dd4bf;
-  --cd-accent: #0f766e;
+  --cd-primary: #DB8867;
+  --cd-accent: #857E7A;
   --cd-tempo: 1.4s;
   display: flex;
   flex-direction: column;
