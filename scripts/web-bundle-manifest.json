@@ -213,6 +213,14 @@
       "reason": "Master Plan G5.6 automated Electron security config audit: desktop-only."
     },
     {
+      "file": "swift-helper-transport.js",
+      "reason": "Real Node child_process JSON-over-stdio transport for compiled macOS Swift helper: desktop-only."
+    },
+    {
+      "file": "operator-surface.js",
+      "reason": "Unified CompanionDesk 2.0 Operator IPC surface wired in main.js: desktop-only."
+    },
+    {
       "file": "agent-persistence.js",
       "reason": "Agent runtime / tool layer (desktop wiring over persistence, IPC and fs): desktop-only."
     },

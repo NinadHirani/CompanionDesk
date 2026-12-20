@@ -33,3 +33,5 @@ web/ai.js
 web/db.js
 dist/
 __pycache__/
+
+helpers/macos/companion-helper

@@ -45,16 +45,19 @@
       seq += 1;
       const req = Object.assign({ id: 'ax_' + seq, cmd }, payload);
 
+      let timer = null;
       try {
         const res = await Promise.race([
           transport.request(req),
-          new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), timeoutMs)),
+          new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('timeout')), timeoutMs); }),
         ]);
+        if (timer) clearTimeout(timer);
         if (res && res.reason === 'accessibility_permission_denied') {
           setPermissions({ accessibility: false });
         }
         return res || { ok: false, reason: 'empty_response' };
       } catch (err) {
+        if (timer) clearTimeout(timer);
         if (err && err.message === 'timeout') return { ok: false, reason: 'helper_timeout' };
         if (typeof transport.restart === 'function') {
           restarts += 1;

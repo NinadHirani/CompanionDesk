@@ -15,6 +15,7 @@
       <button data-view="grades">Grades</button>
       <button data-view="about">About me</button>
       <button data-view="workspace">Workspace</button>
+      <button data-view="operator">Operator</button>
     </nav>
     <button id="ai-status" class="status" type="button" aria-live="polite">Checking local model</button>
     <span class="spacer"></span>
@@ -292,6 +293,15 @@
     <div id="ws-connectors" class="card"></div>
   </main>
 
+  <main id="view-operator" class="narrow view" hidden aria-labelledby="op-h">
+    <div class="card-head">
+      <h2 id="op-h">Operator</h2>
+      <button id="op-refresh" class="primary" type="button">Refresh</button>
+    </div>
+    <p id="op-status" class="hint" role="status" aria-live="polite"></p>
+    <div id="op-body"></div>
+  </main>
+
   <main id="view-onboarding" class="narrow view" hidden>
     <section class="card">
       <p class="hint" id="ob-progress" role="status" aria-live="polite"></p>
@@ -327,6 +337,8 @@
   <script src="planner-panel.js"></script>
   <script src="../src/workspace-views.js"></script>
   <script src="workspace-panel.js"></script>
+  <script src="approval-center.js"></script>
+  <script src="operator-panel.js"></script>
   <script src="boot.js"></script>
 </body>
 </html>

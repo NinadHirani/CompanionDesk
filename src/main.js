@@ -58,6 +58,7 @@ const { createProposalRunEntry, createRunnableRegistryView } = require('./propos
 const { createAwaitStep } = require('./async-step-guard');
 const { lazyExecutor } = require('./planner-executors');
 const { formatStepOutput } = require('./run-output');
+const { createOperatorSurface } = require('./operator-surface');
 const { MAIL_DIGEST_DEF, createMailDigestTool, buildDigestPrompt } = require('./agent-tool-mail-digest');
 const nodeCrypto = require('crypto');
 const { createApprovalDesk } = require('./approval');
@@ -1589,6 +1590,27 @@ app.whenReady().then(async () => {
     ipcMain.handle('planner:propose', plannerSurface.handlers['planner:propose']);
     ipcMain.handle('planner:requestRun', plannerSurface.handlers['planner:requestRun']);
     ipcMain.handle('planner:status', plannerSurface.handlers['planner:status']);
+
+    const operatorSurface = createOperatorSurface({
+      getConnectorEntries: () => (workspaceConnectorCatalog ? workspaceConnectorCatalog.list() : []),
+      adaptersApi: connectorAdapters,
+      getAiStatus: () => (ai && typeof ai.status === 'function' ? ai.status() : Promise.resolve({ ollama: false })),
+      registry: agentRegistry,
+    });
+    ipcMain.handle('operator:overview', operatorSurface.handlers['operator:overview']);
+    ipcMain.handle('operator:listApps', operatorSurface.handlers['operator:listApps']);
+    ipcMain.handle('operator:launchApp', operatorSurface.handlers['operator:launchApp']);
+    ipcMain.handle('operator:killSwitch', operatorSurface.handlers['operator:killSwitch']);
+    ipcMain.handle('operator:approvalDecide', operatorSurface.handlers['operator:approvalDecide']);
+    ipcMain.handle('operator:filesSetRoot', operatorSurface.handlers['operator:filesSetRoot']);
+    ipcMain.handle('operator:filesSearch', operatorSurface.handlers['operator:filesSearch']);
+    ipcMain.handle('operator:filesPreview', operatorSurface.handlers['operator:filesPreview']);
+    ipcMain.handle('operator:filesApply', operatorSurface.handlers['operator:filesApply']);
+    ipcMain.handle('operator:filesUndo', operatorSurface.handlers['operator:filesUndo']);
+    ipcMain.handle('operator:webSearch', operatorSurface.handlers['operator:webSearch']);
+    ipcMain.handle('operator:shieldScan', operatorSurface.handlers['operator:shieldScan']);
+    ipcMain.handle('operator:scheduleCreate', operatorSurface.handlers['operator:scheduleCreate']);
+    ipcMain.handle('operator:schedulePause', operatorSurface.handlers['operator:schedulePause']);
   } catch (e) {
     console.error('[agent] read-only surface unavailable:', e && e.message);
   }

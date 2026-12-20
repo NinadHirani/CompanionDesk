@@ -39,10 +39,14 @@
       "renderer/**/*",
       "prompts/**/*",
       "build/icon.png",
+      "helpers/macos/companion-helper",
       "PRIVACY_POLICY.md",
       "TERMS.md",
       "LICENSE",
       "package.json"
+    ],
+    "asarUnpack": [
+      "helpers/macos/companion-helper"
     ],
     "mac": {
       "target": [
