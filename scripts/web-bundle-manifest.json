@@ -65,6 +65,14 @@
       "reason": "Agent runtime / tool layer (proposal-only planner over the tool registry; desktop agent surface): desktop-only."
     },
     {
+      "file": "reliability.js",
+      "reason": "Master Plan G7.1 shared reliability helper (backoff with jitter, circuit breaker, offline detector, read-only retry): desktop-only until web bundle explicitly opts in."
+    },
+    {
+      "file": "connector-governance.js",
+      "reason": "Master Plan G2.7 connector catalog status classifier (honest badges, contract-test gate): desktop-only until web bundle explicitly opts in."
+    },
+    {
       "file": "agent-persistence.js",
       "reason": "Agent runtime / tool layer (desktop wiring over persistence, IPC and fs): desktop-only."
     },
