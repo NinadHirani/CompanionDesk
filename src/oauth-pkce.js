@@ -93,6 +93,7 @@ function buildAuthorizeUrl({
 function createOAuthClient({
   clientConfig = null,
   sharedClientProvider = null,
+  relayUrl = null,
   fetchImpl = globalThis.fetch,
   vault = null,
   now = Date.now,
@@ -109,6 +110,9 @@ function createOAuthClient({
     if (typeof sharedClientProvider === 'function') {
       const shared = sharedClientProvider();
       if (shared && shared.clientId) return { source: 'shared', clientId: shared.clientId, clientSecret: shared.clientSecret || '' };
+    }
+    if (relayUrl && clientConfig && clientConfig.sharedClientId) {
+      return { source: 'relay', clientId: clientConfig.sharedClientId, clientSecret: '' };
     }
     return null;
   }
@@ -163,20 +167,29 @@ function createOAuthClient({
     const pending = activePending;
     activePending = null;
 
-    const body = new URLSearchParams({
-      grant_type: 'authorization_code',
-      code,
-      client_id: client.clientId,
-      redirect_uri: pending.redirectUri,
-      code_verifier: pending.verifier,
-    });
-    if (client.clientSecret) body.set('client_secret', client.clientSecret);
+    let res;
+    if (relayUrl && client.source === 'relay') {
+      res = await fetchImpl(relayUrl.replace(/\/+$/, '') + '/oauth/google/exchange', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code, redirect_uri: pending.redirectUri, code_verifier: pending.verifier }),
+      });
+    } else {
+      const body = new URLSearchParams({
+        grant_type: 'authorization_code',
+        code,
+        client_id: client.clientId,
+        redirect_uri: pending.redirectUri,
+        code_verifier: pending.verifier,
+      });
+      if (client.clientSecret) body.set('client_secret', client.clientSecret);
 
-    const res = await fetchImpl(tokenEndpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: body.toString(),
-    });
+      res = await fetchImpl(tokenEndpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: body.toString(),
+      });
+    }
     if (!res.ok) return { ok: false, reason: 'token_exchange_failed', status: res.status };
     const data = await res.json();
     if (!data || typeof data.access_token !== 'string') return { ok: false, reason: 'token_response_invalid' };

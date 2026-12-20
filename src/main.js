@@ -56,7 +56,7 @@ const { createLocalPlannerModel } = require('./agent-planner-model');
 const { createPlannerSurface } = require('./planner-surface');
 const { createProposalRunEntry, createRunnableRegistryView } = require('./proposal-run-entry');
 const { createAwaitStep } = require('./async-step-guard');
-const { lazyExecutor } = require('./planner-executors');
+const { lazyExecutor, createOperatorExecutors } = require('./planner-executors');
 const { formatStepOutput } = require('./run-output');
 const { createOperatorSurface } = require('./operator-surface');
 const { evaluateSetupRequirements, handleInstallComplete, MAC_SETTINGS_URLS } = require('./first-run-gate');
@@ -1616,6 +1616,23 @@ app.whenReady().then(async () => {
     ipcMain.handle('operator:scheduleCreate', operatorSurface.handlers['operator:scheduleCreate']);
     ipcMain.handle('operator:schedulePause', operatorSurface.handlers['operator:schedulePause']);
     ipcMain.handle('operator:nativeApp', operatorSurface.handlers['operator:nativeApp']);
+    ipcMain.handle('operator:vaultSetup', operatorSurface.handlers['operator:vaultSetup']);
+    ipcMain.handle('operator:vaultUnlock', operatorSurface.handlers['operator:vaultUnlock']);
+    ipcMain.handle('operator:vaultLock', operatorSurface.handlers['operator:vaultLock']);
+    ipcMain.handle('operator:vaultSetCred', operatorSurface.handlers['operator:vaultSetCred']);
+    ipcMain.handle('operator:vaultWipe', operatorSurface.handlers['operator:vaultWipe']);
+    ipcMain.handle('operator:syncPair', operatorSurface.handlers['operator:syncPair']);
+    ipcMain.handle('operator:syncRevoke', operatorSurface.handlers['operator:syncRevoke']);
+    ipcMain.handle('operator:briefingNow', operatorSurface.handlers['operator:briefingNow']);
+    ipcMain.handle('operator:timelineResolve', operatorSurface.handlers['operator:timelineResolve']);
+    ipcMain.handle('operator:steerRevise', operatorSurface.handlers['operator:steerRevise']);
+
+    // Register zero-config operator executors cleanly onto PLANNER_EXECUTORS
+    Object.assign(PLANNER_EXECUTORS, createOperatorExecutors({
+      zeroKeySearch: operatorSurface.zeroKeySearch,
+      nativeApps: operatorSurface.nativeApps,
+      getFilesService: operatorSurface.getFilesService,
+    }));
 
     // Best-effort auto-install Chrome/Edge native messaging manifest on macOS
     try {

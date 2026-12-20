@@ -1,22 +1,24 @@
 'use strict';
 
-// CompanionDesk 2.0 — Unified Operator Surface (IPC handlers for main.js).
-// Wires the L-verified Phase 0–7 modules cleanly into the live desktop app:
-//   - Real compiled macOS Swift helper (app discovery & launch)
-//   - Operator safety (sensitive-app blocklist, scripting allowlist, kill switch)
-//   - Connector governance (honest status badges for all ~94 catalog adapters)
+// CompanionDesk 2.0 — Unified Operator Surface (Phases A–D wired).
+// Wires all L-verified modules into live IPC handlers for main.js:
+//   - Swift helper (app discovery, launch, Touch ID)
+//   - Operator safety (sensitive blocklist, allowlist, kill switch)
+//   - Connector governance (honest status badges across ~94 catalog adapters)
 //   - Approval Center (single-use T0–T3 approvals, edit-before-approve)
-//   - Run Timeline (history & crash recovery status)
-//   - Opt-in read-only scheduled runs (D-S2)
-//   - Scoped local files (search, dry-run preview, apply, undo)
-//   - Live web search (Brave / SearXNG with honest offline/key-missing state)
-//   - Ollama M1 8 GB / 16 GB hardware profile
-//   - Model-context secret scanner
+//   - Run Timeline & Crash Recovery + Interrupt/Steer
+//   - Scoped local files (search, preview, apply, undo)
+//   - Zero-key multi-source web search + Brave/SearXNG fallback
+//   - Native macOS apps (Mail, Calendar, Notes, Reminders, Safari, Chrome, Finder)
+//   - Master Password + Vault v2 + Biometric Gate + Sensitive Memory Policy
+//   - Local-first E2E Encrypted Sync v1 (QR pairing & device revocation)
+//   - Proactive Morning Briefings & Watchlists
 
 const os = require('node:os');
 const { classifyCatalog } = require('./connector-governance');
 const { createApprovalCenter } = require('./approval-center');
 const { createRunTimeline } = require('./run-timeline');
+const { createRunSteerController } = require('./run-steer');
 const { createScheduledAgentRunner } = require('./scheduled-agent-runs');
 const { createLocalFilesService } = require('./local-files-service');
 const { createSearchService } = require('./web-search');
@@ -28,6 +30,13 @@ const { createOperatorSafetyController } = require('./operator-safety');
 const { createOllamaHealthCard } = require('./ollama-lifecycle');
 const { redactText } = require('./model-context-shield');
 const { createProviderResilience } = require('./reliability');
+const { createMasterPasswordVault, encryptAesGcm, decryptAesGcm } = require('./master-password');
+const { createVaultV2 } = require('./vault-v2');
+const { createBiometricGate } = require('./biometric-gate');
+const { createSensitiveMemoryStore } = require('./sensitive-memory-policy');
+const { createSyncEngine } = require('./sync-v1');
+const { createBriefingManager } = require('./proactive-briefing');
+const { createWatchlistManager } = require('./watchlists');
 
 function createOperatorSurface({
   getConnectorEntries = () => [],
@@ -44,12 +53,36 @@ function createOperatorSurface({
   const safety = createOperatorSafetyController();
   const approvalCenter = createApprovalCenter();
   const timeline = createRunTimeline();
+  const steerController = createRunSteerController();
   const scheduledRunner = createScheduledAgentRunner({ registry });
   const axHelper = createAxHelperSupervisor({ transport: helperTransport });
   const filesRoots = initialRoot ? [initialRoot] : [];
   let filesService = createLocalFilesService({ roots: filesRoots, trashFn });
   const nativeApps = createMacNativeApps();
   const zeroKeySearch = createZeroKeySearch({ offlineDetector: resilience.offline });
+
+  const masterVault = createMasterPasswordVault();
+  let vaultInitialized = false;
+  const vaultV2 = createVaultV2({ getKey: () => masterVault.getVaultKey() });
+  const biometricGate = createBiometricGate({
+    prompter: helperTransport && helperTransport.available()
+      ? { prompt: ({ reason }) => axHelper.send('touch_id_prompt', { reason }) }
+      : null,
+  });
+  const sensitiveMemory = createSensitiveMemoryStore({
+    encryptFn: (plain) => {
+      const k = masterVault.getVaultKey();
+      return k ? JSON.stringify(encryptAesGcm(k, Buffer.from(plain, 'utf8'))) : null;
+    },
+    decryptFn: (boxJson) => {
+      const k = masterVault.getVaultKey();
+      if (!k) throw new Error('vault_locked');
+      return decryptAesGcm(k, JSON.parse(boxJson)).toString('utf8');
+    },
+  });
+  const syncEngine = createSyncEngine();
+  const briefingManager = createBriefingManager({ quietHours: { enabled: false, startHour: 22, endHour: 7 } });
+  const watchlists = createWatchlistManager({ quietHours: { enabled: false, startHour: 22, endHour: 7 } });
 
   async function overview() {
     let aiStatus = { ollama: false };
@@ -83,9 +116,16 @@ function createOperatorSurface({
       },
       runs: timeline.list(),
       schedules: scheduledRunner.list(),
-      files: {
-        root: filesRoots[0] || null,
+      files: { root: filesRoots[0] || null },
+      vault: {
+        initialized: vaultInitialized,
+        unlocked: masterVault.isUnlocked(),
+        credentials: vaultV2.listMetadata(),
       },
+      sync: {
+        records: syncEngine.listRecords().length,
+      },
+      watchlists: watchlists.list(),
     };
   }
 
@@ -93,9 +133,7 @@ function createOperatorSurface({
     'operator:overview': async () => overview(),
 
     'operator:listApps': async () => {
-      if (!helperTransport || !helperTransport.available()) {
-        return { ok: false, reason: 'helper_unavailable' };
-      }
+      if (!helperTransport || !helperTransport.available()) return { ok: false, reason: 'helper_unavailable' };
       return axHelper.send('list_apps');
     },
 
@@ -110,8 +148,7 @@ function createOperatorSurface({
 
     'operator:killSwitch': async (_e, payload) => {
       const action = payload && payload.action === 'reset' ? 'reset' : 'trigger';
-      if (action === 'reset') return safety.resetKillSwitch({ userInitiated: true });
-      return safety.triggerKillSwitch();
+      return action === 'reset' ? safety.resetKillSwitch({ userInitiated: true }) : safety.triggerKillSwitch();
     },
 
     'operator:approvalDecide': async (_e, payload) => {
@@ -132,21 +169,12 @@ function createOperatorSurface({
       return { ok: true, root: dir };
     },
 
-    'operator:filesSearch': async (_e, payload) => {
-      const query = payload && typeof payload.query === 'string' ? payload.query : '';
-      return filesService.searchFiles(query);
-    },
-
-    'operator:filesPreview': async (_e, payload) => {
-      const ops = payload && Array.isArray(payload.operations) ? payload.operations : [];
-      return filesService.previewOperations(ops);
-    },
-
-    'operator:filesApply': async (_e, payload) => {
-      const ops = payload && Array.isArray(payload.operations) ? payload.operations : [];
-      return filesService.applyOperations(ops, { confirmed: Boolean(payload && payload.confirmed === true) });
-    },
-
+    'operator:filesSearch': async (_e, payload) => filesService.searchFiles(payload && typeof payload.query === 'string' ? payload.query : ''),
+    'operator:filesPreview': async (_e, payload) => filesService.previewOperations(payload && Array.isArray(payload.operations) ? payload.operations : []),
+    'operator:filesApply': async (_e, payload) => filesService.applyOperations(
+      payload && Array.isArray(payload.operations) ? payload.operations : [],
+      { confirmed: Boolean(payload && payload.confirmed === true) }
+    ),
     'operator:filesUndo': async () => filesService.undoLastBatch(),
 
     'operator:webSearch': async (_e, payload) => {
@@ -154,9 +182,7 @@ function createOperatorSurface({
       const mode = payload && typeof payload.provider === 'string' ? payload.provider : 'zero_key';
       if (mode === 'brave') {
         const key = await getBraveKey();
-        if (key) {
-          return createSearchService({ provider: 'brave', getBraveKey, offlineDetector: resilience.offline }).search(query);
-        }
+        if (key) return createSearchService({ provider: 'brave', getBraveKey, offlineDetector: resilience.offline }).search(query);
       }
       if (mode === 'searxng' && getSearxngUrl()) {
         return createSearchService({ provider: 'searxng', searxngUrl: getSearxngUrl(), offlineDetector: resilience.offline }).search(query);
@@ -170,10 +196,7 @@ function createOperatorSurface({
       return nativeApps.execute(action, params);
     },
 
-    'operator:shieldScan': async (_e, payload) => {
-      const text = payload && typeof payload.text === 'string' ? payload.text : '';
-      return Object.assign({ ok: true }, redactText(text));
-    },
+    'operator:shieldScan': async (_e, payload) => Object.assign({ ok: true }, redactText(payload && typeof payload.text === 'string' ? payload.text : '')),
 
     'operator:scheduleCreate': async (_e, payload) => {
       if (!payload || typeof payload !== 'object') return { ok: false, reason: 'invalid_payload' };
@@ -185,20 +208,45 @@ function createOperatorSurface({
         userOptIn: true,
       });
     },
+    'operator:schedulePause': async (_e, payload) => scheduledRunner.pause(payload && typeof payload.id === 'string' ? payload.id : ''),
 
-    'operator:schedulePause': async (_e, payload) => {
-      const id = payload && typeof payload.id === 'string' ? payload.id : '';
-      return scheduledRunner.pause(id);
+    // Vault v2 & Master Password (Phase A)
+    'operator:vaultSetup': async (_e, payload) => {
+      const res = masterVault.setup(payload && payload.password);
+      if (res.ok) vaultInitialized = true;
+      return res.ok ? { ok: true, unlocked: true } : res;
     },
+    'operator:vaultUnlock': async (_e, payload) => masterVault.unlock(payload && payload.password),
+    'operator:vaultLock': async () => { masterVault.lock(); return { ok: true, unlocked: false }; },
+    'operator:vaultSetCred': async (_e, payload) => vaultV2.setCredential(payload || {}),
+    'operator:vaultWipe': async (_e, payload) => vaultV2.wipe(payload && payload.id),
+
+    // Sync v1 & Proactive Briefings & Timeline Recovery (Phase A)
+    'operator:syncPair': async (_e, payload) => syncEngine.pairDevice(payload || {}),
+    'operator:syncRevoke': async (_e, payload) => syncEngine.revokeDevice(payload && payload.deviceId),
+    'operator:briefingNow': async (_e, payload) => briefingManager.composeMorningBriefing(payload || {}),
+    'operator:timelineResolve': async (_e, payload) => timeline.resolveInterrupted(payload && payload.runId, payload && payload.action),
+    'operator:steerRevise': async (_e, payload) => steerController.reviseRemaining(
+      payload && payload.runId,
+      Object.assign({}, payload || {}, { userInitiated: true })
+    ),
   };
 
   return {
     handlers,
     approvalCenter,
     timeline,
+    steerController,
     safety,
     resilience,
     scheduledRunner,
+    vaultV2,
+    biometricGate,
+    sensitiveMemory,
+    syncEngine,
+    zeroKeySearch,
+    nativeApps,
+    getFilesService: () => filesService,
     dispose: () => { if (helperTransport && typeof helperTransport.dispose === 'function') helperTransport.dispose(); },
   };
 }

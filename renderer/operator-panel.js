@@ -245,6 +245,59 @@
     naCard.appendChild(naRow);
     naCard.appendChild(naOut);
     root.appendChild(naCard);
+
+    // 9. Vault v2 & Master Password
+    const vCard = el('section', 'card');
+    vCard.appendChild(el('h3', '', 'Vault v2 (' + (data.vault && data.vault.unlocked ? 'Unlocked' : 'Locked') + ')'));
+    const vPass = el('input', '');
+    vPass.type = 'password';
+    vPass.placeholder = 'Master password (8+ chars)';
+    vPass.setAttribute('aria-label', 'Master password');
+    const vBtn = el('button', 'primary', data.vault && data.vault.initialized ? 'Unlock' : 'Set Master Password');
+    const vLockBtn = el('button', '', 'Lock');
+    const vOut = el('p', 'hint');
+    vBtn.addEventListener('click', async () => {
+      const fn = data.vault && data.vault.initialized
+        ? window.companiondesk.operator_vaultUnlock
+        : window.companiondesk.operator_vaultSetup;
+      if (!fn) return;
+      const res = await fn({ password: vPass.value });
+      vPass.value = '';
+      vOut.textContent = res && res.ok ? 'Vault unlocked.' : ('Refused: ' + ((res && res.reason) || 'error'));
+      if (res && res.ok) refresh();
+    });
+    vLockBtn.addEventListener('click', async () => {
+      if (window.companiondesk.operator_vaultLock) await window.companiondesk.operator_vaultLock();
+      refresh();
+    });
+    const vRow = el('div', 'actions');
+    vRow.appendChild(vPass);
+    vRow.appendChild(vBtn);
+    vRow.appendChild(vLockBtn);
+    vCard.appendChild(vRow);
+    vCard.appendChild(vOut);
+    root.appendChild(vCard);
+
+    // 10. Local-First E2E Encrypted Sync & Briefing
+    const sCard = el('section', 'card');
+    sCard.appendChild(el('h3', '', 'Device Sync & Morning Briefing'));
+    const sOut = el('p', 'hint');
+    const pairBtn = el('button', '', 'Pair Phone (QR Payload)');
+    const briefBtn = el('button', '', 'Generate Morning Briefing');
+    pairBtn.addEventListener('click', async () => {
+      const res = await window.companiondesk.operator_syncPair({ deviceId: 'oneplus-12r', name: 'OnePlus 12R' });
+      sOut.textContent = res && res.ok ? ('QR Payload ready: ' + res.qrPayload) : ('Sync error: ' + ((res && res.reason) || 'failed'));
+    });
+    briefBtn.addEventListener('click', async () => {
+      const res = await window.companiondesk.operator_briefingNow({ emails: [], events: [], tasks: [], watchlists: [] });
+      sOut.textContent = res && res.ok ? res.briefing.why : ('Skipped: ' + ((res && res.reason) || 'unavailable'));
+    });
+    const sRow = el('div', 'actions');
+    sRow.appendChild(pairBtn);
+    sRow.appendChild(briefBtn);
+    sCard.appendChild(sRow);
+    sCard.appendChild(sOut);
+    root.appendChild(sCard);
   }
 
   document.addEventListener('DOMContentLoaded', () => {

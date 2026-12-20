@@ -1,26 +1,18 @@
 'use strict';
 
-// Operator-core G1.1 (master plan), step 2: the model adapter for the
-// proposal-only planner.
+// Operator-core G1.1 + Decision 9: model adapter for the proposal-only planner.
 //
-// It turns the app's local Ollama chat call into the `model` function that
-// createPlanner() expects: async ({ system, prompt }) => string.
-//
-// Rules this adapter keeps:
-//   - LOCAL ONLY. It calls ai.chat (Ollama). It never calls the cloud path,
-//     so planning a request never sends the request off the machine.
-//   - Low temperature, no streaming callback, no images, no history.
-//     A plan is a one-shot structured answer, not a conversation.
-//   - It returns text and nothing else. Provider details and error text
-//     never leave this function: any failure throws a fixed code, and the
-//     planner maps every throw to a typed refusal.
-//   - Cancellation passes through the caller's AbortSignal.
+// Rules:
+//   - LOCAL FIRST: tries `ai.chat` (Ollama) first with temperature 0.
+//   - Opt-in cloud fallback ONLY fires when `allowCloudFallback === true` AND a
+//     `cloudModel` (`createMultiProviderModel`) is explicitly injected.
+//   - Never leaks provider details or secrets on failure.
 
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.CompanionAgentPlannerModel = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
-  function createLocalPlannerModel({ ai, getModel, signal } = {}) {
+  function createLocalPlannerModel({ ai, getModel, cloudModel = null, allowCloudFallback = false, signal } = {}) {
     if (!ai || typeof ai.chat !== 'function') throw new Error('planner model requires ai.chat');
     return async function plannerModel({ system, prompt } = {}) {
       if (typeof system !== 'string' || typeof prompt !== 'string') throw new Error('planner_model_input_invalid');
@@ -30,9 +22,20 @@
         model = await getModel();
         if (model !== null && model !== undefined && typeof model !== 'string') throw new Error('planner_model_name_invalid');
       }
-      const text = await ai.chat({ system, prompt, model: model || undefined, temperature: 0, signal });
-      if (typeof text !== 'string') throw new Error('planner_model_output_invalid');
-      return text;
+      try {
+        const text = await ai.chat({ system, prompt, model: model || undefined, temperature: 0, signal });
+        if (typeof text === 'string' && text.length > 0) return text;
+      } catch (err) {
+        if (signal && signal.aborted) throw err;
+        if (allowCloudFallback !== true || !cloudModel || typeof cloudModel.generate !== 'function') {
+          throw err;
+        }
+      }
+      if (allowCloudFallback === true && cloudModel && typeof cloudModel.generate === 'function') {
+        const res = await cloudModel.generate({ system, prompt, temperature: 0, jsonMode: true });
+        if (res && res.ok && typeof res.text === 'string') return res.text;
+      }
+      throw new Error('planner_model_output_invalid');
     };
   }
   return { createLocalPlannerModel };

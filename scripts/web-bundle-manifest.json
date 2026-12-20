@@ -237,6 +237,10 @@
       "reason": "Auto-installer for Chrome/Edge native messaging host manifests on macOS: desktop-only."
     },
     {
+      "file": "android-bridge.js",
+      "reason": "Master Plan G7.4 Capacitor CompanionNative bridge (BiometricPrompt, Notifications, Device Caps); web bundle loads Capacitor runtime separately."
+    },
+    {
       "file": "agent-persistence.js",
       "reason": "Agent runtime / tool layer (desktop wiring over persistence, IPC and fs): desktop-only."
     },

@@ -27,6 +27,12 @@
     Object.freeze({ name: 'files_move_preview', description: 'Preview renaming or moving files inside approved roots', capability: 'read_only', schema: { properties: { root: { type: 'string', required: true, maxLength: 300 } } } }),
     Object.freeze({ name: 'discord_post', description: 'Post a message to Discord after approval', capability: 'sensitive', schema: { properties: { channel: { type: 'string', required: true, maxLength: 80 }, text: { type: 'string', required: true, maxLength: 500 } } } }),
     Object.freeze({ name: 'telegram_post', description: 'Post a message to Telegram after approval', capability: 'sensitive', schema: { properties: { chat_id: { type: 'string', required: true, maxLength: 80 }, text: { type: 'string', required: true, maxLength: 500 } } } }),
+    Object.freeze({ name: 'web_search', description: 'Search the live web using zero-key public sources', capability: 'read_only', schema: { properties: { query: { type: 'string', required: true, maxLength: 200 }, max_results: { type: 'integer' } } } }),
+    Object.freeze({ name: 'mac_notes_create', description: 'Create a note in Apple Notes on macOS', capability: 'reversible_write', schema: { properties: { title: { type: 'string', required: true, maxLength: 160 }, body: { type: 'string', maxLength: 500 } } } }),
+    Object.freeze({ name: 'mac_reminders_create', description: 'Create a reminder in Apple Reminders on macOS', capability: 'reversible_write', schema: { properties: { title: { type: 'string', required: true, maxLength: 160 } } } }),
+    Object.freeze({ name: 'mac_safari_tab', description: 'Read title and URL of the active Safari tab', capability: 'read_only', schema: { properties: {} } }),
+    Object.freeze({ name: 'mac_chrome_tab', description: 'Read title and URL of the active Chrome tab', capability: 'read_only', schema: { properties: {} } }),
+    Object.freeze({ name: 'mac_mail_unread', description: 'Read unread message count from Apple Mail', capability: 'read_only', schema: { properties: {} } }),
   ]);
 
   function registerTypedTools(registry) {
