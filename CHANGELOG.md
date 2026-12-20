@@ -7,11 +7,16 @@ Owner decision D1-LIFT (Ninad, 11 Dec 2026, "approved for all"): model-planned r
 - `src/planner-surface.js`: `planner:propose` (request in, plan to read out, plus a `proposalId` for kept plans) and `planner:requestRun` (id only). One in flight each, strict payloads, JSON-safe replies.
 - `src/proposal-run-entry.js`: second run entry. Proposals live in main (bounded, expiring, single use). The run starts only after a NATIVE dialog the renderer cannot click (Cancel is the default). Durable `run.request` entry is written BEFORE `driver.run()`. `needsApproval` comes from the registry, never from the plan. Read-only tools get a 10-minute grant from the confirmation; anything above read-only still pauses for its own approval dialog.
 - `renderer/planner-panel.js`: the command bar. Type a request, read the drafted plan, then "Run this plan..." opens the native confirmation. Text only (no innerHTML), two channels, friendly wording for every refusal code in `renderer/errors.js`, 9 tests.
-- Executors: only `calendar_upcoming` (read-only) can execute today. The planner is shown that list only (`createRunnableRegistryView`).
+- Engine (12 Dec 2026): a step may now return a promise. The orchestrator parks the run `in_flight`, the driver awaits it (main gives it a 60 s timeout through `src/async-step-guard.js`) and settles it through `orchestrator.settle()`. A late result after a timeout is refused. Sync behavior is unchanged: every earlier test passes untouched.
+- Results are now visible: step output is kept IN MEMORY only (bounded to 32 KiB, JSON-safe, never in the audit log or ledger) and read through `driver.results()`. `src/run-output.js` turns it into plain text; `planner:status {runId}` returns state, progress and that text (never step arguments or approval details). The command bar follows the run and shows the output as text.
+- Tools the command bar can run now: `calendar_upcoming`, `schedule_create`, `file_access`, `file_write`, `connector_status` (each sensitive one still pauses for its own native approval, with no standing grant) and the new read-only `mail_digest`.
+- `mail_digest` (`src/agent-tool-mail-digest.js`): reads the newest unread mail through the consent-checked Gmail connector (sender, subject, date and Gmail's short preview only, via the new `gmail get_message` action; never full bodies, never sends) and summarizes it with the LOCAL model. Mail text is wrapped as untrusted data; a failed summary falls back to a plain list.
+- Guards updated on purpose: "exactly five registrations" is now six (the read-only mail digest) in three gate2 tests.
+- Executors: only `calendar_upcoming` (read-only) could execute at first; see the list above for today. The planner is shown that list only (`createRunnableRegistryView`).
 - Guards updated for D1-LIFT: `gate2-run-driver` and `gate2-scheduling-enable` now require that `agentRunEntry.requestRun(` has no call site and that exactly one `requestRun(` call site exists in main, the proposal entry.
 - Found and fixed along the way: a duplicate `let` in main.js and a wrong-scope declaration both compiled cleanly; added compile and scope guards.
 - Known gap: a sensitive step is offered for approval even when its tool has no standing grant, then denied. Safe (nothing runs) but a poor experience; preflight the grant before the plan dialog.
-- Tests: 2,228 pass on Linux (baseline 2,154). Not run in Electron, on a Mac or against a real model.
+- Tests: 2,261 pass on Linux (baseline 2,154). Not run in Electron, on a Mac or against a real model.
 
 ## Lane 68bc: M9 release readiness consolidated (30 Nov 2026)
 

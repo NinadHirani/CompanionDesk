@@ -49,6 +49,8 @@
       text = 'This step did not finish' + (typeof result.summary === 'string' && result.summary ? ': ' + clip(result.summary, MAX_LINE) : '.');
     } else if (result.tool === 'calendar_upcoming') {
       text = calendarText(result.data);
+    } else if (result.tool === 'mail_digest' && result.data && typeof result.data.digest === 'string' && result.data.digest) {
+      text = clip(result.data.digest, MAX_TEXT).replace(/ {2,}/g, ' ');
     } else {
       text = genericText(result.summary, result.data);
     }

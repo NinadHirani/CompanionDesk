@@ -193,3 +193,32 @@ test('an async tool runs through the same loop and its output appears', async ()
   assert.match(st.status.output[0].text, /Sunny weather/);
   assert.equal(w.p.listRuns()[0].status, 'succeeded');
 });
+
+test('the north-star read: "summarize my unread email" plans, confirms, runs and shows a digest', async () => {
+  const { MAIL_DIGEST_DEF, createMailDigestTool } = require('../src/agent-tool-mail-digest');
+  const w = await world([MAIL_DIGEST_DEF]);
+  const engine = {
+    run: async (id, action, params) => {
+      if (action === 'search_messages') return { ok: true, data: { messages: [{ id: 'm1' }, { id: 'm2' }] } };
+      return { ok: true, data: { snippet: 'Can we move it?', payload: { headers: [{ name: 'From', value: 'Ana <a@x.io>' }, { name: 'Subject', value: 'Standup ' + params.id }, { name: 'Date', value: 'today' }] } } };
+    },
+  };
+  const tool = createMailDigestTool({ engine, summarize: async () => 'Ana wants to move the standup.' });
+  const plan = JSON.stringify({ summary: 'Digest of unread mail', steps: [{ tool: 'mail_digest', args: { max: 2 }, why: 'read mail' }], clarify: null });
+  const l = loop(w, { mail_digest: () => (a) => tool.execute(a) }, plan, true);
+  const planned = await l.surface.handlers['planner:propose']({ request: 'summarize my unread email' });
+  assert.equal(planned.ok, true, JSON.stringify(planned));
+  assert.equal(planned.proposal.steps[0].needsApproval, false);
+  const started = await l.surface.handlers['planner:requestRun']({ proposalId: planned.proposalId });
+  assert.equal(started.ok, true);
+  let st;
+  for (let i = 0; i < 100; i++) {
+    st = await l.surface.handlers['planner:status']({ runId: started.runId });
+    if (st.status.state === 'completed') break;
+    await new Promise((r) => setImmediate(r));
+  }
+  assert.equal(st.status.state, 'completed');
+  assert.equal(st.status.output[0].text, 'Ana wants to move the standup.');
+  assert.equal(w.p.listRuns()[0].status, 'succeeded');
+  assert.equal(JSON.stringify(w.audit.read({})).includes('standup'), false, 'mail content never enters the audit log');
+});

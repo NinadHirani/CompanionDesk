@@ -50,10 +50,14 @@ async function enabledStack() {
   return { db, stack, tool };
 }
 
-test('the enable registers exactly five tools in main and nothing else fires', () => {
+test('the enable registers exactly six tools in main and nothing else fires', () => {
   const main = fs.readFileSync('src/main.js', 'utf8');
   const defines = main.split('.define(').length - 1;
-  assert.equal(defines, 5, 'exactly five registration literals, got ' + defines);
+  // Operator core (Ninad, 11 Dec 2026, "approved for all"): a sixth registration, the
+  // READ-ONLY mail_digest tool. It reads through the consent-checked Gmail connector
+  // (headers and short preview only) and sends nothing.
+  assert.equal(defines, 6, 'exactly six registration literals, got ' + defines);
+  assert.ok(main.includes('agentRegistry.define(MAIL_DIGEST_DEF)'), 'the sixth registration is the read-only mail digest');
   // The registry must be assigned BEFORE the first define: the enable
   // block previously read agentRegistry before assigning it, so the first
   // boot threw inside buildAgent and the agent runtime stayed blocked.

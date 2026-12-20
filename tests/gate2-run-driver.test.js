@@ -413,7 +413,11 @@ test('static guards: the driver stays pure, main wires it without registering to
   // file-output tool's and the Stage B calendar projection's definitions,
   // nothing else.
   const mainDefines = mainSrc.split('.define(').length - 1;
-  assert.equal(mainDefines, 5, 'exactly five registration literals, got ' + mainDefines);
+  // Operator core (Ninad, 11 Dec 2026, "approved for all"): a sixth registration, the
+  // READ-ONLY mail_digest tool. It reads through the consent-checked Gmail connector
+  // (headers and short preview only) and sends nothing.
+  assert.equal(mainDefines, 6, 'exactly six registration literals, got ' + mainDefines);
+  assert.ok(mainSrc.includes('agentRegistry.define(MAIL_DIGEST_DEF)'), 'the sixth registration is the read-only mail digest');
   assert.ok(mainSrc.includes('agentRegistry.define(SCHEDULING_TOOL_DEFINITION)'), 'the enable registers the scheduling gate definition');
   assert.ok(mainSrc.includes('agentRegistry.define(FILE_ACCESS_TOOL_DEFINITION)'), 'the enable registers the file-access gate definition');
   assert.ok(mainSrc.includes('agentRegistry.define(CONNECTORS_TOOL_DEFINITION)'), 'the connector status/request tool is the third registration');

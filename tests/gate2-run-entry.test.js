@@ -204,7 +204,11 @@ test('wiring: main constructs the entry from the stack book and durable audit, a
   // FIVE registration literals, nothing else. The run-entry still
   // registers nothing itself.
   const mainDefines = src.split('.define(').length - 1;
-  assert.equal(mainDefines, 5, 'exactly five registration literals, got ' + mainDefines);
+  // Operator core (Ninad, 11 Dec 2026, "approved for all"): a sixth registration, the
+  // READ-ONLY mail_digest tool. It reads through the consent-checked Gmail connector
+  // (headers and short preview only) and sends nothing.
+  assert.equal(mainDefines, 6, 'exactly six registration literals, got ' + mainDefines);
+  assert.ok(src.includes('agentRegistry.define(MAIL_DIGEST_DEF)'), 'the sixth registration is the read-only mail digest');
   assert.ok(src.includes('agentRegistry.define(SCHEDULING_TOOL_DEFINITION)'), 'the enable registers the scheduling gate definition');
   assert.ok(src.includes('agentRegistry.define(FILE_ACCESS_TOOL_DEFINITION)'), 'the enable registers the file-access gate definition');
   assert.ok(src.includes('agentRegistry.define(CONNECTORS_TOOL_DEFINITION)'), 'the connector status/request tool is the third registration');

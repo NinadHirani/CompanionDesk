@@ -58,6 +58,7 @@ const { createProposalRunEntry, createRunnableRegistryView } = require('./propos
 const { createAwaitStep } = require('./async-step-guard');
 const { lazyExecutor } = require('./planner-executors');
 const { formatStepOutput } = require('./run-output');
+const { MAIL_DIGEST_DEF, createMailDigestTool, buildDigestPrompt } = require('./agent-tool-mail-digest');
 const nodeCrypto = require('crypto');
 const { createApprovalDesk } = require('./approval');
 const { createEmergencyStop } = require('./emergency-stop');
@@ -269,6 +270,7 @@ let agentRegistry = null;
 let agentFileAccess = null;
 let agentConnectors = null;
 let agentFileOutput = null;
+let agentMailDigest = null;
 let agentFileOutputConfig = null;
 let agentFileOutputRebuild = null;
 let captureWiring = null;
@@ -352,6 +354,7 @@ const PLANNER_EXECUTORS = {
   [FILE_ACCESS_TOOL_DEFINITION.name]: lazyExecutor(() => agentFileAccess),
   [FILE_OUTPUT_TOOL_DEFINITION.name]: lazyExecutor(() => agentFileOutput),
   [CONNECTORS_TOOL_DEFINITION.name]: lazyExecutor(() => agentConnectors),
+  [MAIL_DIGEST_DEF.name]: lazyExecutor(() => agentMailDigest),
 };
 const notificationsDisplay = createNotificationsDisplayStore();
 const displayDelivery = createDisplayDelivery({
@@ -637,6 +640,21 @@ async function init() {
       // build.
       agentConnectors = createConnectorsTool({ clock: () => Date.now(), catalog: workspaceConnectorCatalog, requests: workspaceConnectorRequests, engine: getConnectorActionEngine(), adapters: connectorAdapters });
       agentRegistry.define(CONNECTORS_TOOL_DEFINITION);
+      // Operator core: mail_digest, READ ONLY. Reads the newest unread mail
+      // through the same consent-checked Gmail connector the panel uses
+      // (connected + scope granted by the person), headers and a short
+      // preview only, and summarizes it with the LOCAL model. Untrusted
+      // mail text reaches the model only as wrapped data.
+      agentRegistry.define(MAIL_DIGEST_DEF);
+      agentMailDigest = createMailDigestTool({
+        engine: getConnectorActionEngine(),
+        summarize: async (items) => {
+          if (!ai) return null;
+          const sel = await modelSelection();
+          const p = buildDigestPrompt(items);
+          return ai.chat({ system: p.system, prompt: p.prompt, model: sel && sel.chat && typeof sel.chat.model === 'string' ? sel.chat.model : undefined, temperature: 0.2 });
+        },
+      });
       // Gate 2 file-output enable (approved by Ninad on 28 Nov 2026): the
       // fourth registered tool, mirroring the schedule_create enable step.
       // Registration alone lets no run start: requestRun still has no

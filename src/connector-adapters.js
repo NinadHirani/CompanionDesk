@@ -2117,6 +2117,13 @@
         build: function (p, blob) {
           return { method: 'GET', url: 'https://gmail.googleapis.com/gmail/v1/users/me/messages?q=' + encodeURIComponent(p.query), headers: this.buildHeaders(blob), body: null };
         } },
+      { id: 'get_message', label: 'Read one message header and short preview', scope: 'mail.read', kind: 'read_only',
+        params: [{ name: 'id', required: true, maxLength: 64 }],
+        build: function (p, blob) {
+          // Metadata and Gmail's own short snippet only; the full body is never fetched.
+          if (!/^[A-Za-z0-9_-]{1,64}$/.test(p.id)) return { error: 'param_invalid' };
+          return { method: 'GET', url: 'https://gmail.googleapis.com/gmail/v1/users/me/messages/' + p.id + '?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date', headers: this.buildHeaders(blob), body: null };
+        } },
       { id: 'send_message', label: 'Send an email from the connected account', scope: 'mail.send', kind: 'send',
         params: [{ name: 'to', required: true, maxLength: 320 }, { name: 'subject', required: true, maxLength: 200 }, { name: 'text', required: true, maxLength: 8000 }],
         build: function (p, blob) {

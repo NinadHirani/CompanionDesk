@@ -181,7 +181,7 @@ test('main.js compiles and registers planner:propose exactly once', () => {
 
 test('main.js declares every planner-run variable once, at module level (scope guard)', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'utf8');
-  for (const name of ['proposalRunEntry', 'plannerSurface', 'agentRegistry', 'plannerRunDriver', 'plannerOrchestrator']) {
+  for (const name of ['proposalRunEntry', 'plannerSurface', 'agentRegistry', 'plannerRunDriver', 'plannerOrchestrator', 'agentMailDigest']) {
     const decls = src.split('\n').filter((l) => new RegExp('^\\s*let ' + name + '\\b').test(l));
     assert.equal(decls.length, 1, name + ' must be declared exactly once');
     assert.match(decls[0], new RegExp('^let ' + name + '\\b'), name + ' must be declared at module level (column 0)');
