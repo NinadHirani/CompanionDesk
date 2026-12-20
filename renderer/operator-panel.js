@@ -180,9 +180,9 @@
     shCard.appendChild(el('h3', '', 'Model-Context Secret Shield'));
     const shIn = el('input', '');
     shIn.type = 'text';
-    shIn.placeholder = 'Paste sample text to test secret redaction';
-    shIn.setAttribute('aria-label', 'Text to scan for secrets');
-    const shBtn = el('button', '', 'Test redaction');
+    shIn.placeholder = 'Check text for sensitive data (keys, tokens, passwords)…';
+    shIn.setAttribute('aria-label', 'Text to scan for sensitive data');
+    const shBtn = el('button', '', 'Scan');
     const shOut = el('p', 'hint');
     shBtn.addEventListener('click', async () => {
       const res = await window.companiondesk.operator_shieldScan({ text: shIn.value });
@@ -282,17 +282,25 @@
     const sCard = el('section', 'card');
     sCard.appendChild(el('h3', '', 'Device Sync & Morning Briefing'));
     const sOut = el('p', 'hint');
-    const pairBtn = el('button', '', 'Pair Phone (QR Payload)');
+    const devNameIn = el('input', '');
+    devNameIn.type = 'text';
+    devNameIn.placeholder = 'Device name (e.g., My Phone)';
+    devNameIn.setAttribute('aria-label', 'Device name to pair');
+    const pairBtn = el('button', '', 'Pair Device (QR Payload)');
     const briefBtn = el('button', '', 'Generate Morning Briefing');
     pairBtn.addEventListener('click', async () => {
-      const res = await window.companiondesk.operator_syncPair({ deviceId: 'oneplus-12r', name: 'OnePlus 12R' });
-      sOut.textContent = res && res.ok ? ('QR Payload ready: ' + res.qrPayload) : ('Sync error: ' + ((res && res.reason) || 'failed'));
+      const name = devNameIn.value.trim() || 'Companion Device';
+      const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'device';
+      const suffix = Math.random().toString(36).slice(2, 8);
+      const res = await window.companiondesk.operator_syncPair({ deviceId: slug + '-' + suffix, name });
+      sOut.textContent = res && res.ok ? ('Pairing ready for ' + name + ': ' + res.qrPayload) : ('Sync error: ' + ((res && res.reason) || 'failed'));
     });
     briefBtn.addEventListener('click', async () => {
       const res = await window.companiondesk.operator_briefingNow({ emails: [], events: [], tasks: [], watchlists: [] });
       sOut.textContent = res && res.ok ? res.briefing.why : ('Skipped: ' + ((res && res.reason) || 'unavailable'));
     });
     const sRow = el('div', 'actions');
+    sRow.appendChild(devNameIn);
     sRow.appendChild(pairBtn);
     sRow.appendChild(briefBtn);
     sCard.appendChild(sRow);
@@ -387,8 +395,8 @@
       // Intent classifier check
       const intIn = el('input', '');
       intIn.type = 'text';
-      intIn.placeholder = 'Test intent (e.g., "I have a meeting at 4")…';
-      intIn.setAttribute('aria-label', 'Test intent phrase');
+      intIn.placeholder = 'Enter a message to check intent…';
+      intIn.setAttribute('aria-label', 'Message to check intent');
       const intBtn = el('button', '', 'Check intent');
       const intOut = el('p', 'hint');
       intBtn.addEventListener('click', async () => {
