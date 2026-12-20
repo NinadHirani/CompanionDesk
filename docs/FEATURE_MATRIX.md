@@ -35,7 +35,8 @@ Updated on branch `feature/operator-core`. Every row cites the real test file an
 | P3 | G5.1 Biometric gate | `src/biometric-gate.js`, `helpers/macos/CompanionHelper.swift` | `tests/phase3-web-and-vault.test.js` | **L** | Compile Swift helper & Touch ID (**H**) |
 | P3 | G5.2 Master password & auto-lock | `src/master-password.js` | `tests/phase3-web-and-vault.test.js` | **L** | — |
 | P3 | G5.3 Vault v2 | `src/vault-v2.js` | `tests/phase3-web-and-vault.test.js` | **L** | — |
-| P4 | G4.1/G4.2 AX helper & permissions | `src/ax-helper-client.js`, `helpers/macos/CompanionHelper.swift` | `tests/phase4-operator.test.js` | **L** | `[YOU]` Grant macOS Accessibility (**H**) |
+| P4 | G4.1/G4.2 AX helper & permissions | `src/ax-helper-client.js`, `src/swift-helper-transport.js`, `helpers/macos/CompanionHelper.swift` | `tests/phase4-operator.test.js`, `tests/operator-surface.test.js` | **L + H** (`ping` & `list_apps` verified on M1 Mac) | `[YOU]` Grant macOS Accessibility for `read_tree`/input (**H**) |
+| P7 | Live Operator Control Center | `src/operator-surface.js`, `renderer/operator-panel.js`, `src/main.js`, `renderer/index.html` | `tests/operator-surface.test.js`, `tests/ipc-sync.test.js` | **L + H** (smoke-ok, bundled in `.app`/`.dmg`) | Live OAuth accounts (**A**) |
 | P4 | G4.3/G4.6/G4.7 Operator safety | `src/operator-safety.js` | `tests/phase4-operator.test.js` | **L** | Real Mac app/window/media test (**H**) |
 | P4 | G4.4/G5.4 Browser bridge & extension | `src/browser-bridge.js`, `extension/` | `tests/phase4-operator.test.js` | **L** | Load MV3 extension in Chrome/Edge (**C/H**) |
 | P4 | G4.5 Vision fallback | `src/vision-fallback.js` | `tests/phase4-operator.test.js` | **L** | Real local vision check (**H**) |
