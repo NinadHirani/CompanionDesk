@@ -105,6 +105,38 @@
       "reason": "Master Plan G2.2 Gmail deep read/thread/summarize/draft/send service: desktop-only."
     },
     {
+      "file": "calendar-service.js",
+      "reason": "Master Plan G2.3 Google Calendar deep service with approval gates and conflict detection: desktop-only."
+    },
+    {
+      "file": "github-service.js",
+      "reason": "Master Plan G2.4 GitHub service (CI failure analysis, PR creation without merge): desktop-only."
+    },
+    {
+      "file": "notion-service.js",
+      "reason": "Master Plan G2.5 Notion search/read/update and task extraction: desktop-only."
+    },
+    {
+      "file": "local-files-service.js",
+      "reason": "Master Plan G2.6 scoped local files, dry-run preview, undo log, Trash-only delete (uses node:fs): desktop-only."
+    },
+    {
+      "file": "messaging-service.js",
+      "reason": "Master Plan G2.8 Discord/Telegram typed approval-gated posting tools: desktop-only."
+    },
+    {
+      "file": "agent-safety-extended.js",
+      "reason": "Master Plan G1.6 loop/depth caps, idempotency ledger, sanitizer, extended injection corpus: desktop-only."
+    },
+    {
+      "file": "typed-tools-catalog.js",
+      "reason": "Master Plan G1.7 reviewed typed tool catalog replacing generic connector calls: desktop-only."
+    },
+    {
+      "file": "proactive-briefing.js",
+      "reason": "Master Plan G6.5 morning briefing composer with quiet hours, caps, dedupe, and why explanation: desktop-only."
+    },
+    {
       "file": "agent-persistence.js",
       "reason": "Agent runtime / tool layer (desktop wiring over persistence, IPC and fs): desktop-only."
     },

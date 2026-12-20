@@ -1,0 +1,8 @@
+{
+  "repos": [{ "id": 1, "full_name": "NinadHirani/CompanionDesk", "private": false, "default_branch": "main" }],
+  "issues": [{ "number": 42, "title": "Wire approval center modal", "html_url": "https://github.com/NinadHirani/CompanionDesk/issues/42" }],
+  "runs": {
+    "workflow_runs": [{ "id": 9001, "name": "CI", "status": "completed", "conclusion": "failure", "html_url": "https://github.com/NinadHirani/CompanionDesk/actions/runs/9001", "head_sha": "abc123" }]
+  },
+  "failedLog": "Installing deps...\nRunning tests...\nAssertionError: expected 200 to equal 401\nError: Process completed with exit code 1."
+}

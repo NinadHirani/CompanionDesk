@@ -1,0 +1,12 @@
+{
+  "search": {
+    "results": [
+      {
+        "id": "page_1",
+        "url": "https://www.notion.so/page_1",
+        "properties": { "title": { "title": [{ "plain_text": "Weekly Goals" }] } }
+      }
+    ]
+  },
+  "sampleNotes": "Meeting notes:\n- [ ] Send follow-up email to recruiter\nTODO: Prepare system design diagram\nACTION: Review Phase 2 tests\n- Regular bullet not a task"
+}
