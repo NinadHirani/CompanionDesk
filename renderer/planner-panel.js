@@ -11,7 +11,20 @@
 //     never travel from this page to main.
 //   - a missing or refused channel keeps the panel quiet.
 (function () {
-  const METHODS = ['planner_propose', 'planner_requestRun'];
+  const METHODS = ['planner_propose', 'planner_requestRun', 'planner_status'];
+  const POLL_MS = 1000;
+  const MAX_POLLS = 180;
+  const STATE_TEXT = {
+    running: 'Working\u2026',
+    in_flight: 'Working\u2026',
+    awaiting_approval: 'Waiting for your approval in the confirmation window.',
+    paused_stop: 'Paused by the emergency stop.',
+    completed: 'Finished.',
+    aborted: 'The run stopped before finishing.',
+  };
+  const TERMINAL = ['completed', 'aborted', 'paused_stop'];
+
+  function sleep(ms) { return new Promise((resolve) => setTimeout(resolve, ms)); }
 
   function api() {
     const a = typeof window !== 'undefined' ? window.companiondesk : null;
@@ -79,8 +92,67 @@
     card.hidden = true;
     panel.appendChild(card);
 
+    const output = el('div');
+    output.id = 'planner-output';
+    output.setAttribute('role', 'region');
+    output.setAttribute('aria-label', 'Result');
+    output.hidden = true;
+    panel.appendChild(output);
+
     let busy = false;
     let currentId = null;
+    let pollToken = 0;
+
+    function clearOutput() {
+      while (output.firstChild) output.removeChild(output.firstChild);
+      output.hidden = true;
+    }
+
+    function renderOutput(st) {
+      while (output.firstChild) output.removeChild(output.firstChild);
+      const items = Array.isArray(st.output) ? st.output : [];
+      if (items.length === 0) { output.hidden = true; return; }
+      output.hidden = false;
+      const h = el('h3', 'Result');
+      h.tabIndex = -1;
+      output.appendChild(h);
+      for (const it of items) {
+        const block = el('div');
+        block.appendChild(el('strong', String(it.tool || '')));
+        const pre = document.createElement('pre');
+        pre.textContent = String(it.text || '');
+        block.appendChild(pre);
+        output.appendChild(block);
+      }
+    }
+
+    // Follow a started run until it ends. Cancels itself when a newer run
+    // or plan begins. Read-only: it only asks for status.
+    async function follow(runId) {
+      const token = ++pollToken;
+      let failures = 0;
+      for (let i = 0; i < MAX_POLLS; i++) {
+        if (token !== pollToken) return;
+        let reply = null;
+        try { reply = await a.planner_status({ runId }); } catch (e) { reply = null; }
+        if (token !== pollToken) return;
+        if (!reply || reply.ok !== true || !reply.status) {
+          failures += 1;
+          if (failures >= 3) { status.textContent = say(reply && reply.reason ? reply.reason : 'status_failed'); return; }
+        } else {
+          failures = 0;
+          const st = reply.status;
+          status.textContent = STATE_TEXT[st.state] || 'Working\u2026';
+          renderOutput(st);
+          if (TERMINAL.indexOf(st.state) !== -1) {
+            if (!output.hidden && output.firstChild && typeof output.firstChild.focus === 'function') output.firstChild.focus();
+            return;
+          }
+        }
+        await sleep(POLL_MS);
+      }
+      status.textContent = 'Still working. Check the activity panel for progress.';
+    }
 
     function setBusy(b) {
       busy = b;
@@ -138,6 +210,8 @@
       const request = input.value.trim();
       if (!request) { status.textContent = say('request_empty'); input.focus(); return; }
       setBusy(true);
+      pollToken += 1;
+      clearOutput();
       clearCard();
       status.textContent = 'Drafting a plan with the local model\u2026';
       try {
@@ -162,8 +236,9 @@
       try {
         const reply = await a.planner_requestRun({ proposalId: currentId });
         if (reply && reply.ok === true) {
-          status.textContent = 'Started. Progress and any approvals appear in the activity panel.';
+          status.textContent = 'Started. Waiting for the result\u2026';
           clearCard();
+          if (typeof reply.runId === 'string') follow(reply.runId);
         } else {
           status.textContent = say(reply && reply.reason);
           if (reply && reply.reason === 'proposal_unknown') clearCard();

@@ -8,13 +8,13 @@ const FILE = path.join(__dirname, '..', 'renderer', 'planner-panel.js');
 const src = fs.readFileSync(FILE, 'utf8');
 const code = src.split('\n').filter((l) => !l.trim().startsWith('//')).join('\n');
 
-test('source guards: textContent only, two channels, labelled controls, live status', () => {
+test('source guards: textContent only, three channels, labelled controls, live status', () => {
   assert.equal(code.includes('innerHTML'), false);
   assert.equal(code.includes('outerHTML'), false);
   assert.equal(code.includes('insertAdjacentHTML'), false);
   assert.equal(code.includes('eval('), false);
   const channels = Array.from(new Set((code.match(/a\.planner_[A-Za-z]+/g) || [])));
-  assert.deepEqual(channels.sort(), ['a.planner_propose', 'a.planner_requestRun']);
+  assert.deepEqual(channels.sort(), ['a.planner_propose', 'a.planner_requestRun', 'a.planner_status']);
   assert.match(src, /panel\.setAttribute\('aria-label', 'Command bar'\)/);
   assert.match(src, /input\.setAttribute\('aria-label', 'What should I do\?'\)/);
   assert.match(src, /status\.setAttribute\('aria-live', 'polite'\)/);
@@ -22,6 +22,8 @@ test('source guards: textContent only, two channels, labelled controls, live sta
   // The page may send only a request string or a proposal id.
   assert.match(code, /planner_propose\(\{ request \}\)/);
   assert.match(code, /planner_requestRun\(\{ proposalId: currentId \}\)/);
+  assert.match(code, /planner_status\(\{ runId \}\)/);
+  assert.match(src, /output\.setAttribute\('aria-label', 'Result'\)/);
 });
 
 test('index.html loads the panel after the schedules panel', () => {
@@ -69,7 +71,7 @@ const PLAN = { ok: true, proposalId: 'p-aaaaaaaa', proposal: { kind: 'plan', exe
 ] } };
 
 test('does nothing when the channels are missing', () => {
-  const m = mount({ planner_propose: () => {} });
+  const m = mount({ planner_propose: () => {}, planner_requestRun: () => {} })
   assert.equal(m.panel, null);
   unmount();
   const m2 = mount(undefined);
@@ -79,7 +81,7 @@ test('does nothing when the channels are missing', () => {
 
 test('plan flow: sends only { request }, shows steps as text, flags approval steps, offers Run', async () => {
   const sent = [];
-  const m = mount({ planner_propose: async (p) => { sent.push(p); return PLAN; }, planner_requestRun: async () => ({ ok: true }) });
+  const m = mount({ planner_propose: async (p) => { sent.push(p); return PLAN; }, planner_requestRun: async () => ({ ok: true }) , planner_status: async () => ({ ok: true, status: { state: 'completed', output: [] } }) })
   assert.equal(m.panel.attrs['aria-label'], 'Command bar');
   m.input.value = '  what is on my calendar  ';
   await m.plan.fire('click');
@@ -99,19 +101,19 @@ test('plan flow: sends only { request }, shows steps as text, flags approval ste
 
 test('run flow: sends only { proposalId }, then clears the card', async () => {
   const sent = [];
-  const m = mount({ planner_propose: async () => PLAN, planner_requestRun: async (p) => { sent.push(p); return { ok: true, runId: 'run-1', steps: 2 }; } });
+  const m = mount({ planner_propose: async () => PLAN, planner_requestRun: async (p) => { sent.push(p); return { ok: true, runId: 'run-1', steps: 2 }; } , planner_status: async () => ({ ok: true, status: { state: 'completed', output: [] } }) })
   m.input.value = 'x';
   await m.plan.fire('click');
   await m.body.find((n) => n.id === 'planner-run').fire('click');
   assert.deepEqual(sent, [{ proposalId: 'p-aaaaaaaa' }]);
-  assert.match(m.status.textContent, /Started/);
+  assert.match(m.status.textContent, /Started|Finished/);
   assert.equal(m.card.hidden, true);
   unmount();
 });
 
 test('cancelled dialog and expired plan use friendly wording', async () => {
   let answer = { ok: false, reason: 'not_confirmed' };
-  const m = mount({ planner_propose: async () => PLAN, planner_requestRun: async () => answer });
+  const m = mount({ planner_propose: async () => PLAN, planner_requestRun: async () => answer , planner_status: async () => ({ ok: true, status: { state: 'completed', output: [] } }) })
   m.input.value = 'x';
   await m.plan.fire('click');
   await m.body.find((n) => n.id === 'planner-run').fire('click');
@@ -125,13 +127,13 @@ test('cancelled dialog and expired plan use friendly wording', async () => {
 });
 
 test('refusals and thrown errors never show raw codes', async () => {
-  const m = mount({ planner_propose: async () => ({ ok: false, reason: 'model_failed' }), planner_requestRun: async () => ({ ok: true }) });
+  const m = mount({ planner_propose: async () => ({ ok: false, reason: 'model_failed' }), planner_requestRun: async () => ({ ok: true }) , planner_status: async () => ({ ok: true, status: { state: 'completed', output: [] } }) })
   m.input.value = 'x';
   await m.plan.fire('click');
   assert.match(m.status.textContent, /Ollama/);
   assert.equal(/model_failed/.test(m.status.textContent), false);
   unmount();
-  const m2 = mount({ planner_propose: async () => { throw new Error('boom token=SECRET'); }, planner_requestRun: async () => ({}) });
+  const m2 = mount({ planner_propose: async () => { throw new Error('boom token=SECRET'); }, planner_requestRun: async () => ({}) , planner_status: async () => ({ ok: true, status: { state: 'completed', output: [] } }) })
   m2.input.value = 'x';
   await m2.plan.fire('click');
   assert.equal(/SECRET|boom/.test(m2.status.textContent), false);
@@ -140,7 +142,7 @@ test('refusals and thrown errors never show raw codes', async () => {
 
 test('empty input asks for text and sends nothing; clarify shows the question without a Run button', async () => {
   const sent = [];
-  const m = mount({ planner_propose: async (p) => { sent.push(p); return { ok: true, proposal: { kind: 'clarify', executable: false, clarify: 'Which day?', steps: [] } }; }, planner_requestRun: async () => ({}) });
+  const m = mount({ planner_propose: async (p) => { sent.push(p); return { ok: true, proposal: { kind: 'clarify', executable: false, clarify: 'Which day?', steps: [] } }; }, planner_requestRun: async () => ({}) , planner_status: async () => ({ ok: true, status: { state: 'completed', output: [] } }) })
   await m.plan.fire('click');
   assert.equal(sent.length, 0);
   assert.match(m.status.textContent, /Type what you want done/);
@@ -156,7 +158,7 @@ test('only one request at a time; hostile text is rendered as text', async () =>
   const gate = new Promise((r) => { release = r; });
   let calls = 0;
   const evil = { ok: true, proposalId: 'p-aaaaaaaa', proposal: { kind: 'plan', executable: false, summary: '<img src=x onerror=alert(1)>', steps: [{ id: 's1', tool: '<script>x</script>', args: {}, why: '<b>why</b>', needsApproval: false }] } };
-  const m = mount({ planner_propose: async () => { calls++; await gate; return evil; }, planner_requestRun: async () => ({}) });
+  const m = mount({ planner_propose: async () => { calls++; await gate; return evil; }, planner_requestRun: async () => ({}) , planner_status: async () => ({ ok: true, status: { state: 'completed', output: [] } }) })
   m.input.value = 'x';
   const first = m.plan.fire('click');
   await m.plan.fire('click');
@@ -169,4 +171,79 @@ test('only one request at a time; hostile text is rendered as text', async () =>
   const hasHtmlChild = m.card.find((n) => n.tagName === 'img' || n.tagName === 'script');
   assert.equal(hasHtmlChild, null);
   unmount();
+});
+
+// ---- following a run and showing its output ----
+const REAL_SET = setTimeout;
+const tick = () => new Promise((r) => setImmediate(r));
+async function until(fn) { for (let i = 0; i < 500; i++) { if (fn()) return true; await new Promise((r) => REAL_SET(r, 2)); } return false; }
+
+test('follows a run: state text, output as text, stops at the end, sends only { runId }', async () => {
+  const realSet = global.setTimeout;
+  global.setTimeout = (fn) => realSet(fn, 0);
+  try {
+    const polls = [];
+    const script = [
+      { ok: true, status: { state: 'running', output: [] } },
+      { ok: true, status: { state: 'awaiting_approval', output: [] } },
+      { ok: true, status: { state: 'completed', output: [{ stepId: 'a', tool: 'calendar_upcoming', ok: true, text: '2026-12-12 09:00  Standup\n<b>x</b>' }] } },
+    ];
+    const m = mount({
+      planner_propose: async () => PLAN,
+      planner_requestRun: async () => ({ ok: true, runId: 'run-1', steps: 1 }),
+      planner_status: async (p) => { polls.push(p); return script[Math.min(polls.length - 1, script.length - 1)]; },
+    });
+    m.input.value = 'x';
+    await m.plan.fire('click');
+    await m.body.find((n) => n.id === 'planner-run').fire('click');
+    assert.equal(await until(() => /Finished/.test(m.status.textContent)), true);
+    assert.deepEqual(polls[0], { runId: 'run-1' });
+    const out = m.body.find((n) => n.id === 'planner-output');
+    assert.equal(out.hidden, false);
+    assert.equal(out.attrs['aria-label'], 'Result');
+    assert.match(out.textContent, /2026-12-12 09:00  Standup/);
+    assert.match(out.textContent, /<b>x<\/b>/);
+    assert.equal(out.find((n) => n.tagName === 'b'), null);
+    const after = polls.length;
+    await tick(); await tick();
+    assert.equal(polls.length, after, 'polling stops once the run is finished');
+    assert.equal(polls.length, 3);
+  } finally { global.setTimeout = realSet; unmount(); }
+});
+
+test('a new plan cancels the old follower; repeated status failures end politely', async () => {
+  const realSet = global.setTimeout;
+  global.setTimeout = (fn) => realSet(fn, 0);
+  try {
+    let polls = 0;
+    const m = mount({
+      planner_propose: async () => PLAN,
+      planner_requestRun: async () => ({ ok: true, runId: 'run-1' }),
+      planner_status: async () => { polls++; return { ok: false, reason: 'status_failed' }; },
+    });
+    m.input.value = 'x';
+    await m.plan.fire('click');
+    await m.body.find((n) => n.id === 'planner-run').fire('click');
+    assert.equal(await until(() => /Could not read the progress/.test(m.status.textContent)), true);
+    assert.equal(polls, 3);
+    assert.equal(/status_failed/.test(m.status.textContent), false);
+  } finally { global.setTimeout = realSet; unmount(); }
+});
+
+test('drafting a new plan hides the previous result', async () => {
+  const realSet = global.setTimeout;
+  global.setTimeout = (fn) => realSet(fn, 0);
+  try {
+    const m = mount({
+      planner_propose: async () => PLAN,
+      planner_requestRun: async () => ({ ok: true, runId: 'run-1' }),
+      planner_status: async () => ({ ok: true, status: { state: 'completed', output: [{ stepId: 'a', tool: 't', ok: true, text: 'old result' }] } }),
+    });
+    m.input.value = 'x';
+    await m.plan.fire('click');
+    await m.body.find((n) => n.id === 'planner-run').fire('click');
+    assert.equal(await until(() => /Finished/.test(m.status.textContent)), true);
+    await m.plan.fire('click');
+    assert.equal(m.body.find((n) => n.id === 'planner-output').hidden, true);
+  } finally { global.setTimeout = realSet; unmount(); }
 });
