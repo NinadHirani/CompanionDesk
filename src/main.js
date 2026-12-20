@@ -1632,6 +1632,13 @@ app.whenReady().then(async () => {
     ipcMain.handle('context:classifyIntent', operatorSurface.handlers['context:classifyIntent']);
     ipcMain.handle('context:suggestions', operatorSurface.handlers['context:suggestions']);
     ipcMain.handle('context:dismissSuggestion', operatorSurface.handlers['context:dismissSuggestion']);
+    ipcMain.handle('ltm:list', operatorSurface.handlers['ltm:list']);
+    ipcMain.handle('ltm:save', operatorSurface.handlers['ltm:save']);
+    ipcMain.handle('ltm:edit', operatorSurface.handlers['ltm:edit']);
+    ipcMain.handle('ltm:delete', operatorSurface.handlers['ltm:delete']);
+    ipcMain.handle('ltm:undo', operatorSurface.handlers['ltm:undo']);
+    ipcMain.handle('ltm:dedupe', operatorSurface.handlers['ltm:dedupe']);
+    ipcMain.handle('ltm:search', operatorSurface.handlers['ltm:search']);
 
     // Register zero-config operator executors cleanly onto PLANNER_EXECUTORS
     Object.assign(PLANNER_EXECUTORS, createOperatorExecutors({

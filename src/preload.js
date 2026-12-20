@@ -151,6 +151,14 @@ const IPC_CHANNELS = [
   'context:classifyIntent',
   'context:suggestions',
   'context:dismissSuggestion',
+  // Long-Term Memory & Personalisation surface
+  'ltm:list',
+  'ltm:save',
+  'ltm:edit',
+  'ltm:delete',
+  'ltm:undo',
+  'ltm:dedupe',
+  'ltm:search',
   // Zero-config compulsory first-run setup gate
   'setup:check',
   'setup:install',

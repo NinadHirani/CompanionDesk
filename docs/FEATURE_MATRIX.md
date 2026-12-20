@@ -50,3 +50,4 @@ Updated on branch `feature/operator-core`. Every row cites the real test file an
 | P6 | G7.6 Platform interfaces | `src/platform-interfaces.js` | `tests/phase5-7-platform-release.test.js` | **L** | — |
 | P7 | G5.6 Electron security audit | `src/security-audit.js` | `tests/phase5-7-platform-release.test.js` | **L** | External review checklist (**C**) |
 | P7 | Intelligence & Context Awareness | `src/context-observer.js`, `src/cross-conversation-recall.js`, `src/intent-classifier.js`, `src/context-suggestions.js`, `renderer/operator-panel.js` | `tests/intelligence-context.test.js`, `tests/ipc-sync.test.js` | **L** | Live multi-app observation & OS notification check (**H**) |
+| P7 | Long-Term Memory & Personalisation | `src/long-term-memory.js`, `src/sync-v1.js`, `renderer/operator-panel.js` | `tests/long-term-memory.test.js`, `tests/ipc-sync.test.js` | **L** | Two-device live LAN sync test (**H**) |

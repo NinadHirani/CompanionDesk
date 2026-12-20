@@ -257,6 +257,10 @@
       "reason": "Intelligence & Context Awareness suggestion engine with anti-repetition guard & OS notification gating: desktop-only."
     },
     {
+      "file": "long-term-memory.js",
+      "reason": "Long-Term Memory & Personalisation store (auto-save, save-first dedupe, edit/delete/undo history, BM25 why-used retrieval, sync-v1 encrypted continuity): desktop-only."
+    },
+    {
       "file": "agent-persistence.js",
       "reason": "Agent runtime / tool layer (desktop wiring over persistence, IPC and fs): desktop-only."
     },

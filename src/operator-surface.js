@@ -41,6 +41,7 @@ const { createContextObserver } = require('./context-observer');
 const { createRecallIndex } = require('./cross-conversation-recall');
 const { classifyIntent } = require('./intent-classifier');
 const { createSuggestionEngine } = require('./context-suggestions');
+const { createLongTermMemory } = require('./long-term-memory');
 
 function createOperatorSurface({
   getConnectorEntries = () => [],
@@ -103,6 +104,7 @@ function createOperatorSurface({
     },
   });
   const suggestionEngine = createSuggestionEngine();
+  const longTermMemory = createLongTermMemory({ syncEngine });
 
   async function overview() {
     let aiStatus = { ollama: false };
@@ -280,6 +282,39 @@ function createOperatorSurface({
       });
     },
     'context:dismissSuggestion': async (_e, payload) => suggestionEngine.dismiss(payload && payload.id),
+
+    // Long-Term Memory & Personalisation
+    'ltm:list': async () => ({
+      ok: true,
+      memories: longTermMemory.list(),
+      history: longTermMemory.getHistory({ limit: 20 }),
+    }),
+    'ltm:save': async (_e, payload) => {
+      const p = payload || {};
+      if (p.autoExtract === true) {
+        return longTermMemory.autoSaveFromText(p.text || '');
+      }
+      const res = longTermMemory.add({
+        text: p.text,
+        section: p.section || 'Facts',
+        source: 'user',
+        sensitive: p.sensitive === true,
+      });
+      if (!res.ok) return res;
+      const dedupe = longTermMemory.dedupeAndClean();
+      return Object.assign({}, res, { dedupe });
+    },
+    'ltm:edit': async (_e, payload) => {
+      const p = payload || {};
+      return longTermMemory.edit(p.id, { text: p.text, section: p.section });
+    },
+    'ltm:delete': async (_e, payload) => longTermMemory.remove(payload && payload.id),
+    'ltm:undo': async (_e, payload) => longTermMemory.undo(payload && payload.undoId),
+    'ltm:dedupe': async () => longTermMemory.dedupeAndClean(),
+    'ltm:search': async (_e, payload) => {
+      const p = payload || {};
+      return { ok: true, results: longTermMemory.search(p.query || '', { limit: p.limit || 5 }) };
+    },
   };
 
   return {
@@ -299,6 +334,7 @@ function createOperatorSurface({
     contextObserver,
     recallIndex,
     suggestionEngine,
+    longTermMemory,
     getFilesService: () => filesService,
     dispose: () => {
       contextObserver.stop();
