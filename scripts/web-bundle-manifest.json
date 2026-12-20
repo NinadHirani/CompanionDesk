@@ -73,6 +73,38 @@
       "reason": "Master Plan G2.7 connector catalog status classifier (honest badges, contract-test gate): desktop-only until web bundle explicitly opts in."
     },
     {
+      "file": "cloud-providers.js",
+      "reason": "Master Plan G1.1 + Decision 9 multi-provider opt-in fallback (Ollama first, Gemini/OpenAI-compat/Anthropic): desktop-only."
+    },
+    {
+      "file": "approval-center.js",
+      "reason": "Master Plan G1.3 single-use per-step approval ledger with expiry, replay rejection, and edit-before-approve diffing: desktop-only."
+    },
+    {
+      "file": "run-timeline.js",
+      "reason": "Master Plan G1.4 step state machine, boundary cancel, and crash recovery resume/abort: desktop-only."
+    },
+    {
+      "file": "step-verifier.js",
+      "reason": "Master Plan G1.5 side-effect evidence verifier and redacted audit trail exporter: desktop-only."
+    },
+    {
+      "file": "run-steer.js",
+      "reason": "Master Plan G1.9 interrupt/pause/revise controller (revised plans never inherit old approvals): desktop-only."
+    },
+    {
+      "file": "scheduled-agent-runs.js",
+      "reason": "Master Plan D-S2 (Decision 7) opt-in read-only scheduled agent runs: desktop-only."
+    },
+    {
+      "file": "oauth-pkce.js",
+      "reason": "Master Plan G2.1 Google OAuth 2.0 PKCE loopback client (uses node:crypto): desktop-only."
+    },
+    {
+      "file": "gmail-service.js",
+      "reason": "Master Plan G2.2 Gmail deep read/thread/summarize/draft/send service: desktop-only."
+    },
+    {
       "file": "agent-persistence.js",
       "reason": "Agent runtime / tool layer (desktop wiring over persistence, IPC and fs): desktop-only."
     },
