@@ -144,6 +144,13 @@ const IPC_CHANNELS = [
   'operator:briefingNow',
   'operator:timelineResolve',
   'operator:steerRevise',
+  // Intelligence & Context Awareness surface
+  'context:snapshot',
+  'context:toggle',
+  'context:recall',
+  'context:classifyIntent',
+  'context:suggestions',
+  'context:dismissSuggestion',
   // Zero-config compulsory first-run setup gate
   'setup:check',
   'setup:install',

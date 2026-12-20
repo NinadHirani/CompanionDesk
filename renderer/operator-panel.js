@@ -298,6 +298,153 @@
     sCard.appendChild(sRow);
     sCard.appendChild(sOut);
     root.appendChild(sCard);
+
+    // 11. Intelligence & Context Awareness (continuous observer, recall, intent clarifier, suggestions)
+    if (typeof window.companiondesk.context_snapshot === 'function') {
+      const ctxCard = el('section', 'card');
+      ctxCard.appendChild(el('h3', '', 'Context & Suggestions'));
+      const ctxStatus = el('p', 'hint', 'Loading observer state…');
+      const ctxControls = el('div', 'actions');
+      const ctxStartBtn = el('button', 'primary', 'Start observer');
+      const ctxPauseBtn = el('button', '', 'Pause');
+      const ctxClearBtn = el('button', '', 'Clear timeline');
+      const ctxAppsList = el('ul', 'plain');
+
+      async function renderSnapshot() {
+        const res = await window.companiondesk.context_snapshot();
+        clear(ctxAppsList);
+        if (!res || !res.ok || !res.snapshot) {
+          ctxStatus.textContent = 'Observer unavailable.';
+          return;
+        }
+        const snap = res.snapshot;
+        const stateLabel = snap.running ? (snap.paused ? 'paused' : 'observing') : 'stopped';
+        const cur = snap.current;
+        const activeLabel = cur && cur.sensitiveFiltered
+          ? 'sensitive app filtered'
+          : (cur && cur.activeApp && cur.activeApp.name)
+            ? cur.activeApp.name + (cur.activeTab && cur.activeTab.title ? ' — ' + cur.activeTab.title : '')
+            : 'none';
+        ctxStatus.textContent = 'Observer: ' + stateLabel +
+          ' · Active: ' + activeLabel +
+          ' · Excluded: ' + (snap.excludedCount || 0) +
+          ' · Recall index: ' + (res.recallCount || 0);
+        if (!snap.recentApps || snap.recentApps.length === 0) {
+          ctxAppsList.appendChild(el('li', 'hint', 'No recent app entries yet.'));
+        } else {
+          for (const item of snap.recentApps.slice(0, 5)) {
+            const label = (item.app || 'Unknown app') +
+              (item.tabTitle ? ' — ' + item.tabTitle : '') +
+              (item.timeOfDay ? ' (' + item.timeOfDay + ')' : '');
+            ctxAppsList.appendChild(el('li', '', label));
+          }
+        }
+      }
+
+      ctxStartBtn.addEventListener('click', async () => {
+        await window.companiondesk.context_toggle({ action: 'start' });
+        await renderSnapshot();
+      });
+      ctxPauseBtn.addEventListener('click', async () => {
+        await window.companiondesk.context_toggle({ action: 'pause' });
+        await renderSnapshot();
+      });
+      ctxClearBtn.addEventListener('click', async () => {
+        await window.companiondesk.context_toggle({ action: 'clear' });
+        await renderSnapshot();
+      });
+      ctxControls.appendChild(ctxStartBtn);
+      ctxControls.appendChild(ctxPauseBtn);
+      ctxControls.appendChild(ctxClearBtn);
+      ctxCard.appendChild(ctxStatus);
+      ctxCard.appendChild(ctxControls);
+      ctxCard.appendChild(ctxAppsList);
+
+      // Cross-conversation recall search
+      const recIn = el('input', '');
+      recIn.type = 'text';
+      recIn.placeholder = 'Search past conversations & tasks…';
+      recIn.setAttribute('aria-label', 'Search past conversations');
+      const recBtn = el('button', '', 'Recall');
+      const recOut = el('ul', 'plain');
+      recBtn.addEventListener('click', async () => {
+        clear(recOut);
+        const res = await window.companiondesk.context_recall({ query: recIn.value, limit: 5 });
+        if (!res || !res.ok || !res.results || res.results.length === 0) {
+          recOut.appendChild(el('li', 'hint', 'No matching past context found.'));
+          return;
+        }
+        for (const r of res.results) {
+          recOut.appendChild(el('li', '', '[' + r.sourceType + '] ' + (r.title ? r.title + ': ' : '') + r.snippet));
+        }
+      });
+      const recRow = el('div', 'actions');
+      recRow.appendChild(recIn);
+      recRow.appendChild(recBtn);
+      ctxCard.appendChild(recRow);
+      ctxCard.appendChild(recOut);
+
+      // Intent classifier check
+      const intIn = el('input', '');
+      intIn.type = 'text';
+      intIn.placeholder = 'Test intent (e.g., "I have a meeting at 4")…';
+      intIn.setAttribute('aria-label', 'Test intent phrase');
+      const intBtn = el('button', '', 'Check intent');
+      const intOut = el('p', 'hint');
+      intBtn.addEventListener('click', async () => {
+        const res = await window.companiondesk.context_classifyIntent({ text: intIn.value });
+        if (!res || !res.ok) {
+          intOut.textContent = 'Intent check unavailable.';
+          return;
+        }
+        if (res.mode === 'explicit_command') {
+          intOut.textContent = 'Explicit command → tool: ' + (res.tool || 'unknown');
+        } else if (res.mode === 'clarify') {
+          intOut.textContent = 'Clarify: ' + (res.clarify || 'Could you specify what you would like me to do?');
+        } else {
+          intOut.textContent = 'Question: answered directly without running a tool.';
+        }
+      });
+      const intRow = el('div', 'actions');
+      intRow.appendChild(intIn);
+      intRow.appendChild(intBtn);
+      ctxCard.appendChild(intRow);
+      ctxCard.appendChild(intOut);
+
+      // Context-aware suggestion chips (max 3, with mandatory `why` & Dismiss)
+      const sugBtn = el('button', 'primary', 'Refresh suggestions');
+      const sugList = el('ul', 'plain');
+      async function loadSuggestions() {
+        clear(sugList);
+        const res = await window.companiondesk.context_suggestions({ query: recIn.value || '', notifyOs: false });
+        if (!res || !res.ok || !res.suggestions || res.suggestions.length === 0) {
+          sugList.appendChild(el('li', 'hint', 'No new suggestions right now (filtered by anti-repetition guard).'));
+          return;
+        }
+        for (const sg of res.suggestions.slice(0, 3)) {
+          const row = el('li', 'row');
+          row.appendChild(el('span', '', sg.label + ' — ' + sg.why));
+          const dismissBtn = el('button', '', 'Dismiss');
+          dismissBtn.addEventListener('click', async () => {
+            await window.companiondesk.context_dismissSuggestion({ id: sg.id });
+            row.remove();
+            if (!sugList.firstChild) {
+              sugList.appendChild(el('li', 'hint', 'All current suggestions dismissed.'));
+            }
+          });
+          row.appendChild(dismissBtn);
+          sugList.appendChild(row);
+        }
+      }
+      sugBtn.addEventListener('click', loadSuggestions);
+      const sugRow = el('div', 'actions');
+      sugRow.appendChild(sugBtn);
+      ctxCard.appendChild(sugRow);
+      ctxCard.appendChild(sugList);
+
+      root.appendChild(ctxCard);
+      renderSnapshot();
+    }
   }
 
   document.addEventListener('DOMContentLoaded', () => {

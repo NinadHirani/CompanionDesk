@@ -1626,6 +1626,12 @@ app.whenReady().then(async () => {
     ipcMain.handle('operator:briefingNow', operatorSurface.handlers['operator:briefingNow']);
     ipcMain.handle('operator:timelineResolve', operatorSurface.handlers['operator:timelineResolve']);
     ipcMain.handle('operator:steerRevise', operatorSurface.handlers['operator:steerRevise']);
+    ipcMain.handle('context:snapshot', operatorSurface.handlers['context:snapshot']);
+    ipcMain.handle('context:toggle', operatorSurface.handlers['context:toggle']);
+    ipcMain.handle('context:recall', operatorSurface.handlers['context:recall']);
+    ipcMain.handle('context:classifyIntent', operatorSurface.handlers['context:classifyIntent']);
+    ipcMain.handle('context:suggestions', operatorSurface.handlers['context:suggestions']);
+    ipcMain.handle('context:dismissSuggestion', operatorSurface.handlers['context:dismissSuggestion']);
 
     // Register zero-config operator executors cleanly onto PLANNER_EXECUTORS
     Object.assign(PLANNER_EXECUTORS, createOperatorExecutors({

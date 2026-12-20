@@ -241,6 +241,22 @@
       "reason": "Master Plan G7.4 Capacitor CompanionNative bridge (BiometricPrompt, Notifications, Device Caps); web bundle loads Capacitor runtime separately."
     },
     {
+      "file": "context-observer.js",
+      "reason": "Intelligence & Context Awareness continuous cross-app & device observer with sensitive-app exclusions: desktop-only."
+    },
+    {
+      "file": "cross-conversation-recall.js",
+      "reason": "Intelligence & Context Awareness full searchable cross-conversation recall index: desktop-only."
+    },
+    {
+      "file": "intent-classifier.js",
+      "reason": "Intelligence & Context Awareness local intent classifier (clarifies non-explicit commands): desktop-only."
+    },
+    {
+      "file": "context-suggestions.js",
+      "reason": "Intelligence & Context Awareness suggestion engine with anti-repetition guard & OS notification gating: desktop-only."
+    },
+    {
       "file": "agent-persistence.js",
       "reason": "Agent runtime / tool layer (desktop wiring over persistence, IPC and fs): desktop-only."
     },

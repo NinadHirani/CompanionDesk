@@ -37,6 +37,10 @@ const { createSensitiveMemoryStore } = require('./sensitive-memory-policy');
 const { createSyncEngine } = require('./sync-v1');
 const { createBriefingManager } = require('./proactive-briefing');
 const { createWatchlistManager } = require('./watchlists');
+const { createContextObserver } = require('./context-observer');
+const { createRecallIndex } = require('./cross-conversation-recall');
+const { classifyIntent } = require('./intent-classifier');
+const { createSuggestionEngine } = require('./context-suggestions');
 
 function createOperatorSurface({
   getConnectorEntries = () => [],
@@ -83,6 +87,22 @@ function createOperatorSurface({
   const syncEngine = createSyncEngine();
   const briefingManager = createBriefingManager({ quietHours: { enabled: false, startHour: 22, endHour: 7 } });
   const watchlists = createWatchlistManager({ quietHours: { enabled: false, startHour: 22, endHour: 7 } });
+  const recallIndex = createRecallIndex();
+  const contextObserver = createContextObserver({
+    sampleDevice: () => ({
+      platform: process.platform,
+      totalRamGb: Math.round(os.totalmem() / (1024 * 1024 * 1024)),
+      freeRamMb: Math.round(os.freemem() / (1024 * 1024)),
+      online: resilience.offline.isOnline(),
+    }),
+    sampleActiveApp: async () => {
+      if (!helperTransport || !helperTransport.available()) return null;
+      const r = await axHelper.send('list_apps');
+      if (!r || !r.ok || !Array.isArray(r.apps) || r.apps.length === 0) return null;
+      return r.apps[0];
+    },
+  });
+  const suggestionEngine = createSuggestionEngine();
 
   async function overview() {
     let aiStatus = { ollama: false };
@@ -230,6 +250,36 @@ function createOperatorSurface({
       payload && payload.runId,
       Object.assign({}, payload || {}, { userInitiated: true })
     ),
+
+    // Intelligence & Context Awareness
+    'context:snapshot': async () => ({ ok: true, snapshot: contextObserver.getSnapshot(), recallCount: recallIndex.size() }),
+    'context:toggle': async (_e, payload) => {
+      const action = payload && typeof payload.action === 'string' ? payload.action : 'pause';
+      if (action === 'start') return contextObserver.start();
+      if (action === 'resume') return contextObserver.resume();
+      if (action === 'stop') return contextObserver.stop();
+      if (action === 'clear') return contextObserver.clearTimeline();
+      return contextObserver.pause();
+    },
+    'context:recall': async (_e, payload) => {
+      const query = payload && typeof payload.query === 'string' ? payload.query : '';
+      return { ok: true, results: recallIndex.search(query, { limit: (payload && payload.limit) || 5 }) };
+    },
+    'context:classifyIntent': async (_e, payload) => {
+      const text = payload && typeof payload.text === 'string' ? payload.text : '';
+      return Object.assign({ ok: true }, classifyIntent(text));
+    },
+    'context:suggestions': async (_e, payload) => {
+      const snap = contextObserver.getSnapshot();
+      const query = payload && typeof payload.query === 'string' ? payload.query : '';
+      const recallMatches = query ? recallIndex.search(query, { limit: 2 }) : [];
+      return suggestionEngine.generate({
+        snapshot: snap,
+        recallMatches,
+        notifyOs: Boolean(payload && payload.notifyOs === true),
+      });
+    },
+    'context:dismissSuggestion': async (_e, payload) => suggestionEngine.dismiss(payload && payload.id),
   };
 
   return {
@@ -246,8 +296,14 @@ function createOperatorSurface({
     syncEngine,
     zeroKeySearch,
     nativeApps,
+    contextObserver,
+    recallIndex,
+    suggestionEngine,
     getFilesService: () => filesService,
-    dispose: () => { if (helperTransport && typeof helperTransport.dispose === 'function') helperTransport.dispose(); },
+    dispose: () => {
+      contextObserver.stop();
+      if (helperTransport && typeof helperTransport.dispose === 'function') helperTransport.dispose();
+    },
   };
 }
 
