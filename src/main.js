@@ -1622,17 +1622,42 @@ app.whenReady().then(async () => {
       if (helperBin) installNativeMessagingManifests({ hostBinaryPath: helperBin });
     } catch (_) { /* non-fatal */ }
 
+    function detectOllamaInstalled() {
+      const candidates = process.platform === 'darwin'
+        ? ['/Applications/Ollama.app', '/opt/homebrew/bin/ollama', '/usr/local/bin/ollama']
+        : process.platform === 'win32'
+          ? [path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Ollama', 'ollama.exe')]
+          : ['/usr/local/bin/ollama', '/usr/bin/ollama'];
+      return candidates.some((p) => { try { return Boolean(p) && fs.existsSync(p); } catch (_) { return false; } });
+    }
+
+    async function waitForOllama(maxMs = 4500) {
+      const start = Date.now();
+      while (Date.now() - start < maxMs) {
+        try {
+          const st = ai && typeof ai.status === 'function' ? await ai.status() : null;
+          if (st && st.ollama === true) return true;
+        } catch (_) { /* keep waiting briefly */ }
+        await new Promise((r) => setTimeout(r, 350));
+      }
+      return false;
+    }
+
     ipcMain.handle('setup:check', async () => {
+      // Run Ollama check and model listing in parallel for <1.5s responsiveness.
+      const ollamaInstalled = detectOllamaInstalled();
       let ollamaRunning = false;
       let installedModels = [];
+      let cloudConfigured = false;
       try {
-        const st = ai && typeof ai.status === 'function' ? await ai.status() : { ollama: false };
+        const [st, listed] = await Promise.all([
+          ai && typeof ai.status === 'function' ? ai.status() : Promise.resolve({ ollama: false }),
+          ai && typeof ai.listModels === 'function' ? ai.listModels() : Promise.resolve(null),
+        ]);
         ollamaRunning = Boolean(st && st.ollama === true);
+        cloudConfigured = Boolean(st && st.cloud === true);
         if (st && st.modelLoaded && st.model) installedModels.push(st.model);
-        if (ai && typeof ai.models === 'function') {
-          const ms = await ai.models();
-          if (Array.isArray(ms)) installedModels = installedModels.concat(ms);
-        }
+        if (Array.isArray(listed)) installedModels = installedModels.concat(listed);
       } catch (_) { /* ignore */ }
       let screenGranted = false;
       try {
@@ -1650,22 +1675,79 @@ app.whenReady().then(async () => {
         platform: process.platform,
         totalRamBytes: os.totalmem(),
         ollamaRunning,
+        ollamaInstalled,
         installedModels,
+        cloudConfigured,
         permissions: { accessibility: axGranted, screenRecording: screenGranted, microphone: false },
         voiceEnabled: false,
       });
     });
 
-    ipcMain.handle('setup:install', async (_e, payload) => {
+    ipcMain.handle('setup:install', async (event, payload) => {
+      const action = payload && typeof payload.action === 'string' ? payload.action : 'download_model';
+      const sender = event && event.sender ? event.sender : null;
+      const emitProgress = (obj) => {
+        try { if (sender && !sender.isDestroyed()) sender.send('ollama:pullProgress', obj); } catch (_) { /* ignore */ }
+      };
+
+      if (action === 'install_ollama') {
+        try { await shell.openExternal('https://ollama.com/download'); } catch (_) { /* ignore */ }
+        return { ok: true, openedInstaller: true, shouldRestart: false };
+      }
+
+      if (action === 'start_ollama') {
+        emitProgress({ percent: 25, status: 'Starting Ollama…' });
+        try {
+          const { spawn } = require('node:child_process');
+          if (process.platform === 'darwin' && fs.existsSync('/Applications/Ollama.app')) {
+            spawn('open', ['-a', 'Ollama'], { detached: true, stdio: 'ignore' }).unref();
+          } else {
+            spawn('ollama', ['serve'], { detached: true, stdio: 'ignore' }).unref();
+          }
+        } catch (_) { /* fall through to readiness wait */ }
+        const up = await waitForOllama(5000);
+        if (!up) return { ok: false, reason: 'ollama_start_timed_out' };
+        emitProgress({ percent: 100, status: 'Ollama is running!' });
+        return { ok: true, started: true, shouldRestart: false };
+      }
+
       const model = payload && typeof payload.model === 'string' ? payload.model : '';
       if (!model) return { ok: false, reason: 'model_missing' };
       try {
+        emitProgress({ percent: 2, status: 'Connecting to Ollama to download ' + model + '…' });
         const res = await fetch('http://127.0.0.1:11434/api/pull', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name: model, stream: false }),
+          body: JSON.stringify({ name: model, stream: true }),
         });
         if (!res.ok) return { ok: false, reason: 'ollama_pull_failed', status: res.status };
+        if (res.body && typeof res.body.getReader === 'function') {
+          const reader = res.body.getReader();
+          const decoder = new TextDecoder();
+          let buf = '';
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buf += decoder.decode(value, { stream: true });
+            const lines = buf.split('\n');
+            buf = lines.pop() || '';
+            for (const line of lines) {
+              if (!line.trim()) continue;
+              try {
+                const msg = JSON.parse(line);
+                if (msg.total && msg.completed !== undefined) {
+                  const pct = Math.min(99, Math.max(1, Math.round((msg.completed / msg.total) * 100)));
+                  const mbDone = Math.round(msg.completed / 1048576);
+                  const mbTotal = Math.round(msg.total / 1048576);
+                  emitProgress({ percent: pct, status: 'Downloading ' + model + ' — ' + pct + '% (' + mbDone + ' / ' + mbTotal + ' MB)' });
+                } else if (msg.status) {
+                  emitProgress({ status: String(msg.status) });
+                }
+              } catch (_) { /* ignore malformed line */ }
+            }
+          }
+        }
+        emitProgress({ percent: 100, status: model + ' installed!' });
         return handleInstallComplete({ downloadedSomething: true });
       } catch (_) {
         return { ok: false, reason: 'ollama_not_running' };

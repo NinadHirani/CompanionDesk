@@ -1,16 +1,23 @@
 'use strict';
 
-// Zero-Config Compulsory First-Run Setup Gate.
+// Zero-Config Compulsory First-Run Setup Gate (Cross-Device, Fast, Accurate).
 //
-// Evaluates what is REQUIRED before CompanionDesk opens:
-//   1. Local AI runtime (Ollama) + hardware-matched model (never re-downloads if present)
-//   2. Required OS permissions on macOS (Accessibility, Screen Recording)
+// Evaluates ONLY the requirements that actually apply to the user's device:
+//   - darwin (macOS): Ollama + compatible chat model + Accessibility + Screen Recording
+//                     (+ Microphone when voice is enabled)
+//   - win32 / linux:  Ollama + compatible chat model (no macOS permissions)
+//   - android / web:  Reachable Ollama endpoint OR cloud fallback (never blocks
+//                     with impossible desktop OS permissions)
 //
-// Policy locked with owner:
-//   - If a requirement is already satisfied, it is NEVER downloaded or prompted again.
-//   - If the user selects "No / Decline", surface a clear warning that the app
-//     cannot run without it and will close on confirmation.
-//   - On completion of an install/download, signal `shouldRestart: true`.
+// Smart 3-state Ollama detection:
+//   - running:           ready
+//   - installed_stopped: 1-click auto-start (never asks to reinstall)
+//   - missing:           install link / guided setup
+//
+// Model accuracy:
+//   - Accepts ANY compatible chat model already installed (filters out
+//     embedding-only models like nomic-embed-text), while still recommending
+//     the best model for the device's RAM.
 
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -26,73 +33,151 @@
     microphone: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone',
   });
 
+  const PLATFORM_LABELS = Object.freeze({
+    darwin: 'macOS',
+    win32: 'Windows',
+    linux: 'Linux',
+    android: 'Android',
+    web: 'Web',
+  });
+
+  const EMBED_MODEL_RE = /(?:^|[-_:/])(embed|embedding|bge|e5|nomic-embed|minilm)(?:$|[-_:/])/i;
+
+  function normalizeModelName(m) {
+    if (typeof m === 'string') return m.trim();
+    if (m && typeof m.name === 'string') return m.name.trim();
+    return '';
+  }
+
+  function isChatCompatibleModel(name) {
+    if (!name) return false;
+    return !EMBED_MODEL_RE.test(name);
+  }
+
+  function pickModelStatus(installedModels = [], recommendedModel = 'llama3.2:latest') {
+    const names = (Array.isArray(installedModels) ? installedModels : [])
+      .map(normalizeModelName)
+      .filter(Boolean);
+    const chatModels = names.filter(isChatCompatibleModel);
+    const recFamily = recommendedModel.split(':')[0];
+    const exactOrFamily = chatModels.find((n) => n === recommendedModel || n.split(':')[0] === recFamily);
+    if (exactOrFamily) {
+      return { satisfied: true, detectedModel: exactOrFamily, isRecommended: true, chatModels };
+    }
+    if (chatModels.length > 0) {
+      return { satisfied: true, detectedModel: chatModels[0], isRecommended: false, chatModels };
+    }
+    return { satisfied: false, detectedModel: null, isRecommended: false, chatModels };
+  }
+
   function evaluateSetupRequirements({
     platform = 'darwin',
     totalRamBytes = 8 * 1024 * 1024 * 1024,
     ollamaRunning = false,
+    ollamaInstalled = false,
     installedModels = [],
+    cloudConfigured = false,
     permissions = { accessibility: false, screenRecording: false, microphone: false },
     voiceEnabled = false,
   } = {}) {
+    const normPlatform = PLATFORM_LABELS[platform] ? platform : 'linux';
+    const isDesktop = normPlatform === 'darwin' || normPlatform === 'win32' || normPlatform === 'linux';
     const profile = selectProfile(totalRamBytes);
     const recommendedModel = profile.defaultChat;
-    const modelFamily = recommendedModel.split(':')[0];
-    const hasModel = Array.isArray(installedModels) && installedModels.some((m) => {
-      const name = String(typeof m === 'string' ? m : (m && m.name) || '');
-      return name === recommendedModel || name.split(':')[0] === modelFamily;
-    });
+    const modelCheck = pickModelStatus(installedModels, recommendedModel);
+    const modelEstimate = profile.defaultChat.includes('8b') ? '~4.7 GB · 2–4 min' : '~2.0 GB · 1–2 min';
 
     const items = [];
 
-    items.push({
-      id: 'ollama_runtime',
-      kind: 'runtime',
-      title: 'Local AI Engine (Ollama)',
-      required: true,
-      satisfied: ollamaRunning === true,
-      actionLabel: 'Install & start Ollama',
-      alreadyPresentMessage: 'Ollama is already installed and running.',
-      declineWarning: 'Ollama is required to run CompanionDesk locally. Declining will close the app.',
-    });
+    if (!isDesktop) {
+      // Android / Web: never demand desktop OS permissions or localhost-only Ollama
+      const aiReady = ollamaRunning === true || cloudConfigured === true;
+      items.push({
+        id: 'mobile_ai_connection',
+        kind: 'connection',
+        title: 'AI Connection',
+        why: 'Connect to a reachable Ollama server or enable an optional cloud key to answer questions.',
+        estimate: '~1 min setup',
+        required: true,
+        satisfied: aiReady,
+        actionLabel: 'Configure AI',
+        actionKind: 'configure_ai',
+        alreadyPresentMessage: ollamaRunning ? 'Connected to Ollama.' : 'Cloud fallback is ready.',
+        declineWarning: 'An AI connection is needed for CompanionDesk to reply.',
+      });
+    } else {
+      const ollamaState = ollamaRunning ? 'running' : (ollamaInstalled ? 'installed_stopped' : 'missing');
+      items.push({
+        id: 'ollama_runtime',
+        kind: 'runtime',
+        runtimeState: ollamaState,
+        title: 'Local AI Engine (Ollama)',
+        why: 'Runs AI privately on your device with no subscription or API key.',
+        estimate: ollamaState === 'installed_stopped' ? '~3 sec start' : '~1 min install',
+        required: true,
+        satisfied: ollamaRunning === true,
+        actionLabel: ollamaState === 'installed_stopped' ? 'Start Ollama' : 'Install Ollama',
+        actionKind: ollamaState === 'installed_stopped' ? 'start_ollama' : 'install_ollama',
+        alreadyPresentMessage: 'Ollama is installed and running.',
+        declineWarning: 'Ollama is required to run CompanionDesk locally. Declining will close the app.',
+      });
 
-    items.push({
-      id: 'local_model',
-      kind: 'model',
-      title: 'Local AI Model (' + recommendedModel + ')',
-      model: recommendedModel,
-      profileLabel: profile.label,
-      required: true,
-      satisfied: ollamaRunning === true && hasModel,
-      actionLabel: 'Download ' + recommendedModel,
-      alreadyPresentMessage: recommendedModel + ' is already installed.',
-      declineWarning: recommendedModel + ' is required for CompanionDesk to think and act locally. Declining will close the app.',
-    });
+      const modelReady = ollamaRunning === true && modelCheck.satisfied;
+      const modelTitle = modelReady && modelCheck.detectedModel
+        ? 'Local AI Model (' + modelCheck.detectedModel + ')'
+        : 'Local AI Model (' + recommendedModel + ')';
+      items.push({
+        id: 'local_model',
+        kind: 'model',
+        model: modelCheck.detectedModel || recommendedModel,
+        recommendedModel,
+        isRecommended: modelCheck.isRecommended,
+        profileLabel: profile.label,
+        title: modelTitle,
+        why: modelReady && !modelCheck.isRecommended
+          ? 'Using your installed chat model (' + modelCheck.detectedModel + '). You can optionally pull ' + recommendedModel + ' later.'
+          : 'Matched to your ' + profile.label + ' memory so replies stay fast and smooth.',
+        estimate: modelReady ? 'Ready' : modelEstimate,
+        required: true,
+        satisfied: modelReady,
+        actionLabel: 'Download ' + recommendedModel,
+        actionKind: 'download_model',
+        alreadyPresentMessage: (modelCheck.detectedModel || recommendedModel) + ' is ready.',
+        declineWarning: recommendedModel + ' is required for CompanionDesk to think and act locally. Declining will close the app.',
+      });
+    }
 
-    if (platform === 'darwin') {
+    if (normPlatform === 'darwin') {
       items.push({
         id: 'perm_accessibility',
         kind: 'permission',
         permission: 'accessibility',
-        title: 'macOS Accessibility Permission',
+        title: 'Accessibility Permission',
+        why: 'Lets CompanionDesk see window controls and interact with apps only when you approve.',
+        estimate: '~10 sec toggle',
         required: true,
         satisfied: Boolean(permissions && permissions.accessibility === true),
         settingsUrl: MAC_SETTINGS_URLS.accessibility,
-        actionLabel: 'Open Accessibility Settings',
-        alreadyPresentMessage: 'Accessibility permission is already granted.',
-        declineWarning: 'Accessibility permission is required to control macOS apps safely. Declining will close the app.',
+        actionLabel: 'Open Settings',
+        actionKind: 'open_permission',
+        alreadyPresentMessage: 'Accessibility is enabled.',
+        declineWarning: 'Accessibility permission is required on macOS. Declining will close the app.',
       });
 
       items.push({
         id: 'perm_screen',
         kind: 'permission',
         permission: 'screenRecording',
-        title: 'macOS Screen Recording Permission',
+        title: 'Screen Recording Permission',
+        why: 'Needed only when you ask CompanionDesk to look at a window you choose.',
+        estimate: '~10 sec toggle',
         required: true,
         satisfied: Boolean(permissions && permissions.screenRecording === true),
         settingsUrl: MAC_SETTINGS_URLS.screenRecording,
-        actionLabel: 'Open Screen Recording Settings',
-        alreadyPresentMessage: 'Screen Recording permission is already granted.',
-        declineWarning: 'Screen Recording permission is required for screen understanding. Declining will close the app.',
+        actionLabel: 'Open Settings',
+        actionKind: 'open_permission',
+        alreadyPresentMessage: 'Screen Recording is enabled.',
+        declineWarning: 'Screen Recording permission is required on macOS. Declining will close the app.',
       });
 
       if (voiceEnabled === true) {
@@ -100,23 +185,32 @@
           id: 'perm_microphone',
           kind: 'permission',
           permission: 'microphone',
-          title: 'macOS Microphone Permission',
+          title: 'Microphone Permission',
+          why: 'Used only when you press Speak or explicitly start voice listening.',
+          estimate: '~10 sec toggle',
           required: true,
           satisfied: Boolean(permissions && permissions.microphone === true),
           settingsUrl: MAC_SETTINGS_URLS.microphone,
-          actionLabel: 'Open Microphone Settings',
-          alreadyPresentMessage: 'Microphone permission is already granted.',
-          declineWarning: 'Microphone permission is required for enabled voice input. Declining will close the app.',
+          actionLabel: 'Open Settings',
+          actionKind: 'open_permission',
+          alreadyPresentMessage: 'Microphone is enabled.',
+          declineWarning: 'Microphone permission is required while voice input is enabled.',
         });
       }
     }
 
     const pending = items.filter((i) => i.required && !i.satisfied);
+    const done = items.length - pending.length;
     return {
       ok: true,
+      platform: normPlatform,
+      platformLabel: PLATFORM_LABELS[normPlatform],
       ready: pending.length === 0,
       recommendedModel,
+      detectedModel: modelCheck.detectedModel,
       profileLabel: profile.label,
+      counts: { done, total: items.length },
+      progressPercent: items.length > 0 ? Math.round((done / items.length) * 100) : 100,
       items,
       pending,
       needsDownload: items.some((i) => (i.id === 'ollama_runtime' || i.id === 'local_model') && !i.satisfied),
@@ -131,7 +225,7 @@
         action: 'warn',
         shouldCloseApp: false,
         itemId,
-        message: 'This requirement is mandatory to run CompanionDesk. Declining will close the app. Are you sure?',
+        message: 'This setup is required for CompanionDesk to run. Declining will close the app. Click "Close App" to confirm.',
       };
     }
     return {
@@ -155,6 +249,9 @@
 
   return {
     MAC_SETTINGS_URLS,
+    PLATFORM_LABELS,
+    isChatCompatibleModel,
+    pickModelStatus,
     evaluateSetupRequirements,
     handleDecline,
     handleInstallComplete,
