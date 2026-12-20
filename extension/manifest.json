@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "CompanionDesk Browser Bridge",
+  "version": "0.1.0",
+  "description": "Local-first accessible DOM bridge for CompanionDesk via native messaging (no cloud relay).",
+  "permissions": ["activeTab", "nativeMessaging", "scripting"],
+  "background": {
+    "service_worker": "background.js"
+  }
+}

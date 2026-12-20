@@ -165,6 +165,30 @@
       "reason": "Master Plan G5.3 scoped credential vault, reveal-never-to-model, encrypted export, wipe: desktop-only."
     },
     {
+      "file": "ax-helper-client.js",
+      "reason": "Master Plan G4.1/G4.2 macOS Accessibility helper supervisor (JSON over stdio): desktop-only."
+    },
+    {
+      "file": "operator-safety.js",
+      "reason": "Master Plan G4.3/G4.6/G4.7 sensitive-app blocklist, scripting allowlist, kill switch, auto-expiring screenshots: desktop-only."
+    },
+    {
+      "file": "browser-bridge.js",
+      "reason": "Master Plan G4.4/G5.4 Chrome/Edge extension native messaging bridge and login strategy: desktop-only."
+    },
+    {
+      "file": "vision-fallback.js",
+      "reason": "Master Plan G4.5 last-resort vision fallback with confirmation required on coordinates: desktop-only."
+    },
+    {
+      "file": "live-watch.js",
+      "reason": "Master Plan G4.8 opt-in live watch mode with local-first vision and sensitive window blanking: desktop-only."
+    },
+    {
+      "file": "model-context-shield.js",
+      "reason": "Master Plan G5.5 secret/token scanner and redactor across prompts, logs, and exports: desktop-only."
+    },
+    {
       "file": "agent-persistence.js",
       "reason": "Agent runtime / tool layer (desktop wiring over persistence, IPC and fs): desktop-only."
     },
