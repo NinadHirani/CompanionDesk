@@ -23,10 +23,20 @@ const MODEL_NAMES = [
   'ggml-small.en.bin', 'ggml-base.en.bin', 'ggml-tiny.en.bin',
   'ggml-small.bin', 'ggml-base.bin', 'ggml-tiny.bin',
 ];
+const MODEL_IDS = Object.freeze({
+  'small.en': 'ggml-small.en.bin',
+  'base.en': 'ggml-base.en.bin',
+  'tiny.en': 'ggml-tiny.en.bin',
+  'small': 'ggml-small.bin',
+  'base': 'ggml-base.bin',
+  'tiny': 'ggml-tiny.bin',
+});
 const MODEL_RE = /^[a-z0-9.]+\.bin$/;
 
 function normalizePreferred(preferred) {
-  if (typeof preferred !== 'string' || !MODEL_RE.test(preferred)) return null;
+  if (typeof preferred !== 'string') return null;
+  if (Object.prototype.hasOwnProperty.call(MODEL_IDS, preferred)) return MODEL_IDS[preferred];
+  if (!MODEL_RE.test(preferred)) return null;
   return MODEL_NAMES.includes(preferred) ? preferred : null;
 }
 

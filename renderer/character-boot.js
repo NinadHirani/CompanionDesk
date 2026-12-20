@@ -51,23 +51,39 @@
     }
     if (answer) {
       // The answer element goes from empty to filled while the model talks;
-      // emptied again (new question) returns to idle.
+      // errors show the error state; emptied again returns to idle.
       const seen = new WeakSet();
       const obs = new MutationObserver(() => {
         const hasText = answer.textContent.trim().length > 0;
-        if (hasText && !seen.has(answer.firstChild)) {
+        if (hasText && answer.classList.contains('error')) {
+          character.setTalking(false);
+          setState('error', 'something went wrong');
+        } else if (hasText && !seen.has(answer.firstChild)) {
           seen.add(answer.firstChild);
           setState('speaking', 'answering');
         } else if (!hasText) {
           phaseIdle();
         }
       });
-      obs.observe(answer, { childList: true, characterData: true, subtree: true });
+      obs.observe(answer, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['class'] });
     }
     if (readout) {
+      // Follow overlay.js's real Read aloud / Stop label so failed starts,
+      // manual stops, natural finishes, and Esc all turn talking off.
+      const syncReadout = () => {
+        const isReading = !readout.hidden && readout.textContent.trim() === 'Stop';
+        character.setTalking(isReading);
+        if (isReading) {
+          if (showActivity) character.setActivity('reading aloud');
+        } else if (showActivity && (!answer || !answer.classList.contains('error'))) {
+          character.setActivity('');
+        }
+      };
+      const readoutObs = new MutationObserver(syncReadout);
+      readoutObs.observe(readout, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
       readout.addEventListener('click', () => {
-        character.setTalking(true);
-        if (showActivity) character.setActivity('reading aloud');
+        if (typeof queueMicrotask === 'function') queueMicrotask(syncReadout);
+        else syncReadout();
       });
     }
     phaseIdle();

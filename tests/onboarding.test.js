@@ -16,17 +16,17 @@ test('there are seven fixed questions and every one can be skipped', () => {
 });
 
 test('answers become plain bullets in the right section, or settings', () => {
-  assert.deepEqual(interpretAnswer('goal', 'a 9 in Quantum Computing'), { ok: true, memory: { section: 'Goals', text: 'Working toward: a 9 in Quantum Computing' } });
+  assert.deepEqual(interpretAnswer('role', '  Software engineer  '), { ok: true, settings: { user_occupation: 'Software engineer' } });
+  assert.deepEqual(interpretAnswer('goal', 'ship version 1.0 of my app'), { ok: true, memory: { section: 'Goals', text: 'Working toward: ship version 1.0 of my app' } });
   assert.deepEqual(interpretAnswer('hours', '12'), { ok: true, memory: { section: 'Routines', text: 'I can realistically give about 12 hours a week to focused work' } });
   assert.deepEqual(interpretAnswer('hours', 7), { ok: true, memory: { section: 'Routines', text: 'I can realistically give about 7 hours a week to focused work' } });
   assert.deepEqual(interpretAnswer('best', 'Late at night'), { ok: true, memory: { section: 'Routines', text: 'I work best late at night' } });
-  assert.deepEqual(interpretAnswer('outside', 'NTU application, SIH finals'), { ok: true, memory: { section: 'Facts', text: 'Outside class I am handling: NTU application, SIH finals' } });
   assert.deepEqual(interpretAnswer('name', '  Asha  '), { ok: true, settings: { user_name: 'Asha' } });
   assert.deepEqual(interpretAnswer('style', 'Warm and encouraging'), { ok: true, settings: { tone: 'warm', brevity: 'normal' } });
 });
 
 test('everything it produces is accepted by the stores that receive it', () => {
-  for (const [id, answer] of [['goal', 'x\n## Goals\n- y'], ['outside', '- a\n- b'], ['hours', 10], ['best', 'Mornings']]) {
+  for (const [id, answer] of [['goal', 'x\n## Goals\n- y'], ['hours', 10], ['best', 'Mornings']]) {
     const r = interpretAnswer(id, answer);
     if (r.memory) {
       assert.ok(SECTIONS.includes(r.memory.section));
@@ -37,6 +37,7 @@ test('everything it produces is accepted by the stores that receive it', () => {
     assert.equal(validatePatch(interpretAnswer('style', answer).settings).ok, true);
   }
   assert.equal(validatePatch(interpretAnswer('name', 'Asha').settings).ok, true);
+  assert.equal(validatePatch(interpretAnswer('role', 'Founder').settings).ok, true);
 });
 
 test('bad answers are refused instead of coerced', () => {
@@ -69,12 +70,12 @@ test('the closing privacy question only acknowledges; it applies nothing', () =>
   }
 });
 
-test('NO AUTO-ENABLE: no onboarding answer can set anything beyond name, tone and brevity', () => {
-  const allowed = new Set(['user_name', 'tone', 'brevity']);
+test('NO AUTO-ENABLE: no onboarding answer can set anything beyond profile name/occupation, tone and brevity', () => {
+  const allowed = new Set(['user_name', 'user_occupation', 'tone', 'brevity']);
   for (const q of QUESTIONS) {
     const answers = q.kind === 'choice' ? q.options
       : q.kind === 'number' ? [q.min, q.max, String(q.min)]
-      : ['Asha', 'something with a deadline', 'finish the thesis'];
+      : ['Asha', 'something with a deadline', 'finish the launch'];
     for (const a of answers) {
       const r = interpretAnswer(q.id, a);
       if (r.settings) {

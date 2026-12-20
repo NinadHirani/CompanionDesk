@@ -16,7 +16,7 @@
     return `${n} ${word}${n === 1 ? '' : 's'}`;
   }
 
-  const views = ['today', 'ask', 'grades', 'about', 'workspace', 'onboarding'];
+  const views = ['today', 'ask', 'grades', 'about', 'workspace', 'operator', 'onboarding'];
   const hooks = {};
 
   // View announcer (29 Nov 2026): every view switch was silent. A polite

@@ -167,7 +167,7 @@ test('ask: the consent disclosure matches the actual payload per cloud_personal'
   await P.ask({ ...c, ai }, { prompt: 'What is due?' }, '2026-11-02');
   assert.equal(seen.cloudDisclosure.prompt, 'minimized');
   const min = seen.cloudDisclosure.receives.join(' ');
-  assert.match(min, /course and due-date context pack/);
+  assert.match(min, /upcoming schedule, deadlines, and course context/);
   assert.ok(!min.includes('calendar') && !min.includes('memories'), 'minimized disclosure must not overstate');
   assert.ok(seen.cloudDisclosure.never_sent.some((x) => x.includes('calendar')));
 

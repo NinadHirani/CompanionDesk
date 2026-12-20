@@ -2,15 +2,15 @@
 
 Last updated: October 24, 2026.
 
-CompanionDesk is a local-first study assistant.
+CompanionDesk is a local-first personal AI companion.
 
 - **We collect nothing.** CompanionDesk has no accounts, no analytics, no
   telemetry, and no servers. The developer operates no backend that receives
   your data.
-- **Your data stays with you.** Syllabi, extracted assignments, deadlines you
-  add, settings, and the activity log below are stored on your device: a
-  SQLite database and a markdown folder you own. Deleting the app's data
-  erases everything permanently.
+- **Your data stays with you.** Notes, optional profile details, deadlines you
+  add, settings, any documents or syllabi you import, and the activity log below
+  are stored on your device: a SQLite database and a markdown folder you own.
+  Deleting the app's data erases everything permanently.
 - **What it remembers about you.** Things you tell the assistant live in a
   plain markdown file on your device (`_about-me.md`). You can read, edit or
   delete any line. Suggestions to remember something are made by the local
@@ -26,8 +26,9 @@ CompanionDesk is a local-first study assistant.
   be chosen, but this is a title check and is not complete protection.
 - **Calendar.** A calendar file you import is stored on your device only and
   is shown to the local model, never to the cloud fallback.
-- **Grades.** Scores and target grades you enter are stored on your device
-  only and are never sent anywhere.
+- **Optional grades & courses.** If you use the optional course and syllabus
+  tools, scores and target grades you enter are stored on your device only and
+  are never sent anywhere.
 - **Activity log.** When you mark an item done, the app records which item
   and when, on your device only, to work out how early you usually finish.
   You can turn this off or clear it in the app at any time.
@@ -37,17 +38,18 @@ CompanionDesk is a local-first study assistant.
   automatically: after a local failure, the app asks you to confirm it for
   that one question, and the confirmation states exactly what would be sent.
   By default that is a minimized prompt: your question, the assistant rules,
-  and your course and due-date context; your calendar entries, your name,
-  saved memories and activity habits are NOT sent. If you switch on the
+  and your upcoming schedule context (and course context only if you use the
+  optional course tools); your calendar entries, your name, optional profile
+  details, saved memories and activity habits are NOT sent. If you switch on the
   setting that shares full personal context, those categories may be sent,
   and the confirmation names them before you decide. Your conversation
   history and any screenshots are never sent to Google in either mode, and
-  syllabus import and screen questions never use the cloud at all. The app
-  works fully without any key.
+  document/syllabus import and screen questions never use the cloud at all. The
+  app works fully without any key.
 - **No third-party trackers.** The app loads no advertising or tracking code.
-- **Children.** CompanionDesk is a study tool intended for students and does
-  not knowingly collect personal information from anyone, because it collects
-  no information at all.
+- **Children.** CompanionDesk is a general-purpose personal AI companion and
+  does not knowingly collect personal information from anyone, because it
+  collects no information at all.
 - **Contact.** Questions: the project's repository maintainer.
 
 Note for the owner: both stores require this policy to be reachable at a

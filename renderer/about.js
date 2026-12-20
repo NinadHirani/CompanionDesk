@@ -1,6 +1,6 @@
 'use strict';
 
-// About me: what the assistant knows (a plain markdown file the student can
+// About me: what the assistant knows (a plain markdown file the user can
 // edit), suggestions waiting for a yes or no, habits, and settings.
 (function () {
   const { api, el, plural } = UI;
@@ -9,10 +9,12 @@
 
   // ---- suggestions waiting for a decision (shown on Ask and About me) ----------
   function renderProposals(proposals) {
+    const list = Array.isArray(proposals) ? proposals : [];
     for (const id of ['ask-proposals', 'about-proposals']) {
       const box = document.getElementById(id);
+      if (!box) continue;
       box.replaceChildren();
-      for (const p of proposals) {
+      for (const p of list) {
         const card = el('section', null, 'card proposal');
         card.appendChild(el('p', 'Want me to remember this?', 'hint'));
         card.appendChild(el('p', `${p.text}`));
@@ -63,7 +65,19 @@
   // the toggle's stored value always governs what renders.
   async function memoryListForPanel() {
     if (typeof api.memory_items !== 'function') return api.memory_list();
-    try { return await api.memory_items(); } catch { return { ok: false, error: 'bad_request' }; }
+    let res;
+    try { res = await api.memory_items(); } catch { return { ok: false, error: 'bad_request' }; }
+    if (!res || !res.ok || Array.isArray(res.proposals)) return res;
+    // memory_items returns full item provenance without pending proposals; fetch
+    // proposals separately so suggestion cards still render and refresh never throws.
+    let proposals = [];
+    if (typeof api.memory_list === 'function') {
+      try {
+        const listRes = await api.memory_list();
+        if (listRes && listRes.ok && Array.isArray(listRes.proposals)) proposals = listRes.proposals;
+      } catch { /* keep empty proposals rather than aborting About refresh */ }
+    }
+    return { ...res, proposals };
   }
 
   function renderItems(res) {
@@ -216,8 +230,16 @@
   // ---- settings -------------------------------------------------------------------
   const F = {
     user: document.getElementById('s-user'),
+    occupation: document.getElementById('s-occupation'),
+    role: document.getElementById('s-role'),
+    interests: document.getElementById('s-interests'),
+    goals: document.getElementById('s-goals'),
+    skills: document.getElementById('s-skills'),
+    preferences: document.getElementById('s-preferences'),
     assistant: document.getElementById('s-assistant'),
     student: document.getElementById('s-student'),
+    importSyllabus: document.getElementById('settings-import-syllabus'),
+    importSyllabusMsg: document.getElementById('settings-import-msg'),
     tone: document.getElementById('s-tone'),
     brevity: document.getElementById('s-brevity'),
     language: document.getElementById('s-language'),
@@ -249,18 +271,26 @@
   };
 
   function fillSettings(s) {
-    F.user.value = s.user_name;
-    F.assistant.value = s.assistant_name;
-    F.student.value = s.student_module;
-    F.tone.value = s.tone;
-    F.brevity.value = s.brevity;
-    F.language.value = s.language;
-    F.learn.checked = s.learn_from_activity;
-    F.suggest.checked = s.suggest_memories;
-    F.cloud.checked = s.cloud_personal;
+    s = s || {};
+    F.user.value = s.user_name ?? '';
+    if (F.occupation) F.occupation.value = s.user_occupation ?? '';
+    if (F.role) F.role.value = s.user_role ?? '';
+    if (F.interests) F.interests.value = s.user_interests ?? '';
+    if (F.goals) F.goals.value = s.user_goals ?? '';
+    if (F.skills) F.skills.value = s.user_skills ?? '';
+    if (F.preferences) F.preferences.value = s.user_preferences ?? '';
+    F.assistant.value = s.assistant_name ?? 'CompanionDesk';
+    F.student.value = s.student_module || 'auto';
+    if (F.importSyllabus) F.importSyllabus.hidden = F.student.value === 'off';
+    F.tone.value = s.tone || 'direct';
+    F.brevity.value = s.brevity || 'normal';
+    F.language.value = s.language || 'English';
+    F.learn.checked = s.learn_from_activity !== false;
+    F.suggest.checked = s.suggest_memories !== false;
+    F.cloud.checked = s.cloud_personal === true;
     F.aimodel.value = s.ai_model_local || '';
     F.visionmodel.value = s.ai_model_vision || '';
-    if (F.hwprofile) F.hwprofile.value = s.hardware_profile;
+    if (F.hwprofile) F.hwprofile.value = s.hardware_profile || 'auto';
     if (F.proactive) F.proactive.checked = s.proactive_enabled === true;
     if (F.proactiveRem) F.proactiveRem.checked = s.proactive_scope_reminder === true;
     if (F.proactiveDeadline) F.proactiveDeadline.checked = s.proactive_scope_deadline === true;
@@ -270,7 +300,10 @@
     if (F.voice) F.voice.checked = s.voice_enabled === true;
     if (F.voiceOutput) F.voiceOutput.checked = s.voice_output_enabled === true;
     if (F.wake) F.wake.checked = s.wake_enabled === true;
-    if (F.wakeThreshold) F.wakeThreshold.value = String(s.wake_threshold);
+    if (F.wakeThreshold) {
+      const th = Number(s.wake_threshold);
+      F.wakeThreshold.value = Number.isFinite(th) && th >= 0.1 && th <= 0.9 ? String(th) : '0.5';
+    }
     if (F.screenMode) F.screenMode.value = s.screen_mode || 'manual';
     if (F.screenConsent) F.screenConsent.checked = s.screen_background_consent === true;
     syncScreenMode();
@@ -350,6 +383,50 @@
       + `Suggested defaults for it: ${recBits.join(', ') || 'keep the current ones'}. A model you pick yourself always wins.`;
   }
 
+  const SETTING_LABELS = {
+    user_name: 'Your name',
+    assistant_name: 'What to call me (cannot be empty)',
+    language: 'Language (cannot be empty)',
+    wake_threshold: 'Wake sensitivity threshold (must be between 0.1 and 0.9)',
+    proactive_quiet_start: 'Quiet from (use HH:MM)',
+    proactive_quiet_end: 'Quiet until (use HH:MM)',
+    ai_model_local: 'Local chat model',
+    ai_model_vision: 'Vision model',
+    screen_mode: 'Screen observation mode',
+  };
+
+  function formatSettingsError(res) {
+    if (res && res.error === 'invalid_settings' && Array.isArray(res.details) && res.details.length) {
+      const names = res.details.map((d) => {
+        const key = String(d).split(':')[1] || String(d);
+        return SETTING_LABELS[key] || key;
+      });
+      return `Please check: ${names.join(', ')}.`;
+    }
+    return UI.friendlyError(res && res.error);
+  }
+
+  if (F.student && F.importSyllabus) {
+    F.student.addEventListener('change', () => {
+      F.importSyllabus.hidden = F.student.value === 'off';
+    });
+    F.importSyllabus.addEventListener('click', async () => {
+      if (F.importSyllabusMsg) { F.importSyllabusMsg.textContent = 'Importing…'; F.importSyllabusMsg.className = 'hint'; }
+      let res;
+      try { res = await api.syllabus_import(); } catch {
+        if (F.importSyllabusMsg) { F.importSyllabusMsg.textContent = UI.friendlyError('bad_request'); F.importSyllabusMsg.className = 'hint error'; }
+        return;
+      }
+      if (!res || !res.ok) {
+        if (F.importSyllabusMsg) F.importSyllabusMsg.textContent = res && res.canceled ? 'Import cancelled.' : UI.friendlyError(res && res.error);
+        return;
+      }
+      const lines = (res.summaries || []).map((s) => (s.ok ? `${s.file}: ${s.course} (${s.assignments} items)` : `${s.file}: ${s.message || s.error}`));
+      if (F.importSyllabusMsg) F.importSyllabusMsg.textContent = lines.join(' · ') || 'Imported.';
+      await UI.today.refresh();
+    });
+  }
+
   document.getElementById('settings-save').addEventListener('click', async () => {
     const msg = document.getElementById('settings-msg');
     const payload = {
@@ -365,6 +442,12 @@
       ai_model_local: F.aimodel.value,
       ai_model_vision: F.visionmodel.value,
     };
+    if (F.occupation) payload.user_occupation = F.occupation.value;
+    if (F.role) payload.user_role = F.role.value;
+    if (F.interests) payload.user_interests = F.interests.value;
+    if (F.goals) payload.user_goals = F.goals.value;
+    if (F.skills) payload.user_skills = F.skills.value;
+    if (F.preferences) payload.user_preferences = F.preferences.value;
     if (F.hwprofile) payload.hardware_profile = F.hwprofile.value;
     if (F.proactive) payload.proactive_enabled = F.proactive.checked;
     if (F.proactiveRem) payload.proactive_scope_reminder = F.proactiveRem.checked;
@@ -376,15 +459,16 @@
     if (F.voiceOutput) payload.voice_output_enabled = F.voiceOutput.checked;
     if (F.wake) {
       payload.wake_enabled = F.wake.checked;
-      payload.wake_threshold = Number(F.wakeThreshold.value);
+      const rawThreshold = F.wakeThreshold ? F.wakeThreshold.value.trim() : '';
+      if (rawThreshold !== '') payload.wake_threshold = Number(rawThreshold);
     }
     if (F.screenMode) {
       payload.screen_mode = F.screenMode.value;
       payload.screen_background_consent = F.screenMode.value === 'background' && F.screenConsent.checked;
     }
     const res = await api.settings_save(payload);
-    if (res.ok) { fillSettings(res.settings); msg.textContent = 'Saved.'; msg.className = 'hint'; UI.today.refresh(); }
-    else { msg.textContent = UI.friendlyError(res.error); msg.className = 'hint error'; }
+    if (res.ok) { fillSettings(res.settings); msg.textContent = 'Saved.'; msg.className = 'hint'; UI.today.refresh(); if (F.wakeStatus) refreshWakeStatus(); }
+    else { msg.textContent = formatSettingsError(res); msg.className = 'hint error'; }
   });
 
   // M6 slice 4: wake word session controls. The settings checkbox saves the
@@ -410,12 +494,15 @@
     parts.push(res.enabled ? 'Wake listening is enabled' : 'Wake listening is disabled');
     parts.push(res.phrase ? `phrase "${res.phrase}"` : 'no companion name is set');
     if (res.modelReady) parts.push('model ready');
-    else parts.push(window.friendlyError(res.modelReason || 'wake_model_missing'));
+    else {
+      const reasonText = String(window.friendlyError(res.modelReason || 'wake_model_missing') || '').replace(/\.+$/, '');
+      parts.push(reasonText ? reasonText.charAt(0).toLowerCase() + reasonText.slice(1) : 'model not ready');
+    }
     // The mic state is the part a listener must be able to see at a glance.
     if (res.running === 'listening') parts.push(res.micOpen ? 'LISTENING NOW, microphone open' : 'listening, microphone closed');
     else if (res.running === 'paused') parts.push('paused, microphone closed');
     else if (res.running && res.running !== 'off') parts.push(`currently ${res.running}`);
-    el.textContent = parts.join('; ') + '.';
+    el.textContent = parts.map((p) => String(p).replace(/\.+$/, '')).join('; ') + '.';
     if (F.wakeStart) F.wakeStart.disabled = !(res.enabled && res.modelReady && res.running === 'off');
     if (F.wakePause) F.wakePause.disabled = res.running !== 'listening';
     if (F.wakeResume) F.wakeResume.disabled = res.running !== 'paused';
@@ -674,19 +761,26 @@
       ovInput.value = s.hotkey;
       if (!s.registered) { ovMsg.textContent = `Another app is using ${s.hotkey}, so the shortcut is off. Pick a different one.`; ovMsg.className = 'hint error'; }
     });
-    let [mem, pat, set] = await Promise.all([memoryListForPanel(), api.patterns_get(), api.settings_get()]);
-    if (set.ok && typeof set.settings.memory_show_sensitive === 'boolean') memShowSensitive = set.settings.memory_show_sensitive;
-    if (set.ok && showSens && api.bridgeMode !== 'web') showSens.checked = memShowSensitive;
-    if (mem.ok) {
+    const safe = (fn) => Promise.resolve().then(fn).catch(() => ({ ok: false }));
+    let [mem, pat, set] = await Promise.all([
+      safe(() => memoryListForPanel()),
+      safe(() => api.patterns_get()),
+      safe(() => api.settings_get()),
+    ]);
+    if (set && set.ok && set.settings && typeof set.settings.memory_show_sensitive === 'boolean') memShowSensitive = set.settings.memory_show_sensitive;
+    if (set && set.ok && showSens && api.bridgeMode !== 'web') showSens.checked = memShowSensitive;
+    if (mem && mem.ok) {
       if (Array.isArray(mem.items)) {
         const shaped = (typeof window !== 'undefined' && window.CompanionMemoryView) ? window.CompanionMemoryView.filterSensitive(mem.items, memShowSensitive) : null;
         if (shaped && shaped.ok) mem = { ...mem, items: shaped.items, hiddenSensitive: shaped.hidden };
       }
-      renderItems(mem); renderProposals(mem.proposals);
+      renderItems(mem);
+      renderProposals(mem.proposals);
     }
-    if (pat.ok) renderPatterns(pat);
-    if (set.ok) { fillSettings(set.settings); fillModels(set.settings); fillHardware(); }
-    if (set.ok && ovTop && api.bridgeMode !== 'web') ovTop.checked = set.settings.companion_always_on_top !== false;
+    if (pat && pat.ok) renderPatterns(pat);
+    if (set && set.ok && set.settings) { fillSettings(set.settings); fillModels(set.settings); fillHardware(); }
+    if (set && set.ok && set.settings && ovTop && api.bridgeMode !== 'web') ovTop.checked = set.settings.companion_always_on_top !== false;
+    refreshWakeStatus();
     fillProviderStatus();
     await fillCloud();
   }

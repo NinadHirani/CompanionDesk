@@ -1,9 +1,9 @@
 'use strict';
 
 // "Remember this?" suggestions. After a question, the local model may propose
-// up to two durable things the student said about themselves. Nothing is
+// up to two durable things the user said about themselves. Nothing is
 // saved from here: proposals wait for the user's yes. Several guards keep a
-// small model honest: it must quote the student's own words closely, it may
+// small model honest: it must quote the user's own words closely, it may
 // not propose dates or deadlines, and it never runs in the cloud.
 
 const { SECTIONS, sanitizeBullet, normalize } = require('./memory');
@@ -21,7 +21,7 @@ const DATEISH = new RegExp(
 );
 
 // Cheap gate before spending a model call: only longer messages that talk
-// about the student themselves.
+// about the user themselves.
 function shouldSuggest(message) {
   return typeof message === 'string' && message.trim().length >= 12 && FIRST_PERSON.test(message);
 }
@@ -29,12 +29,12 @@ function shouldSuggest(message) {
 function buildProposalPrompt(message) {
   return {
     system: [
-      'You pick out durable facts a student stated about themselves.',
+      'You pick out durable facts a user stated about themselves.',
       `Reply with JSON only: an array of at most 2 objects like {"section":"${SECTIONS.join('|')}","text":"..."}.`,
-      'Only include something the student clearly said about themselves in their message, in their own words.',
+      'Only include something the user clearly said about themselves in their message, in their own words.',
       'Never include deadlines or dates. Never guess. Reply [] when there is nothing.',
     ].join(' '),
-    prompt: `Student message:\n${String(message).slice(0, 1500)}`,
+    prompt: `User message:\n${String(message).slice(0, 1500)}`,
   };
 }
 
@@ -62,7 +62,7 @@ function parseProposals(raw, { message, existing = [], max = 2 } = {}) {
     const text = sanitizeBullet(item.text);
     if (!text || text.length < 8 || text.length > 160) continue;
     if (DATEISH.test(text)) continue;
-    // Grounding: most of what it proposes must come from the student's message.
+    // Grounding: most of what it proposes must come from the user's message.
     const mine = tokens(text);
     let overlap = 0;
     for (const w of mine) if (said.has(w)) overlap += 1;

@@ -34,11 +34,12 @@ Legend: [x] done locally, [~] prepared locally, [ ] blocked on owner/account/fee
 
 ## Draft store listing (both stores)
 
-Title: CompanionDesk — Local Study Assistant
-Subtitle: Your syllabi, deadlines and briefs, all on your device.
-Description: CompanionDesk reads your syllabi and keeps every deadline on your
-device. No accounts, no subscriptions, no cloud requirement: your data lives
-in a database and a markdown folder you own and can delete. Bring your own AI:
-runs on a local model (Ollama) when available, or a free-tier Gemini key you
-add yourself for harder documents. Nothing is uploaded by us, ever.
-Category: Productivity / Education.
+Title: CompanionDesk — Personal AI Companion
+Subtitle: Your private, local-first AI assistant on your device.
+Description: CompanionDesk is a local-first personal AI companion for everyday
+questions, planning, writing, coding, research, schedules, and optional course
+or syllabus tools. No accounts, no subscriptions, no cloud requirement: your
+data lives in a database and a markdown folder you own and can delete. Bring
+your own AI: runs on a local model (Ollama) when available, or an optional
+free-tier Gemini key you add yourself. Nothing is uploaded by us, ever.
+Category: Productivity / Utilities.

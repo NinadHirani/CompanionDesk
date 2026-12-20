@@ -1,11 +1,11 @@
 'use strict';
 
 // First-run interview. Fixed questions, so it works with no model at all.
-// Every answer is optional. What the student says becomes a plain bullet in
-// their me.md or a setting; nothing is inferred. The interview closes with
-// a privacy step that EXPLAINS the standing defaults and applies nothing:
-// answering it can never enable the cloud, voice, wake word, screen
-// capture, proactive delivery or anything else.
+// Every answer is optional. What the user shares becomes a plain bullet in
+// their me.md or an optional profile/style setting; nothing is inferred. The
+// interview closes with a privacy step that EXPLAINS the standing defaults and
+// applies nothing: answering it can never enable the cloud, voice, wake word,
+// screen capture, proactive delivery or anything else.
 
 const { cleanLine } = require('./settings');
 const { sanitizeBullet } = require('./memory');
@@ -26,10 +26,10 @@ const STYLE = {
 
 const QUESTIONS = Object.freeze([
   { id: 'name', kind: 'text', prompt: 'What should I call you?' },
-  { id: 'goal', kind: 'text', prompt: 'What are you working toward right now? A grade, a project, an application, anything.' },
-  { id: 'hours', kind: 'number', min: 1, max: 80, prompt: 'Roughly how many hours a week can you really give to focused work?' },
+  { id: 'goal', kind: 'text', prompt: 'What are you working toward right now? A project, a habit, a career step, a personal goal — anything.' },
+  { id: 'hours', kind: 'number', min: 1, max: 80, prompt: 'Roughly how many hours a week can you realistically give to focused work or projects?' },
   { id: 'best', kind: 'choice', options: Object.keys(BEST_TIME), prompt: 'When do you work best?' },
-  { id: 'outside', kind: 'text', prompt: 'Anything with a deadline outside class? Applications, hackathons, exams you registered for. Name them now; you can add the dates later.' },
+  { id: 'role', kind: 'text', prompt: 'What do you do? Work, projects, studies, everyday life — anything you want to share.' },
   { id: 'style', kind: 'choice', options: Object.keys(STYLE), prompt: 'How should I talk to you?' },
   {
     id: 'privacy',
@@ -68,10 +68,14 @@ function interpretAnswer(id, answer) {
     const name = cleanLine(answer, 40);
     return name ? { ok: true, settings: { user_name: name } } : { ok: true, skipped: true };
   }
+  if (id === 'role') {
+    const occupation = cleanLine(answer, 80);
+    return occupation ? { ok: true, settings: { user_occupation: occupation } } : { ok: true, skipped: true };
+  }
   const text = sanitizeBullet(answer);
   if (!text) return { ok: true, skipped: true };
   if (id === 'goal') return { ok: true, memory: { section: 'Goals', text: `Working toward: ${text}` } };
-  return { ok: true, memory: { section: 'Facts', text: `Outside class I am handling: ${text}` } };
+  return { ok: true, memory: { section: 'Facts', text } };
 }
 
 module.exports = { QUESTIONS, interpretAnswer };

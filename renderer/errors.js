@@ -104,7 +104,7 @@
     course_name_empty: 'Add a course name.',
     invalid_credit_hours: 'Credit hours should be a number, like 4.',
     not_found: 'That one is already gone. Refresh and try again.',
-    not_manual: 'Only deadlines you added by hand can be edited here. Change the rest by importing an updated syllabus.',
+    not_manual: 'Only deadlines you added by hand can be edited here. Change imported items by re-importing the updated document.',
     invalid_answer: 'That does not look right. Try again, or skip.',
     invalid_settings: 'Some of those settings were not valid.',
     bad_request: 'That did not go through. Try again.',
@@ -124,10 +124,29 @@
     gemini_network_error: 'Could not reach Google to check the key. Check your connection and try again.',
   };
 
+  const VISION_REASONS = new Set([
+    'vision_unavailable',
+    'no_vision_model_local',
+    'model_missing',
+    'router_unavailable',
+    'local_vision_unconfigured',
+    'no_local_model',
+    'cloud_model_retired',
+  ]);
+
   function friendlyError(code, detail) {
     const c = String(code || '');
     if (c === 'screen_blocked') return `A window titled "${detail}" may show a password or sign-in form. Close or minimize it, then try again.`;
-    if (c === 'vision_unavailable') return `Screen questions need a local vision model. Run: ollama pull ${detail}`;
+    if (c === 'vision_unavailable') {
+      const d = String(detail || '').trim();
+      if (d === 'ollama_down' || d === 'ollama_unavailable') {
+        return 'I could not reach the local model. Start Ollama, then try again.';
+      }
+      if (!d || VISION_REASONS.has(d)) {
+        return 'Screen questions need a local vision model. Run: ollama pull gemma3:4b';
+      }
+      return `Screen questions need a local vision model. Run: ollama pull ${d}`;
+    }
     if (MESSAGES[c]) return MESSAGES[c];
     if (/^gemini_http_40[13]/.test(c)) return 'Google rejected the key. Make sure it is a valid Gemini API key with the API enabled.';
     if (/^gemini_http_429/.test(c)) return 'Google answered "too many requests". Your key plan is rate limited; try again later.';

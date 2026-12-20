@@ -19,7 +19,7 @@
     </nav>
     <button id="ai-status" class="status" type="button" aria-live="polite">Checking local model</button>
     <span class="spacer"></span>
-    <button id="import-btn" class="primary">Import syllabus</button>
+    <button id="import-btn" class="primary" hidden>Import syllabus</button>
   </header>
 
   <div id="update-bar" class="update-bar" hidden role="status">
@@ -57,13 +57,13 @@
                 <option value="0">everything</option>
               </select>
             </label>
-            <label>Course
-              <select id="f-course"><option value="all">all courses</option></select>
+            <label><span id="f-course-label">Group</span>
+              <select id="f-course"><option value="all">all groups</option></select>
             </label>
             <label>Sort by
               <select id="f-sort">
                 <option value="date">date</option>
-                <option value="course">course</option>
+                <option value="course">group</option>
                 <option value="worth">worth</option>
               </select>
             </label>
@@ -76,10 +76,10 @@
     <aside class="col-side">
       <section class="card" aria-labelledby="add-h">
         <h2 id="add-h">Add a deadline</h2>
-        <p class="hint">For anything not on a syllabus: an application, a hackathon, an exam you registered for.</p>
+        <p class="hint">Add any upcoming task, milestone, appointment, or deadline.</p>
         <div class="field"><label for="dl-title">What</label><input id="dl-title" type="text" maxlength="120" /></div>
         <div class="field"><label for="dl-date">Due</label><input id="dl-date" type="date" /></div>
-        <label class="check"><input id="dl-exam" type="checkbox" /> This is an exam</label>
+        <label class="check"><input id="dl-exam" type="checkbox" /> <span id="dl-exam-label">Key milestone or exam</span></label>
         <button id="dl-add" class="primary">Add</button>
         <p id="dl-msg" class="hint" role="status"></p>
       </section>
@@ -111,10 +111,10 @@
       <p id="ask-sub" class="ask-sub" hidden></p>
       <input id="ask-rename-input" class="ask-sub" hidden maxlength="80" autocomplete="off" aria-label="Rename conversation">
       <div class="field"><label for="ask-input">Your question</label>
-        <textarea id="ask-input" rows="3" maxlength="20000" placeholder="What is due this week? How should I plan Thursday?"></textarea>
+        <textarea id="ask-input" rows="3" maxlength="20000" placeholder="Ask anything — plan your week, draft an email, debug code, brainstorm ideas..."></textarea>
       </div>
       <button id="ask-btn" class="primary">Ask</button>
-      <p class="hint">Answers come from your schedule and the notes you have shared. If it does not know, it says so.</p>
+      <p class="hint">Answers use your local AI, your schedule, and any notes you choose to share. When it does not know something in your schedule, it says so.</p>
     </section>
     <div id="ask-proposals"></div>
     <div class="field" id="ask-conv-bar">
@@ -184,10 +184,19 @@
 
     <section class="card">
       <h2>How I talk to you</h2>
+      <p class="hint">All profile fields below are optional. Leave anything blank — no role or background is assumed.</p>
       <div class="field"><label for="s-user">Your name</label><input id="s-user" type="text" maxlength="40" /></div>
+      <div class="field"><label for="s-occupation">Occupation (optional)</label><input id="s-occupation" type="text" maxlength="80" placeholder="e.g. Software engineer, designer, founder, parent, student" /></div>
+      <div class="field"><label for="s-role">Role or focus (optional)</label><input id="s-role" type="text" maxlength="80" placeholder="e.g. Product lead, freelance writer, researcher" /></div>
+      <div class="field"><label for="s-interests">Interests (optional)</label><input id="s-interests" type="text" maxlength="160" placeholder="e.g. AI, woodworking, cooking, finance, fitness" /></div>
+      <div class="field"><label for="s-goals">Current goals (optional)</label><input id="s-goals" type="text" maxlength="160" placeholder="What you are working toward right now" /></div>
+      <div class="field"><label for="s-skills">Skills (optional)</label><input id="s-skills" type="text" maxlength="160" placeholder="Tools, languages, or areas you know well" /></div>
+      <div class="field"><label for="s-preferences">Preferences (optional)</label><input id="s-preferences" type="text" maxlength="160" placeholder="How you like help, explanations, or planning" /></div>
       <div class="field"><label for="s-assistant">What to call me</label><input id="s-assistant" type="text" maxlength="40" /></div>
-      <div class="field"><label for="s-student">Student tools</label>
-        <select id="s-student"><option value="auto">Automatic (appear once I import a syllabus)</option><option value="off">Off</option></select></div>
+      <div class="field"><label for="s-student">Optional course &amp; syllabus tools</label>
+        <select id="s-student"><option value="auto">Automatic (show once course data is imported)</option><option value="off">Off</option></select>
+        <div class="actions"><button id="settings-import-syllabus" type="button">Import syllabus</button></div>
+        <p id="settings-import-msg" class="hint" role="status"></p></div>
       <div class="field"><label for="s-tone">Tone</label>
         <select id="s-tone"><option value="direct">Direct</option><option value="warm">Warm</option><option value="formal">Formal</option></select></div>
       <div class="field"><label for="s-brevity">Length</label>
@@ -207,7 +216,7 @@
       <label class="check"><input id="s-learn" type="checkbox" /> Learn from what I mark done (kept on this computer)</label>
       <label class="check"><input id="s-suggest" type="checkbox" /> Offer to remember things I mention</label>
       <label class="check"><input id="s-cloud" type="checkbox" /> Share my notes and habits with the cloud model if my local one is unavailable</label>
-      <p class="hint">The last option is off by default and only matters if you added a Gemini key. Without it, the cloud only ever sees your deadlines and your question.</p>
+      <p class="hint">The last option is off by default and only matters if you added a Gemini key. Without it, the cloud only ever sees your schedule context and your question.</p>
       <div class="field" id="cloud-key-wrap">
         <label for="cloud-key">Gemini API key (optional)</label>
         <input id="cloud-key" type="password" maxlength="80" autocomplete="off" spellcheck="false" />
@@ -239,7 +248,7 @@
         <label for="s-wake-threshold">Wake sensitivity threshold (higher = fewer false triggers; 0.1&ndash;0.9)</label>
         <input id="s-wake-threshold" type="number" min="0.1" max="0.9" step="0.05" />
       </div>
-      <div class="row">
+      <div class="actions">
         <button id="wake-start">Start listening</button>
         <button id="wake-pause">Pause</button>
         <button id="wake-resume">Resume</button>

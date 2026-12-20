@@ -65,7 +65,7 @@
         res = await api.grades_setTarget({ courseId: course.id, target: v });
       } catch (e) {
         // A bridge or transport crash reports in place; the entered value
-        // stays so the student can retry.
+        // stays so the user can retry.
         msg.textContent = UI.friendlyError('bad_request'); msg.className = 'hint error'; input.focus(); return;
       }
       if (!res.ok) { msg.textContent = UI.friendlyError(res.error); msg.className = 'hint error'; input.focus(); return; }
@@ -91,7 +91,7 @@
       what.appendChild(el('div', a.title, 'title'));
       // A row whose category matches no grading weight earns a score that
       // never counts. On those rows the category line becomes a select of
-      // the course's real grading categories, so the student can put the
+      // the course's real grading categories, so the user can put the
       // work where the syllabus says it belongs.
       if (counted(a) || !course.weights.length) {
         // With no grading weights at all there is nothing to map onto, so

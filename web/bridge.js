@@ -22,18 +22,18 @@
       return { promise, resolve, reject };
     };
   }
-  // General-purpose default voice; the student framing is appended only when
-  // student data exists. Mirrors src/skills.js (the web build does not bundle
-  // the desktop skill registry yet; see docs/SKILLS.md).
+  // General-purpose personal AI companion voice. Optional course/grade rules
+  // are appended only when the optional student skill is actually active.
   const GENERAL_VOICE = [
-    'You are CompanionDesk, a general-purpose local AI companion and desktop assistant.',
-    'Short, direct, lead with the answer.',
-    'Dates are always explicit (e.g. "Wed Nov 5"), never vague ("next week").',
-    'If the context does not contain the answer, say so plainly.',
+    'You are CompanionDesk, a general-purpose local AI companion running on the user\'s own device.',
+    'You adapt to the user\'s needs and can help with general questions, research, explanations, writing and editing, brainstorming, programming, planning, organizing information, projects, learning, decision-making, and everyday tasks.',
+    'Natural, clear, helpful, and direct; lead with the answer.',
+    'Use the schedule context below for anything about upcoming deadlines or events.',
+    'Dates are always explicit (e.g. "Wed Nov 4, 2026"), never vague ("next week").',
+    'If the schedule context does not list an item, say you do not know. Never invent a deadline, date, or fact.',
   ].join(' ');
   const STUDENT_VOICE = [
-    'When student context is present, act as a chief of staff for it.',
-    'NEVER invent a deadline or a course.',
+    'Never invent a grade weight or course deadline.',
   ].join(' ');
   // Lane 68bd: mirror the desktop character skill. The web build reads the
   // same 'companion_character' settings key; a stored definition adds the
@@ -49,9 +49,34 @@
         + '; your on-screen activity stays visible while you work.';
     } catch (e) { return ''; }
   }
-  function composeVoice() {
-    let student = false;
-    try { student = Boolean(db && db.listCourses && db.listCourses().length); } catch { student = false; }
+  function isStudentSkillActive(settings) {
+    try {
+      if (typeof CompanionSkills !== 'undefined' && typeof CompanionSkills.studentActive === 'function') {
+        const s = settings || CompanionSettings.normalizeSettings(db ? db.allSettings() : {});
+        return Boolean(db && CompanionSkills.studentActive(db, s));
+      }
+      return Boolean(db && db.listCourses && db.listCourses().some((c) => c.name !== 'Personal'));
+    } catch { return false; }
+  }
+  function buildUserProfileBlock(settings) {
+    const s = settings || {};
+    const rows = [
+      ['Name', s.user_name],
+      ['Occupation', s.user_occupation],
+      ['Role', s.user_role],
+      ['Interests', s.user_interests],
+      ['Goals', s.user_goals],
+      ['Skills', s.user_skills],
+      ['Preferences', s.user_preferences],
+    ];
+    const lines = rows
+      .map(([label, val]) => [label, String(val || '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim()])
+      .filter(([, val]) => val.length > 0)
+      .map(([label, val]) => `- ${label}: ${val}`);
+    return lines.length ? `About the user:\n${lines.join('\n')}` : '';
+  }
+  function composeVoice(settings) {
+    const student = isStudentSkillActive(settings);
     let voice = student ? GENERAL_VOICE + ' ' + STUDENT_VOICE : GENERAL_VOICE;
     const character = characterVoice();
     return character ? voice + ' ' + character : voice;
@@ -163,17 +188,20 @@
     throw CompanionCore.fail('unsupported_file_type', 'Only PDF, TXT and MD files can be imported.');
   }
 
-  function buildContextPack() {
+  function buildContextPack(settings) {
     const today = todayIso();
-    const lines = [`Context pack (today: ${today}). This is everything the app knows; do not go beyond it.`];
-    let student = false;
-    try { student = Boolean(db.listCourses && db.listCourses().length); } catch { student = false; }
+    const lines = [`Context pack (today: ${today}). Only listed schedule items are confirmed; do not invent dates or deadlines.`];
+    const student = isStudentSkillActive(settings);
+    const due = db && db.listDue ? db.listDue(today, addDaysIso(today, 7)) : [];
     if (student) {
-      const due = db.listDue(today, addDaysIso(today, 7));
       const courses = db.listCourses();
       lines.push(`Courses: ${courses.map((c) => `${c.name}${c.code ? ` (${c.code})` : ''}`).join('; ')}`);
-      lines.push(due.length ? 'Due in the next 7 days:' : 'Nothing dated due in the next 7 days.');
+    }
+    if (due.length) {
+      lines.push('Due in the next 7 days:');
       due.forEach((a) => lines.push(`- ${a.due_date} ${a.title} (${a.course_name}${a.date_confidence !== 'extracted' ? ', date flagged' : ''})`));
+    } else if (student) {
+      lines.push('Nothing dated due in the next 7 days.');
     }
     return lines.join('\n');
   }
@@ -291,9 +319,13 @@
       // granted from the bridge. If the router ever offers a cloud
       // confirmation, the bridge reports the local failure instead of
       // pretending a send is possible.
+      const profileBlock = buildUserProfileBlock(settings);
+      const promptParts = [buildContextPack(settings)];
+      if (profileBlock) promptParts.push(profileBlock);
+      promptParts.push('Question: ' + prompt);
       const answer = await ai.completeRouted({
-        system: composeVoice(),
-        prompt: buildContextPack() + '\n\nQuestion: ' + prompt,
+        system: composeVoice(settings),
+        prompt: promptParts.join('\n\n'),
         model: chat.model,
         history: history && history.length ? history : undefined,
         task: 'chat',

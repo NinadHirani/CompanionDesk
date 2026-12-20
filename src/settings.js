@@ -7,8 +7,14 @@
 
 const DEFAULTS = Object.freeze({
   user_name: '',
+  user_occupation: '',
+  user_role: '',
+  user_interests: '',
+  user_goals: '',
+  user_skills: '',
+  user_preferences: '',
   assistant_name: 'CompanionDesk',
-  student_module: 'auto', // 'auto' = student tools appear once a syllabus is imported; 'off' = never
+  student_module: 'auto', // 'auto' = optional course/syllabus tools appear once course data is imported; 'off' = never
   tone: 'direct',
   brevity: 'normal',
   language: 'English',
@@ -71,7 +77,26 @@ const BOOLEANS = ['learn_from_activity', 'suggest_memories', 'cloud_personal', '
 // 'HH:MM' 24h local clock times bounding the quiet window.
 const QUIET_TIME_KEYS = ['proactive_quiet_start', 'proactive_quiet_end'];
 const QUIET_TIME_RE = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
-const TEXT_MAX = Object.freeze({ user_name: 40, assistant_name: 40, language: 30 });
+const TEXT_MAX = Object.freeze({
+  user_name: 40,
+  user_occupation: 80,
+  user_role: 80,
+  user_interests: 160,
+  user_goals: 160,
+  user_skills: 160,
+  user_preferences: 160,
+  assistant_name: 40,
+  language: 30,
+});
+const OPTIONAL_TEXT_KEYS = new Set([
+  'user_name',
+  'user_occupation',
+  'user_role',
+  'user_interests',
+  'user_goals',
+  'user_skills',
+  'user_preferences',
+]);
 // Numbers with hard bounds. A value outside the range (or not a finite
 // number at all) fails closed to the default rather than being clamped,
 // so a corrupted setting can never silently widen a gate.
@@ -123,7 +148,7 @@ function normalizeSettings(raw = {}) {
   for (const [key, max] of Object.entries(TEXT_MAX)) {
     if (raw[key] === undefined) continue;
     const v = cleanLine(raw[key], max);
-    if (v || key === 'user_name') out[key] = v; // a blank name is allowed, a blank assistant name is not
+    if (v || OPTIONAL_TEXT_KEYS.has(key)) out[key] = v; // blank profile fields are allowed; blank assistant name or language is not
   }
   return out;
 }
@@ -161,7 +186,7 @@ function validatePatch(patch) {
     } else {
       const v = cleanLine(value, TEXT_MAX[key]);
       if (typeof value !== 'string') errors.push(`invalid_value:${key}`);
-      else if (!v && key !== 'user_name') errors.push(`invalid_value:${key}`);
+      else if (!v && !OPTIONAL_TEXT_KEYS.has(key)) errors.push(`invalid_value:${key}`);
       else clean[key] = v;
     }
   }
@@ -181,8 +206,8 @@ function companionGreeting(s) {
   const name = companionName(s);
   const who = cleanLine(s && s.user_name, 40);
   return who
-    ? `Hi ${who}, ${name} here. Ask me about your deadlines, courses or notes.`
-    : `${name} here. Ask me about your deadlines, courses or notes.`;
+    ? `Hi ${who}, ${name} here. Ask me anything — plans, writing, coding, research, or your schedule.`
+    : `${name} here. Ask me anything — plans, writing, coding, research, or your schedule.`;
 }
 
 module.exports = { DEFAULTS, ENUMS, normalizeSettings, validatePatch, cleanLine, isValidModelId, NUMERIC, companionName, companionGreeting };

@@ -71,7 +71,7 @@ function createOverlayController({ preloadPath, htmlPath, iconPath, loadSavedBou
       alwaysOnTop: floatOn,
       title: 'CompanionDesk overlay',
       ...(iconPath ? { icon: iconPath } : {}),
-      backgroundColor: '#1f2523',
+      backgroundColor: '#1B1717',
       webPreferences: { preload: preloadPath, contextIsolation: true, nodeIntegration: false, sandbox: true },
     });
     // Keep the overlay itself out of screenshots and screen sharing (macOS, Windows).

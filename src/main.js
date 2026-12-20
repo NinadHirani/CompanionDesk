@@ -1443,7 +1443,8 @@ function registerIpc() {
 
   ipcMain.handle('health:check', async () =>
     collectHealth({
-      ai, voice, modelsDir: modelsDir(), visionModel: (await modelSelection()).vision.model, systemPreferences,
+      ai, voice, modelsDir: modelsDir(), preferredModel: db.getSetting('voice_model', 'small.en'),
+      visionModel: (await modelSelection()).vision.model, systemPreferences,
       hotkey: savedHotkey(), hotkeyRegistered: overlay.getHotkey() !== null, platform: process.platform,
     }));
   ipcMain.handle('app:docs', async () => readDocs(path.join(__dirname, '..')));

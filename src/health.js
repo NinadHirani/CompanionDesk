@@ -53,7 +53,7 @@ function buildHealth(f) {
     items.push(item('voice', 'Voice input', 'ok', 'whisper.cpp and a model were found.'));
   } else if (f.voice && f.voice.reason === 'no_model') {
     items.push(item('voice', 'Voice input', 'optional', 'whisper.cpp is installed but no model file was found.', {
-      text: `Download ggml-base.en.bin from the whisper.cpp project and put it in this folder:`,
+      text: `Download ggml-small.en.bin from the whisper.cpp project and put it in this folder:`,
       command: f.modelsDir || null,
     }));
   } else {
@@ -115,7 +115,7 @@ async function collectHealth(deps) {
       modelLoaded: Boolean(status.modelLoaded),
       visionModel: deps.visionModel,
       hasVision,
-      voice: deps.voice.status({ modelsDir: deps.modelsDir }),
+      voice: deps.voice.status({ modelsDir: deps.modelsDir, preferredModel: deps.preferredModel }),
       modelsDir: deps.modelsDir,
       screenPermission: mac ? safeStatus(deps.systemPreferences, 'screen') : null,
       micPermission: mac ? safeStatus(deps.systemPreferences, 'microphone') : null,

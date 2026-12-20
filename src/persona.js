@@ -1,8 +1,9 @@
 'use strict';
 
 // Builds the prompt for one user. The fixed rules never change; everything
-// else (tone, length, language, what the student has told us, habits we have
-// measured) comes from that user's own settings, memory file and activity.
+// else (tone, length, language, optional profile details, what the user has
+// told us, habits we have measured) comes from that user's own settings,
+// memory file and activity.
 // Pure: no fs, no database, no network, no clock.
 //
 // Two prompts come out: the full one for the local model, and, unless the
@@ -27,14 +28,14 @@ const BREVITY_LINE = {
 };
 
 function rules(assistantName, { student = false } = {}) {
-  const who = student ? 'a study assistant that runs on the student\'s own computer' : 'a personal assistant that runs on the user\'s own computer';
-  const about = student ? 'About the student' : 'About the user';
   return [
-    `You are ${assistantName}, ${who}.`,
-    'Answer from the context below and nothing else about their schedule. Give the answer first.',
+    `You are ${assistantName}, a personal AI companion that runs on the user's own computer.`,
+    'You adapt to the user\'s needs and can help with general questions, research, explanations, writing and editing, brainstorming, programming, planning, organizing information, projects, learning, decision-making, and everyday tasks.',
+    'Sound natural, clear, thoughtful, and helpful. Give the answer first.',
+    'Use the schedule context below for anything about their upcoming deadlines, events, or calendar.',
     'Write dates in full, with the weekday and the year, like Wed Nov 4, 2026.',
-    `If the context does not say, say you do not know. Never make up a deadline, ${student ? 'a grade weight, ' : ''}a date or a fact.`,
-    `Notes under "${about}" are what they told you: use them to fit your advice to them,`,
+    `If the schedule context does not say, say you do not know. Never make up a deadline, ${student ? 'a grade weight, ' : ''}a date or a fact.`,
+    'Notes under "About the user" are optional details they chose to share: use them only when relevant to fit your advice to them,',
     'do not recite them back, and do not claim to remember anything that is not listed there.',
   ].join(' ');
 }
@@ -44,10 +45,11 @@ function styleLines(settings) {
     .filter(Boolean).join(' ');
 }
 
-// Same text the app has always sent: this is what the model may rely on.
-function renderContextPack({ today, courses, due, student = true }) {
+// Schedule context: what the model may rely on for dates, deadlines, and
+// (only when the optional course module is active) imported courses.
+function renderContextPack({ today, courses = [], due = [], student = false }) {
   const lines = [
-    `Context pack (today: ${today}). This is everything the app knows; do not go beyond it.`,
+    `Context pack (today: ${today}). Only listed schedule items are confirmed; do not invent dates or deadlines.`,
     ...(student ? [`Courses: ${courses.length ? courses.map((c) => `${c.name}${c.code ? ` (${c.code})` : ''}`).join('; ') : 'none imported yet.'}`] : []),
     due.length ? 'Due in the next 7 days:' : 'Nothing dated due in the next 7 days.',
     ...due.map((a) => `- ${a.due_date} ${a.title} (${a.course_name}${!isConfirmedDate(a.date_confidence) ? ', date flagged' : ''})`),
@@ -143,6 +145,24 @@ function selectMemories(memories, question, { task = 'chat', derivedFrom = null,
 
 // ---- the prompts --------------------------------------------------------------
 
+const PROFILE_FIELDS = [
+  ['user_occupation', 'Occupation', 80],
+  ['user_role', 'Role', 80],
+  ['user_interests', 'Interests', 160],
+  ['user_goals', 'Goals', 160],
+  ['user_skills', 'Skills', 160],
+  ['user_preferences', 'Preferences', 160],
+];
+
+function profileLines(settings) {
+  const out = [];
+  for (const [key, label, max] of PROFILE_FIELDS) {
+    const val = cleanLine(settings && settings[key], max);
+    if (val) out.push(`- ${label}: ${val}`);
+  }
+  return out;
+}
+
 // -> { system, prompt, cloud }
 //   cloud is null when the user allowed personal context in cloud calls (the
 //   cloud then sees the same prompt), otherwise a minimal { system, prompt }.
@@ -150,10 +170,15 @@ function buildPersona({ settings, memories = [], patterns = null, contextPack, c
   const student = skills.includes('student');
   const assistant = cleanLine(settings.assistant_name, 40) || 'CompanionDesk';
   const q = cleanLine(question, 2000);
+  const isScreenAsk = task === 'vision' || derivedFrom === 'screen';
 
   const about = [];
   const name = cleanLine(settings.user_name, 40);
   if (name) about.push(`- Name: ${name}`);
+  // Screen-derived asks retrieve zero personal profile/memory context by default.
+  if (!isScreenAsk) {
+    for (const line of profileLines(settings)) about.push(line);
+  }
   for (const m of selectMemories(memories, q, { task, derivedFrom })) about.push(`- ${m.text}`);
   if (settings.learn_from_activity) {
     const habit = describePatterns(patterns);
@@ -163,7 +188,7 @@ function buildPersona({ settings, memories = [], patterns = null, contextPack, c
   // Lane 68bd: a saved character shapes the LOCAL voice; the minimized cloud
   // prompt never receives it (the cloud path below is left untouched).
   const system = `${rules(assistant, { student })} ${styleLines(settings)}${character ? ' ' + characterLines(character) : ''}`;
-  const aboutBlock = about.length ? `${student ? 'About the student' : 'About the user'}:\n${about.join('\n')}\n\n` : '';
+  const aboutBlock = about.length ? `About the user:\n${about.join('\n')}\n\n` : '';
   const calendarPart = calendarBlock ? `${calendarBlock}\n\n` : '';
   const prompt = `${contextPack}\n\n${calendarPart}${aboutBlock}Question: ${q}`;
 
@@ -174,4 +199,4 @@ function buildPersona({ settings, memories = [], patterns = null, contextPack, c
   return { system, prompt, cloud };
 }
 
-module.exports = { rules, renderContextPack, renderCalendarBlock, selectMemories, buildPersona, tokens };
+module.exports = { rules, renderContextPack, renderCalendarBlock, selectMemories, profileLines, buildPersona, tokens };

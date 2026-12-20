@@ -59,7 +59,8 @@
     window.companiondesk.on('ollama:pullProgress', (p) => {
       if (!p || !activeProgressWrap) return;
       activeProgressWrap.hidden = false;
-      if (activeProgressBar && typeof p.percent === 'number') activeProgressBar.value = p.percent;
+      const pct = typeof p.pct === 'number' ? p.pct : (typeof p.percent === 'number' ? p.percent : null);
+      if (activeProgressBar && pct !== null) activeProgressBar.value = pct;
       if (activeProgressText && p.status) activeProgressText.textContent = String(p.status);
     });
   }

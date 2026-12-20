@@ -154,7 +154,7 @@ test('the companion identity round-trips through the gated web bridge', async ()
   await api.settings_save({ assistant_name: 'Nova', user_name: 'Ninad' });
   const st = await api.state_get();
   assert.equal(st.identity.name, 'Nova');
-  assert.equal(st.identity.greeting, 'Hi Ninad, Nova here. Ask me about your deadlines, courses or notes.');
+  assert.equal(st.identity.greeting, 'Hi Ninad, Nova here. Ask me anything — plans, writing, coding, research, or your schedule.');
 });
 
 test('the push listener stays outside the gate so boot-time registration works', () => {

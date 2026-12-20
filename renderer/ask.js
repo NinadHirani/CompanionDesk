@@ -1,7 +1,7 @@
 'use strict';
 
 // Ask view: a question, a personal answer, and, afterwards, any "remember
-// this?" suggestions for the student to accept or ignore. Conversations are
+// this?" suggestions for the user to accept or ignore. Conversations are
 // local to this device: pick one from the list, start a new one, rename or
 // delete it. Nothing here is uploaded anywhere.
 (function () {

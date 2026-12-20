@@ -10,6 +10,7 @@ const pack = renderContextPack({
   today: '2026-11-02',
   courses: [{ name: 'Quantum Computing', code: 'CS402' }],
   due: [{ due_date: '2026-11-04', title: 'Problem set 4', course_name: 'Quantum Computing', date_confidence: 'extracted' }],
+  student: true,
 });
 
 const MEM = [
@@ -21,14 +22,17 @@ const MEM = [
   { section: 'Facts', text: 'My cat is called Pixel' },
 ];
 
-test('context pack keeps the exact text the app has always sent', () => {
+test('context pack stays general by default and includes Courses only when student context is active', () => {
   assert.equal(pack, [
-    'Context pack (today: 2026-11-02). This is everything the app knows; do not go beyond it.',
+    'Context pack (today: 2026-11-02). Only listed schedule items are confirmed; do not invent dates or deadlines.',
     'Courses: Quantum Computing (CS402)',
     'Due in the next 7 days:',
     '- 2026-11-04 Problem set 4 (Quantum Computing)',
   ].join('\n'));
-  assert.match(renderContextPack({ today: '2026-11-02', courses: [], due: [] }), /none imported yet\.\nNothing dated due/);
+  const generalEmpty = renderContextPack({ today: '2026-11-02', courses: [], due: [] });
+  assert.ok(!generalEmpty.includes('Courses:'), 'default context pack has no Courses line');
+  assert.match(generalEmpty, /Nothing dated due/);
+  assert.match(renderContextPack({ today: '2026-11-02', courses: [], due: [], student: true }), /none imported yet\.\nNothing dated due/);
 });
 
 test('always-on sections apply to any question; facts and routines only when relevant', () => {

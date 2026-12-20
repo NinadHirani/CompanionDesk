@@ -54,6 +54,7 @@
     if (recording) { recording.cancel(); recording = null; }
     if (processing) { api.voice_cancel(); processing = false; }
     if (speech.isSpeaking()) speech.stop();
+    readBtn.textContent = 'Read aloud';
     micBtn.textContent = 'Speak';
     // Escape must leave the mic clickable even if a flag above was stuck.
     micBtn.disabled = false;
@@ -85,6 +86,7 @@
   async function runAsk(call, thinking) {
     const prompt = input.value.trim();
     if (!prompt || busy) return;
+    hidePicker();
     busy = true;
     input.disabled = true;
     // Speech stops inline before asking.
@@ -143,11 +145,17 @@
 
   function choose(win) {
     hidePicker();
+    if (!input.value.trim()) {
+      hint.textContent = 'Type your question first, then click Screen.';
+      input.focus();
+      return;
+    }
     showPreview(win, `Sending only this window to the local model: ${win.name}. Nothing is saved.`);
     runAsk((prompt) => api.screen_ask({ prompt, windowId: win.id }), 'Looking at that window').then((res) => {
       // Only a succeeded ask may claim the window was sent: a failure
-      // reports its error in place and the preview keeps its honest text.
+      // reports its error in place and the preview updates honestly.
       if (res && res.ok) preview.querySelector('span').textContent = `Sent to the local model: ${win.name}. Not saved.`;
+      else preview.querySelector('span').textContent = `Not sent: ${win.name}.`;
     });
   }
 
@@ -159,6 +167,10 @@
     // nothing is sent.
     if (busy || starting) {
       hint.textContent = `${companionName} is still answering. Wait for the answer, then click Screen.`;
+      return;
+    }
+    if (recording || processing) {
+      hint.textContent = 'Finish your voice question first, then click Screen.';
       return;
     }
     if (!input.value.trim()) { hint.textContent = 'Type your question first, then click Screen.'; input.focus(); return; }
@@ -238,10 +250,9 @@
 
   micBtn.addEventListener('click', async () => {
     if (busy || starting) return;
+    if (processing) return;
     if (recording) { await stopAndTranscribe(); return; }
-    // The start path awaits twice (the status check, then the recorder). A
-    // second click must not enter while the first is pending, or two mic
-    // streams open and the first one leaks its tracks.
+    // Prevent a second click while status/recorder awaits are pending.
     starting = true;
     startCancelled = false;
     try {
@@ -258,6 +269,7 @@
           ? 'Voice needs a whisper model file. See the README for where to put it.'
           : 'Voice needs whisper.cpp installed. See the README.';
         answer.classList.add('error');
+        hint.textContent = 'Esc to close.';
         return;
       }
       // Escape pressed while the status check ran: the mic must not open.

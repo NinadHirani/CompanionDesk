@@ -16,11 +16,11 @@ test('companionName falls back to CompanionDesk and trims the setting', () => {
 test('companionGreeting uses the user name when set, the name alone otherwise', () => {
   assert.equal(
     Settings.companionGreeting({ user_name: 'Ninad', assistant_name: 'Nova' }),
-    'Hi Ninad, Nova here. Ask me about your deadlines, courses or notes.'
+    'Hi Ninad, Nova here. Ask me anything — plans, writing, coding, research, or your schedule.'
   );
   assert.equal(
     Settings.companionGreeting({ user_name: '', assistant_name: '' }),
-    'CompanionDesk here. Ask me about your deadlines, courses or notes.'
+    'CompanionDesk here. Ask me anything — plans, writing, coding, research, or your schedule.'
   );
 });
 

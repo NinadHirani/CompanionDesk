@@ -1,6 +1,6 @@
 'use strict';
 
-// First run: seven short, skippable questions. Everything the student says
+// First run: seven short, skippable questions. Everything the user shares
 // becomes a plain line in their about-me file or a setting; the closing
 // privacy question only explains the standing defaults and applies nothing.
 (function () {

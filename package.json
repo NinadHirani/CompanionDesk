@@ -1,7 +1,7 @@
 {
   "name": "companiondesk",
   "version": "0.1.0",
-  "description": "CompanionDesk: a free, local-first student assistant that learns how you work. No billing, no accounts, no cloud requirement.",
+  "description": "CompanionDesk: a free, local-first personal AI companion that adapts to how you work. No billing, no accounts, no cloud requirement.",
   "main": "src/main.js",
   "private": true,
   "license": "MIT",
@@ -71,7 +71,7 @@
     },
     "linux": {
       "icon": "build/icon.png",
-      "category": "Education",
+      "category": "Utility",
       "target": [
         {
           "target": "AppImage",

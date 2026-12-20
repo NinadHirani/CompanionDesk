@@ -1,8 +1,8 @@
 # CompanionDesk
 
-A free-first, local-models student assistant: drop in your syllabi, get a
-local AI that tracks every deadline, warns you about heavy weeks, and learns
-how you work. Everything stays on your machine.
+A free-first, local-models personal AI companion: chat, plan, write, code,
+research, manage tasks and schedules, and optionally import course syllabi —
+all running locally on your machine. Everything stays on your device.
 
 - **No billing, no accounts, no cloud requirement.** No Supabase, no Stripe,
   no telemetry.

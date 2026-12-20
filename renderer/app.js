@@ -6,7 +6,7 @@
   const { fmtDay, relDays } = window.CompanionFormat;
 
   const REASONS = {
-    'no-date': 'no date in the syllabus',
+    'no-date': 'no confirmed date in the source document',
     'invalid-date': 'the date could not be read',
     flagged: 'the date needs checking',
   };
@@ -84,7 +84,7 @@
     const exam = document.createElement('input');
     exam.type = 'checkbox';
     exam.checked = item.kind === 'exam';
-    examLabel.append(exam, document.createTextNode(' This is an exam'));
+    examLabel.append(exam, document.createTextNode(' Key milestone or exam'));
     const msg = el('p', null, 'hint');
     msg.setAttribute('role', 'status');
     const actions = el('div', null, 'actions');
@@ -143,21 +143,33 @@
     when.appendChild(el('span', relDays(item.daysUntil)));
     const what = el('div', null, 'what');
     const title = el('div', item.title, 'title');
-    if (item.kind === 'exam') title.appendChild(el('span', 'Exam', 'tag'));
+    if (item.kind === 'exam') {
+      const label = (latest.state && latest.state.student && latest.state.student.active) || /\b(exam|midterm|final|test)\b/i.test(item.title)
+        ? 'Exam'
+        : 'Milestone';
+      title.appendChild(el('span', label, 'tag'));
+    }
     if (item.manual) title.appendChild(el('span', 'Added by you', 'tag'));
     what.appendChild(title);
-    const meta = [item.course, item.weight_pct !== null && item.weight_pct !== undefined ? `worth ${item.weight_pct}% of the course` : null].filter(Boolean).join(', ');
+    const meta = [item.course, item.weight_pct !== null && item.weight_pct !== undefined ? `worth ${item.weight_pct}%` : null].filter(Boolean).join(', ');
     if (meta) what.appendChild(el('div', meta, 'meta'));
     li.append(when, what, actionButtons(item, li));
     return li;
   }
 
-  // Student tools are one optional skill: Grades and Courses show only once
-  // there is course data, and Import disappears if the user switched them off.
+  // Optional course/syllabus tools: hidden on a fresh install so the app
+  // never assumes you are a student. Grades, Courses, and the topbar Import
+  // button appear only once course data exists (unless switched off).
   function applyStudentVisibility(student) {
     document.querySelector('#tabs [data-view="grades"]').hidden = !student.active;
     document.getElementById('courses-card').hidden = !student.active;
-    document.getElementById('import-btn').hidden = !student.enabled;
+    document.getElementById('import-btn').hidden = !student.active;
+    const courseLabel = document.getElementById('f-course-label');
+    if (courseLabel) courseLabel.textContent = student.active ? 'Course' : 'Group';
+    const sortOpt = document.querySelector('#f-sort option[value="course"]');
+    if (sortOpt) sortOpt.textContent = student.active ? 'course' : 'group';
+    const examLabel = document.getElementById('dl-exam-label');
+    if (examLabel) examLabel.textContent = student.active ? 'This is an exam' : 'Key milestone or exam';
   }
 
   function renderBrief(brief, student) {
@@ -170,7 +182,7 @@
     if (!brief.top.length) {
       body.appendChild(el('p', student.active
         ? 'No confirmed deadlines ahead.'
-        : `Nothing coming up. Add a deadline on the right${student.enabled ? ', or import a syllabus' : ''}.`, 'empty'));
+        : 'Nothing coming up. Add a task or deadline on the right.', 'empty'));
     } else {
       const list = el('ul', null, 'rows');
       for (const item of brief.top) list.appendChild(itemRow(item));
@@ -181,7 +193,10 @@
       const box = el('div', null, 'crunch');
       box.setAttribute('role', 'note');
       box.appendChild(el('strong', `Heavy stretch: ${fmtDay(c.start)} to ${fmtDay(c.end)}`));
-      box.appendChild(el('span', `${plural(c.deliverables, 'deliverable')} and ${plural(c.exams, 'exam')} within one week.`));
+      const summary = c.exams > 0
+        ? `${plural(c.deliverables, 'item')} and ${plural(c.exams, student.active ? 'exam' : 'key milestone')} within one week.`
+        : `${plural(c.deliverables, 'item')} within one week.`;
+      box.appendChild(el('span', summary));
       const ul = document.createElement('ul');
       for (const it of c.items) ul.appendChild(el('li', `${fmtDay(it.due_date)}  ${it.title}${it.course ? ' (' + it.course + ')' : ''}`));
       box.appendChild(ul);
@@ -191,7 +206,7 @@
     if (brief.unconfirmed.length) {
       const d = el('details', null, 'unconfirmed');
       d.appendChild(el('summary', `${plural(brief.unconfirmed.length, 'item')} without a confirmed date`));
-      d.appendChild(el('p', 'These are not counted above. Check them in your LMS.', 'empty'));
+      d.appendChild(el('p', 'These are not counted above. Verify the dates in the original document or calendar.', 'empty'));
       const ul = document.createElement('ul');
       for (const u of brief.unconfirmed) {
         ul.appendChild(el('li', `${u.title}${u.course ? ' (' + u.course + ')' : ''}: ${REASONS[u.reason] || 'date unconfirmed'}`));
@@ -216,9 +231,10 @@
 
   function renderCourseFilter(brief) {
     const sel = document.getElementById('f-course');
+    const active = Boolean(latest.state && latest.state.student && latest.state.student.active);
     const names = [...new Set(brief.upcoming.map((i) => i.course).filter(Boolean))].sort();
     if (view.course !== 'all' && !names.includes(view.course)) view.course = 'all';
-    sel.replaceChildren(new Option('all courses', 'all'));
+    sel.replaceChildren(new Option(active ? 'all courses' : 'all groups', 'all'));
     for (const n of names) sel.appendChild(new Option(n, n));
     sel.value = view.course;
   }
@@ -400,7 +416,12 @@
     if (greet) greet.textContent = id.greeting || '';
     document.body.dataset.companionName = name;
     const tab = document.querySelector('#tabs button[data-view="ask"]');
-    if (tab) tab.textContent = name === 'CompanionDesk' ? 'Ask' : name;
+    if (tab) {
+      const label = name === 'CompanionDesk' ? 'Ask' : name;
+      const svg = tab.querySelector('svg');
+      if (svg) tab.replaceChildren(svg, document.createTextNode(label));
+      else tab.textContent = label;
+    }
     const heading = document.getElementById('ask-heading');
     if (heading) heading.textContent = name === 'CompanionDesk' ? 'Ask' : name;
   }

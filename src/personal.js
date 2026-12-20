@@ -102,7 +102,7 @@ function searchMemory({ meFile }, payload) {
   };
 }
 
-// Ask the local model whether the student's message holds anything worth
+// Ask the local model whether the user's message holds anything worth
 // remembering. Results wait in the proposals table for a yes or no.
 async function suggest({ db, ai, meFile }, payload, nowIso) {
   if (!payload || typeof payload.message !== 'string') return { ok: false, error: 'bad_request' };
@@ -237,17 +237,24 @@ async function ask({ db, ai, meFile }, payload, todayIso, { onToken, model, sign
   // question. With cloud_personal on, persona.cloud is null, so the cloud
   // call gets the full personal prompt: calendar, name, selected memories
   // and (when learn_from_activity is on) activity patterns.
+  const hasProfileDetails = Boolean(
+    settings.user_occupation || settings.user_role || settings.user_interests
+    || settings.user_goals || settings.user_skills || settings.user_preferences
+  );
+  const contextLabel = skills.includes('student')
+    ? 'your upcoming schedule, deadlines, and course context'
+    : 'your upcoming schedule and deadlines';
   const cloudDisclosure = persona.cloud ? {
     prompt: 'minimized',
     receives: [
       'your current question',
       'the assistant rules and style settings',
-      'the course and due-date context pack',
+      contextLabel,
     ],
     never_sent: [
       'conversation history',
       'your calendar entries',
-      'your name and saved memories',
+      'your name, profile details, and saved memories',
       'your activity patterns',
       'screenshots or images',
     ],
@@ -256,9 +263,9 @@ async function ask({ db, ai, meFile }, payload, todayIso, { onToken, model, sign
     receives: [
       'your current question',
       'the assistant rules and style settings',
-      'the course and due-date context pack',
+      contextLabel,
       'your next 7 days of calendar entries',
-      'your name and the selected saved memories',
+      hasProfileDetails ? 'your name, profile details, and the selected saved memories' : 'your name and the selected saved memories',
       ...(settings.learn_from_activity ? ['your activity patterns'] : []),
     ],
     never_sent: ['conversation history', 'screenshots or images'],
