@@ -137,6 +137,34 @@
       "reason": "Master Plan G6.5 morning briefing composer with quiet hours, caps, dedupe, and why explanation: desktop-only."
     },
     {
+      "file": "web-search.js",
+      "reason": "Master Plan G3.1 unified live web search (Brave/SearXNG with offline state): desktop-only."
+    },
+    {
+      "file": "web-fetch.js",
+      "reason": "Master Plan G3.2/G3.5 SSRF-safe web fetch, readability extraction, hidden-text stripping: desktop-only."
+    },
+    {
+      "file": "cited-answers.js",
+      "reason": "Master Plan G3.3 citation linter, freshness labels, and independent-source checks: desktop-only."
+    },
+    {
+      "file": "watchlists.js",
+      "reason": "Master Plan G3.4 watchlist manager with quiet hours and recover-once scheduling: desktop-only."
+    },
+    {
+      "file": "biometric-gate.js",
+      "reason": "Master Plan G5.1 fail-closed biometric prompter gate: desktop-only."
+    },
+    {
+      "file": "master-password.js",
+      "reason": "Master Plan G5.2 scrypt master password, AES-256-GCM key wrapping, lockout, auto-lock (uses node:crypto): desktop-only."
+    },
+    {
+      "file": "vault-v2.js",
+      "reason": "Master Plan G5.3 scoped credential vault, reveal-never-to-model, encrypted export, wipe: desktop-only."
+    },
+    {
       "file": "agent-persistence.js",
       "reason": "Agent runtime / tool layer (desktop wiring over persistence, IPC and fs): desktop-only."
     },
