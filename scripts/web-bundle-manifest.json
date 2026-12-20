@@ -189,6 +189,30 @@
       "reason": "Master Plan G5.5 secret/token scanner and redactor across prompts, logs, and exports: desktop-only."
     },
     {
+      "file": "sensitive-memory-policy.js",
+      "reason": "Master Plan G6.6 + Decision 3 sensitive memory opt-in vault persistence policy: desktop-only."
+    },
+    {
+      "file": "ollama-lifecycle.js",
+      "reason": "Master Plan G7.2 M1 8GB/16GB Ollama hardware profiles and health cards: desktop-only."
+    },
+    {
+      "file": "db-safety.js",
+      "reason": "Master Plan G7.3 versioned migration registry, rollback backups, integrity check, cross-index delete: desktop-only."
+    },
+    {
+      "file": "sync-v1.js",
+      "reason": "Master Plan G7.5 local-first E2E encrypted sync with QR pairing and device revocation (uses node:crypto): desktop-only."
+    },
+    {
+      "file": "platform-interfaces.js",
+      "reason": "Master Plan G7.6 cross-platform port abstractions for Mac and Android stubs: desktop-only."
+    },
+    {
+      "file": "security-audit.js",
+      "reason": "Master Plan G5.6 automated Electron security config audit: desktop-only."
+    },
+    {
       "file": "agent-persistence.js",
       "reason": "Agent runtime / tool layer (desktop wiring over persistence, IPC and fs): desktop-only."
     },
