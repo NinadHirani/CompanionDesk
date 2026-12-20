@@ -133,6 +133,13 @@ const IPC_CHANNELS = [
   'operator:shieldScan',
   'operator:scheduleCreate',
   'operator:schedulePause',
+  'operator:nativeApp',
+  // Zero-config compulsory first-run setup gate
+  'setup:check',
+  'setup:install',
+  'setup:openPermission',
+  'setup:restart',
+  'setup:quit',
 
   'status:get',
   'runs:get',

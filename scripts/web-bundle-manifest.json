@@ -221,6 +221,22 @@
       "reason": "Unified CompanionDesk 2.0 Operator IPC surface wired in main.js: desktop-only."
     },
     {
+      "file": "first-run-gate.js",
+      "reason": "Zero-config compulsory first-run setup gate (Ollama + RAM model + macOS permissions): desktop-only."
+    },
+    {
+      "file": "zero-key-search.js",
+      "reason": "Multi-source zero-key web search chain (SearXNG, Wikipedia, HN Algolia, DDG Lite): desktop-only."
+    },
+    {
+      "file": "macos-native-apps.js",
+      "reason": "Native macOS Apple Mail/Calendar/Notes/Reminders/Browser/Finder AppleScript bridge: desktop-only."
+    },
+    {
+      "file": "native-messaging-installer.js",
+      "reason": "Auto-installer for Chrome/Edge native messaging host manifests on macOS: desktop-only."
+    },
+    {
       "file": "agent-persistence.js",
       "reason": "Agent runtime / tool layer (desktop wiring over persistence, IPC and fs): desktop-only."
     },

@@ -196,6 +196,55 @@
     shCard.appendChild(shRow);
     shCard.appendChild(shOut);
     root.appendChild(shCard);
+
+    // 7. Zero-Key Live Web Search
+    const wsCard = el('section', 'card');
+    wsCard.appendChild(el('h3', '', 'Zero-Key Live Web Search'));
+    wsCard.appendChild(el('p', 'hint', 'Uses SearXNG, Wikipedia, Hacker News, and DuckDuckGo Lite with no API key required.'));
+    const wsIn = el('input', '');
+    wsIn.type = 'text';
+    wsIn.placeholder = 'Search the web…';
+    wsIn.setAttribute('aria-label', 'Web search query');
+    const wsBtn = el('button', 'primary', 'Search');
+    const wsOut = el('ul', 'plain');
+    wsBtn.addEventListener('click', async () => {
+      clear(wsOut);
+      wsOut.appendChild(el('li', 'hint', 'Searching…'));
+      const res = await window.companiondesk.operator_webSearch({ query: wsIn.value });
+      clear(wsOut);
+      if (!res || !res.ok) {
+        wsOut.appendChild(el('li', 'hint', 'No results: ' + ((res && res.reason) || 'offline')));
+        return;
+      }
+      for (const item of res.results || []) {
+        wsOut.appendChild(el('li', '', '[' + (item.source || 'web') + '] ' + item.title + ' — ' + item.url));
+      }
+    });
+    const wsRow = el('div', 'actions');
+    wsRow.appendChild(wsIn);
+    wsRow.appendChild(wsBtn);
+    wsCard.appendChild(wsRow);
+    wsCard.appendChild(wsOut);
+    root.appendChild(wsCard);
+
+    // 8. Native macOS Apps (zero OAuth)
+    const naCard = el('section', 'card');
+    naCard.appendChild(el('h3', '', 'Native macOS Apps (No OAuth Needed)'));
+    const naOut = el('p', 'hint');
+    const naRow = el('div', 'actions');
+    const mailBtn = el('button', '', 'Mail unread count');
+    const safariBtn = el('button', '', 'Active Safari tab');
+    const chromeBtn = el('button', '', 'Active Chrome tab');
+    for (const [btn, action] of [[mailBtn, 'mail_unread_count'], [safariBtn, 'safari_active_tab'], [chromeBtn, 'chrome_active_tab']]) {
+      btn.addEventListener('click', async () => {
+        const res = await window.companiondesk.operator_nativeApp({ action });
+        naOut.textContent = res && res.ok ? (res.output || 'Done') : ('Unavailable: ' + ((res && res.reason) || 'error'));
+      });
+      naRow.appendChild(btn);
+    }
+    naCard.appendChild(naRow);
+    naCard.appendChild(naOut);
+    root.appendChild(naCard);
   }
 
   document.addEventListener('DOMContentLoaded', () => {

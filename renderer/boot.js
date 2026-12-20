@@ -23,5 +23,8 @@
     }
     // Companion-first: the app opens on the companion chat once setup is done.
     UI.show(needsSetup ? 'onboarding' : 'ask');
+    if (UI.setupGate && typeof UI.setupGate.checkAndShowGate === 'function') {
+      try { await UI.setupGate.checkAndShowGate(); } catch (_) { /* non-fatal */ }
+    }
   })();
 })();

@@ -59,6 +59,9 @@ const { createAwaitStep } = require('./async-step-guard');
 const { lazyExecutor } = require('./planner-executors');
 const { formatStepOutput } = require('./run-output');
 const { createOperatorSurface } = require('./operator-surface');
+const { evaluateSetupRequirements, handleInstallComplete, MAC_SETTINGS_URLS } = require('./first-run-gate');
+const { installNativeMessagingManifests } = require('./native-messaging-installer');
+const { resolveHelperBinary } = require('./swift-helper-transport');
 const { MAIL_DIGEST_DEF, createMailDigestTool, buildDigestPrompt } = require('./agent-tool-mail-digest');
 const nodeCrypto = require('crypto');
 const { createApprovalDesk } = require('./approval');
@@ -1611,6 +1614,81 @@ app.whenReady().then(async () => {
     ipcMain.handle('operator:shieldScan', operatorSurface.handlers['operator:shieldScan']);
     ipcMain.handle('operator:scheduleCreate', operatorSurface.handlers['operator:scheduleCreate']);
     ipcMain.handle('operator:schedulePause', operatorSurface.handlers['operator:schedulePause']);
+    ipcMain.handle('operator:nativeApp', operatorSurface.handlers['operator:nativeApp']);
+
+    // Best-effort auto-install Chrome/Edge native messaging manifest on macOS
+    try {
+      const helperBin = resolveHelperBinary();
+      if (helperBin) installNativeMessagingManifests({ hostBinaryPath: helperBin });
+    } catch (_) { /* non-fatal */ }
+
+    ipcMain.handle('setup:check', async () => {
+      let ollamaRunning = false;
+      let installedModels = [];
+      try {
+        const st = ai && typeof ai.status === 'function' ? await ai.status() : { ollama: false };
+        ollamaRunning = Boolean(st && st.ollama === true);
+        if (st && st.modelLoaded && st.model) installedModels.push(st.model);
+        if (ai && typeof ai.models === 'function') {
+          const ms = await ai.models();
+          if (Array.isArray(ms)) installedModels = installedModels.concat(ms);
+        }
+      } catch (_) { /* ignore */ }
+      let screenGranted = false;
+      try {
+        if (process.platform === 'darwin' && systemPreferences && typeof systemPreferences.getMediaAccessStatus === 'function') {
+          screenGranted = systemPreferences.getMediaAccessStatus('screen') === 'granted';
+        }
+      } catch (_) { /* ignore */ }
+      let axGranted = false;
+      try {
+        if (process.platform === 'darwin' && systemPreferences && typeof systemPreferences.isTrustedAccessibilityClient === 'function') {
+          axGranted = systemPreferences.isTrustedAccessibilityClient(false) === true;
+        }
+      } catch (_) { /* ignore */ }
+      return evaluateSetupRequirements({
+        platform: process.platform,
+        totalRamBytes: os.totalmem(),
+        ollamaRunning,
+        installedModels,
+        permissions: { accessibility: axGranted, screenRecording: screenGranted, microphone: false },
+        voiceEnabled: false,
+      });
+    });
+
+    ipcMain.handle('setup:install', async (_e, payload) => {
+      const model = payload && typeof payload.model === 'string' ? payload.model : '';
+      if (!model) return { ok: false, reason: 'model_missing' };
+      try {
+        const res = await fetch('http://127.0.0.1:11434/api/pull', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: model, stream: false }),
+        });
+        if (!res.ok) return { ok: false, reason: 'ollama_pull_failed', status: res.status };
+        return handleInstallComplete({ downloadedSomething: true });
+      } catch (_) {
+        return { ok: false, reason: 'ollama_not_running' };
+      }
+    });
+
+    ipcMain.handle('setup:openPermission', async (_e, payload) => {
+      const perm = payload && typeof payload.permission === 'string' ? payload.permission : '';
+      const url = MAC_SETTINGS_URLS[perm];
+      if (!url) return { ok: false, reason: 'unknown_permission' };
+      try { await shell.openExternal(url); return { ok: true, url }; } catch (_) { return { ok: false, reason: 'open_failed' }; }
+    });
+
+    ipcMain.handle('setup:restart', async () => {
+      app.relaunch();
+      app.exit(0);
+      return { ok: true };
+    });
+
+    ipcMain.handle('setup:quit', async () => {
+      app.quit();
+      return { ok: true };
+    });
   } catch (e) {
     console.error('[agent] read-only surface unavailable:', e && e.message);
   }

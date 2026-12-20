@@ -20,6 +20,8 @@ const { createRunTimeline } = require('./run-timeline');
 const { createScheduledAgentRunner } = require('./scheduled-agent-runs');
 const { createLocalFilesService } = require('./local-files-service');
 const { createSearchService } = require('./web-search');
+const { createZeroKeySearch } = require('./zero-key-search');
+const { createMacNativeApps } = require('./macos-native-apps');
 const { createAxHelperSupervisor } = require('./ax-helper-client');
 const { createSwiftHelperTransport } = require('./swift-helper-transport');
 const { createOperatorSafetyController } = require('./operator-safety');
@@ -46,6 +48,8 @@ function createOperatorSurface({
   const axHelper = createAxHelperSupervisor({ transport: helperTransport });
   const filesRoots = initialRoot ? [initialRoot] : [];
   let filesService = createLocalFilesService({ roots: filesRoots, trashFn });
+  const nativeApps = createMacNativeApps();
+  const zeroKeySearch = createZeroKeySearch({ offlineDetector: resilience.offline });
 
   async function overview() {
     let aiStatus = { ollama: false };
@@ -147,14 +151,23 @@ function createOperatorSurface({
 
     'operator:webSearch': async (_e, payload) => {
       const query = payload && typeof payload.query === 'string' ? payload.query : '';
-      const provider = payload && payload.provider === 'searxng' ? 'searxng' : 'brave';
-      const searchSvc = createSearchService({
-        provider,
-        getBraveKey,
-        searxngUrl: getSearxngUrl(),
-        offlineDetector: resilience.offline,
-      });
-      return searchSvc.search(query);
+      const mode = payload && typeof payload.provider === 'string' ? payload.provider : 'zero_key';
+      if (mode === 'brave') {
+        const key = await getBraveKey();
+        if (key) {
+          return createSearchService({ provider: 'brave', getBraveKey, offlineDetector: resilience.offline }).search(query);
+        }
+      }
+      if (mode === 'searxng' && getSearxngUrl()) {
+        return createSearchService({ provider: 'searxng', searxngUrl: getSearxngUrl(), offlineDetector: resilience.offline }).search(query);
+      }
+      return zeroKeySearch.search(query);
+    },
+
+    'operator:nativeApp': async (_e, payload) => {
+      const action = payload && typeof payload.action === 'string' ? payload.action : '';
+      const params = payload && payload.params && typeof payload.params === 'object' ? payload.params : {};
+      return nativeApps.execute(action, params);
     },
 
     'operator:shieldScan': async (_e, payload) => {
