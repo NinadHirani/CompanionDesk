@@ -19,24 +19,21 @@ all running locally on your machine. Everything stays on your device.
 
 ## Download / Install
 
-**Android, direct download (no sign-in needed):** [Download app-debug.apk](https://github.com/NinadHirani/CompanionDesk/releases/download/v0.1.0-android-preview.2/app-debug.apk)
-from release [v0.1.0-android-preview.2](https://github.com/NinadHirani/CompanionDesk/releases/tag/v0.1.0-android-preview.2).
+**Android, direct download (no sign-in needed):** [Download app-debug.apk](https://github.com/NinadHirani/CompanionDesk/releases/download/v0.1.0-android-preview.3/app-debug.apk)
+from release [v0.1.0-android-preview.3](https://github.com/NinadHirani/CompanionDesk/releases/tag/v0.1.0-android-preview.3) (4.7 MB, built from `main` commit `a1a3c58`, 20 Dec 2026).
 It is a **debug-signed preview for testing only** (not Play-Store-ready; sha256
-`bc312b53e3f7170a895c27710ce91716e53f88e6c11698e62960105122acb988`), and
-install/run on real hardware is not yet verified — read the release notes for
-install and update caveats. Desktop Ollama does not run on Android: AI answers
-there need the opt-in Gemini fallback you configure yourself, or a companion
-desktop. Everything else (deadlines, syllabus import, calendar) is local.
-**What this preview contains:** it was built from main on 24 Nov 2026 (commit
-`83dbcda`, workflow run 45344402037) and includes the run-driver Stage A
-foundation; Stages B and C are not implemented. The previous preview
-([v0.1.0-android-preview.1](https://github.com/NinadHirani/CompanionDesk/releases/tag/v0.1.0-android-preview.1),
+`685a5eee038d0b0ad51b550d449e3a86699f51cdbc2e1162791b91936245a51a`). Includes the
+Soft Blush Minimalism UI, mobile bottom pill navigation, and the native Android
+Capacitor plugin (`CompanionNativePlugin` with `USE_BIOMETRIC` and
+`POST_NOTIFICATIONS` permissions). Because each build signs with a debug key,
+**uninstall any previously installed preview before installing this one**.
+Previous previews ([v0.1.0-android-preview.2](https://github.com/NinadHirani/CompanionDesk/releases/tag/v0.1.0-android-preview.2),
+sha256 `bc312b53e3f7170a895c27710ce91716e53f88e6c11698e62960105122acb988`, and
+[v0.1.0-android-preview.1](https://github.com/NinadHirani/CompanionDesk/releases/tag/v0.1.0-android-preview.1),
 sha256 `d99d267a56416b0d021ee39040be4fcb4003a3b7b8263352301ee3866f8e0830`)
-remains available. Because each CI run signs with a fresh debug key,
-**uninstall any previously installed preview before installing this one**. The newest build of main exists only as
-a workflow artifact (below), which needs a GitHub sign-in and changes URL
-with every run. A newer public release is published only after an explicit
-review.
+remain available. Install/run on real Android hardware is not yet verified —
+desktop Ollama does not run on Android, so AI answers there need the opt-in
+cloud fallback or a companion desktop.
 
 Real-hardware validation: before trusting any install/run claim, run the
 manual pass in [docs/DEVICE_VALIDATION_CHECKLIST.md](docs/DEVICE_VALIDATION_CHECKLIST.md)
