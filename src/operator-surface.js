@@ -53,6 +53,8 @@ function createOperatorSurface({
   helperTransport = createSwiftHelperTransport(),
   initialRoot = null,
   trashFn = null,
+  ltmStorageAdapter = null,
+  longTermMemory: injectedLtm = null,
 } = {}) {
   const resilience = createProviderResilience();
   const safety = createOperatorSafetyController();
@@ -104,7 +106,7 @@ function createOperatorSurface({
     },
   });
   const suggestionEngine = createSuggestionEngine();
-  const longTermMemory = createLongTermMemory({ syncEngine });
+  const longTermMemory = injectedLtm || createLongTermMemory({ syncEngine, storageAdapter: ltmStorageAdapter });
 
   async function overview() {
     let aiStatus = { ollama: false };

@@ -2,7 +2,13 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createLongTermMemory, extractCandidateFacts, isSensitiveText } = require('../src/long-term-memory');
+const {
+  createLongTermMemory,
+  extractCandidateFacts,
+  isSensitiveText,
+  isEphemeralInstruction,
+  parseForgetCommand,
+} = require('../src/long-term-memory');
 const { createSyncEngine } = require('../src/sync-v1');
 
 test('extractCandidateFacts detects preferences/facts/goals and blocks sensitive text', () => {
@@ -117,4 +123,39 @@ test('cross-device continuity syncs non-sensitive memories via encrypted sync-v1
   assert.equal(applied.applied, 1);
   assert.equal(phone.list().length, 1);
   assert.equal(phone.list()[0].text, 'I prefer concise summaries');
+});
+
+test('ephemeral chat instructions are ignored while durable personal facts are saved', () => {
+  assert.equal(isEphemeralInstruction('Answer in 2 points please'), true);
+  assert.equal(isEphemeralInstruction('Keep it short for this chat'), true);
+  assert.equal(isEphemeralInstruction('Explain like I am 5'), false); // handled by regex below
+  assert.equal(isEphemeralInstruction('Explain like I\'m 5'), true);
+  assert.equal(isEphemeralInstruction('Reply in JSON format'), true);
+  assert.equal(isEphemeralInstruction('I live in Mumbai'), false);
+
+  const facts = extractCandidateFacts('I live in Mumbai and answer in 2 points. I am building CompanionDesk.');
+  assert.equal(facts.length, 2);
+  assert.ok(facts.some((f) => f.text.includes('Mumbai')));
+  assert.ok(facts.some((f) => f.text.includes('CompanionDesk')));
+  assert.ok(facts.every((f) => !/2 points/i.test(f.text)));
+});
+
+test('parseForgetCommand and forgetByQuery remove matching memories and log chat_forget', () => {
+  assert.equal(parseForgetCommand('forget that I live in Mumbai'), 'Mumbai');
+  assert.equal(parseForgetCommand('please forget about dark mode'), 'dark mode');
+  assert.equal(parseForgetCommand('stop remembering my morning routine'), 'morning routine');
+  assert.equal(parseForgetCommand('what is the weather today?'), null);
+
+  let t = 1000;
+  const ltm = createLongTermMemory({ now: () => (t += 10) });
+  ltm.add({ text: 'I live in Mumbai', section: 'Facts' });
+  ltm.add({ text: 'I prefer dark mode', section: 'Preferences' });
+
+  const topic = parseForgetCommand('forget that I live in Mumbai');
+  const res = ltm.forgetByQuery(topic);
+  assert.equal(res.ok, true);
+  assert.equal(res.forgotCount, 1);
+  assert.equal(ltm.list().length, 1);
+  assert.equal(ltm.list()[0].text, 'I prefer dark mode');
+  assert.equal(ltm.getHistory()[0].action, 'chat_forget');
 });

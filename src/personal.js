@@ -193,7 +193,7 @@ function removeDeadline({ db }, payload) {
 
 // ---- the personalized answer -----------------------------------------------------------
 
-async function ask({ db, ai, meFile }, payload, todayIso, { onToken, model, signal } = {}) {
+async function ask({ db, ai, meFile }, payload, todayIso, { onToken, model, signal, ltmMemories = [] } = {}) {
   const question = payload && typeof payload.prompt === 'string' ? payload.prompt.trim() : '';
   if (!question) return { ok: false, error: 'empty_prompt' };
   // Conversation history is opt-in per call: the desktop ask view passes a
@@ -214,17 +214,36 @@ async function ask({ db, ai, meFile }, payload, todayIso, { onToken, model, sign
     due: db.listDue(todayIso, addDaysIso(todayIso, 7)),
     student: skills.includes('student'),
   });
+  const safeLtm = Array.isArray(ltmMemories)
+    ? ltmMemories.filter((m) => m && !m.sensitive && typeof m.text === 'string' && m.text.trim())
+    : [];
+  const mergedMemories = session.get(meFile).list().concat(
+    safeLtm.map((m) => ({
+      id: String(m.id || 'ltm'),
+      section: String(m.section || 'Facts'),
+      text: m.text.trim(),
+    }))
+  );
   const persona = buildPersona({
     settings,
     skills,
     task: 'chat',
     character: loadCharacter(db),
-    memories: session.get(meFile).list(),
+    memories: mergedMemories,
     patterns: computePatterns(db.listEvents('assignment_done')),
     contextPack,
     calendarBlock: renderCalendarBlock(calendar.upcoming(db, { days: 7 }, todayIso).occurrences),
     question,
   });
+  // Per owner decision: approved cloud fallback asks always include relevant
+  // non-sensitive Long-Term Memories when present, with accurate disclosure.
+  if (persona.cloud && safeLtm.length > 0) {
+    const ltmBlock = '\n\nRelevant saved context about the user (do not mention this list directly):\n'
+      + safeLtm.map((m) => '- ' + m.text.trim()).join('\n');
+    persona.cloud = Object.assign({}, persona.cloud, {
+      system: String(persona.cloud.system || '') + ltmBlock,
+    });
+  }
   // M1 slice 2: the ask flow routes through the task router with live
   // facts. cloudEnabled is read per request (settings can change between
   // asks), and cloudConsent must be true FOR THIS REQUEST: a saved key or
@@ -250,11 +269,12 @@ async function ask({ db, ai, meFile }, payload, todayIso, { onToken, model, sign
       'your current question',
       'the assistant rules and style settings',
       contextLabel,
+      ...(safeLtm.length > 0 ? ['relevant saved context'] : []),
     ],
     never_sent: [
       'conversation history',
       'your calendar entries',
-      'your name, profile details, and saved memories',
+      ...(safeLtm.length > 0 ? ['your name and profile details'] : ['your name, profile details, and saved memories']),
       'your activity patterns',
       'screenshots or images',
     ],

@@ -258,7 +258,7 @@
     },
     {
       "file": "long-term-memory.js",
-      "reason": "Long-Term Memory & Personalisation store (auto-save, save-first dedupe, edit/delete/undo history, BM25 why-used retrieval, sync-v1 encrypted continuity): desktop-only."
+      "reason": "Bundled into web/core/ (already UMD dual-mode) for seamless chat-integrated Long-Term Memory on Desktop and Android."
     },
     {
       "file": "agent-persistence.js",

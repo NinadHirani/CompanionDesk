@@ -289,6 +289,26 @@
     return { ok: true, summaries };
   }
 
+  // Seamless, invisible chat-integrated Long-Term Memory (persisted in localStorage,
+  // non-sensitive only). No UI card or memory pills; managed solely via chat.
+  const webLtm = (typeof CompanionLongTermMemory === 'object' && CompanionLongTermMemory)
+    ? CompanionLongTermMemory.createLongTermMemory({
+        storageAdapter: {
+          load: () => {
+            try {
+              const raw = typeof localStorage !== 'undefined' ? localStorage.getItem('companiondesk.ltm.v1') : null;
+              return raw ? JSON.parse(raw) : null;
+            } catch (_) { return null; }
+          },
+          save: (obj) => {
+            try {
+              if (typeof localStorage !== 'undefined') localStorage.setItem('companiondesk.ltm.v1', JSON.stringify(obj));
+            } catch (_) { /* ignore quota errors */ }
+          },
+        },
+      })
+    : null;
+
   // In-flight asks, keyed by request id, for cancel (M1 slice 2). The abort
   // reaches the fetch and the streaming reader; no retry follows.
   const askControllers = new Map();
@@ -296,10 +316,28 @@
     await readyPromise;
     const prompt = payload && typeof payload.prompt === 'string' ? payload.prompt.trim() : '';
     if (!prompt) return { ok: false, error: 'empty_prompt' };
+    const conversationId = payload && Number.isInteger(payload.conversation_id) ? payload.conversation_id : null;
+    if (webLtm && typeof CompanionLongTermMemory.parseForgetCommand === 'function') {
+      const forgetTopic = CompanionLongTermMemory.parseForgetCommand(prompt);
+      if (forgetTopic) {
+        const fRes = webLtm.forgetByQuery(forgetTopic, { limit: 5 });
+        const answer = fRes.forgotCount > 0
+          ? `Done — I forgot that (${fRes.forgotCount === 1 ? '1 detail removed' : `${fRes.forgotCount} details removed`}).`
+          : "I didn't find anything matching that to forget.";
+        if (conversationId) {
+          const now = localNowIso();
+          CompanionChatHistory.addMessage(db, conversationId, 'user', prompt, now);
+          CompanionChatHistory.addMessage(db, conversationId, 'assistant', answer, now);
+        }
+        return { ok: true, answer, conversation_id: conversationId || undefined, saved: Boolean(conversationId) };
+      }
+    }
     const requestId = payload && typeof payload.request_id === 'string' ? payload.request_id : `web_${Date.now()}`;
     const controller = new AbortController();
     askControllers.set(requestId, controller);
     try {
+      if (webLtm) webLtm.autoSaveFromText(prompt);
+      const ltmHits = webLtm ? webLtm.search(prompt, { limit: 4 }) : [];
       const settings = CompanionSettings.normalizeSettings(db.allSettings());
       const installed = await ai.listModels();
       const chat = installed
@@ -307,7 +345,6 @@
         : { model: ai.localModel };
       // Conversation history is local-only; the cloud fallback never sees it
       // (the routed path sends history to the local model only).
-      const conversationId = payload && Number.isInteger(payload.conversation_id) ? payload.conversation_id : null;
       let history;
       if (conversationId) {
         const got = CompanionChatHistory.getMessages(db, conversationId);
@@ -322,6 +359,10 @@
       const profileBlock = buildUserProfileBlock(settings);
       const promptParts = [buildContextPack(settings)];
       if (profileBlock) promptParts.push(profileBlock);
+      if (ltmHits.length > 0) {
+        promptParts.push('Relevant background context (use naturally without mentioning it explicitly):\n'
+          + ltmHits.map((m) => '- ' + m.text).join('\n'));
+      }
       promptParts.push('Question: ' + prompt);
       const answer = await ai.completeRouted({
         system: composeVoice(settings),

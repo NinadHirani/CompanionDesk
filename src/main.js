@@ -59,6 +59,8 @@ const { createAwaitStep } = require('./async-step-guard');
 const { lazyExecutor, createOperatorExecutors } = require('./planner-executors');
 const { formatStepOutput } = require('./run-output');
 const { createOperatorSurface } = require('./operator-surface');
+const { createLongTermMemory, parseForgetCommand } = require('./long-term-memory');
+let chatLtm = null;
 const { evaluateSetupRequirements, handleInstallComplete, MAC_SETTINGS_URLS } = require('./first-run-gate');
 const { installNativeMessagingManifests } = require('./native-messaging-installer');
 const { resolveHelperBinary } = require('./swift-helper-transport');
@@ -1091,16 +1093,49 @@ function registerIpc() {
   // One AbortController per ask, keyed by the renderer's request id, so a
   // cancel aborts the network call and the streaming reader, and nothing
   // retries afterwards. The controllers map sits above the handlers.
+  const ltmFile = path.join(app.getPath('userData'), 'ltm.json');
+  const ltmStorageAdapter = {
+    load: () => {
+      try {
+        return fs.existsSync(ltmFile) ? JSON.parse(fs.readFileSync(ltmFile, 'utf8')) : null;
+      } catch (_) { return null; }
+    },
+    save: (obj) => {
+      const tmp = `${ltmFile}.tmp`;
+      fs.writeFileSync(tmp, JSON.stringify(obj), 'utf8');
+      fs.renameSync(tmp, ltmFile);
+    },
+  };
+  chatLtm = createLongTermMemory({ storageAdapter: ltmStorageAdapter });
+
   ipcMain.handle('ai:ask', async (_e, payload) => {
+    const promptText = payload && typeof payload.prompt === 'string' ? payload.prompt.trim() : '';
+    const forgetTopic = parseForgetCommand(promptText);
+    if (forgetTopic) {
+      const fRes = chatLtm.forgetByQuery(forgetTopic, { limit: 5 });
+      const answer = fRes.forgotCount > 0
+        ? `Done — I forgot that (${fRes.forgotCount === 1 ? '1 detail removed' : `${fRes.forgotCount} details removed`}).`
+        : "I didn't find anything matching that to forget.";
+      const convId = payload && Number.isInteger(payload.conversation_id) ? payload.conversation_id : null;
+      if (convId) {
+        const nowIso = new Date().toISOString();
+        chatHistory.addMessage(db, convId, 'user', promptText, nowIso);
+        chatHistory.addMessage(db, convId, 'assistant', answer, nowIso);
+      }
+      return { ok: true, answer, conversation_id: convId || undefined, saved: Boolean(convId) };
+    }
     const sel = await modelSelection();
     const requestId = payload && typeof payload.request_id === 'string' ? payload.request_id : `ask_${Date.now()}`;
     const controller = new AbortController();
     askControllers.set(requestId, controller);
     try {
+      if (promptText) chatLtm.autoSaveFromText(promptText);
+      const ltmMemories = promptText ? chatLtm.search(promptText, { limit: 4 }) : [];
       const sender = _e && _e.sender;
       return await P.ask(ctx(), payload, todayIso(), {
         model: sel.chat.model,
         signal: controller.signal,
+        ltmMemories,
         // Streaming: model tokens ride a push channel tagged with the
         // request id, so a window only ever sees its own ask's tokens.
         onToken: (piece) => {
@@ -1600,6 +1635,7 @@ app.whenReady().then(async () => {
       adaptersApi: connectorAdapters,
       getAiStatus: () => (ai && typeof ai.status === 'function' ? ai.status() : Promise.resolve({ ollama: false })),
       registry: agentRegistry,
+      longTermMemory: chatLtm,
     });
     ipcMain.handle('operator:overview', operatorSurface.handlers['operator:overview']);
     ipcMain.handle('operator:listApps', operatorSurface.handlers['operator:listApps']);

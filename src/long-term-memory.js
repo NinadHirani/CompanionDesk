@@ -23,12 +23,36 @@
 
   const SENSITIVE_RE = /\b(password|passwd|secret|api[_\s-]?key|access[_\s-]?token|bearer\s+[a-z0-9._-]{8,}|ssn|social\s+security|credit\s+card|cvv|pin\s+code|bank\s+account|iban|private\s+key|sk-[a-z0-9]{12,}|ghp_[a-z0-9]{12,})\b/i;
 
+  const EPHEMERAL_RE = /\b((?:answer|reply|respond|explain|write|list|give\s+me|format|output)\s+(?:in|with|using)\s+(?:\d+|one|two|three|four|five|short|brief|concise|bullet|point|json|markdown|table|simple)|keep\s+(?:it|this|your\s+answer|the\s+reply)\s+(?:short|brief|concise|simple|under)|for\s+(?:this|the\s+current)\s+(?:chat|message|response|answer|turn)|right\s+now|just\s+for\s+now|don'?t\s+remember|do\s+not\s+remember|translate\s+this|summarize\s+this|rewrite\s+this|like\s+i'?m\s+\d+|eli5|step\s+by\s+step|tl;?dr|no\s+more\s+than\s+\d+\s+(?:words|points|bullets|lines|sentences))\b/i;
+
+  const FORGET_PATTERNS = Object.freeze([
+    /^\s*(?:please\s+)?forget\s+(?:that\s+)?(?:i\s+(?:am|like|love|hate|prefer|live\s+in|work\s+(?:at|on|as)|usually)\s+)?(.{2,140}?)\s*[.!?]*$/i,
+    /^\s*(?:please\s+)?(?:stop\s+remembering|don'?t\s+remember)\s+(?:that\s+|about\s+|my\s+)?(.{2,140}?)\s*[.!?]*$/i,
+  ]);
+
   const FACT_PATTERNS = Object.freeze([
     { section: 'Preferences', re: /\b(?:i\s+prefer|i\s+like|i\s+love|i\s+hate|i\s+dislike|my\s+favou?rite|i\s+always\s+use|i\s+usually\s+use)\s+([^.!?\n]{3,140})/i },
     { section: 'Facts', re: /\b(?:i\s+live\s+in|i\s+am\s+from|i\s+work\s+(?:at|on|as)|my\s+name\s+is|call\s+me|my\s+time\s*zone\s+is)\s+([^.!?\n]{2,120})/i },
     { section: 'Routines', re: /\b(?:i\s+usually|every\s+(?:morning|evening|day|week|monday|tuesday|wednesday|thursday|friday|saturday|sunday))\s+([^.!?\n]{3,140})/i },
     { section: 'Goals', re: /\b(?:my\s+goal\s+is|i\s+am\s+building|i'm\s+building|i\s+want\s+to\s+learn|i\s+am\s+working\s+on|i'm\s+working\s+on)\s+([^.!?\n]{3,140})/i },
   ]);
+
+  function isEphemeralInstruction(text) {
+    return EPHEMERAL_RE.test(String(text || ''));
+  }
+
+  function parseForgetCommand(rawText) {
+    const text = String(rawText || '').trim();
+    if (!text) return null;
+    for (const re of FORGET_PATTERNS) {
+      const m = text.match(re);
+      if (m && m[1]) {
+        const topic = m[1].replace(/^(?:about|my|the)\s+/i, '').trim();
+        if (topic.length >= 2) return topic;
+      }
+    }
+    return null;
+  }
 
   function normTokens(text) {
     return new Set(
@@ -56,10 +80,13 @@
   function extractCandidateFacts(rawText) {
     const text = String(rawText || '').trim();
     if (!text) return [];
-    const clauses = text.split(/(?<=[.!?])\s+|\n+/).map((c) => c.trim()).filter(Boolean);
+    const clauses = text.split(/(?<=[.!?])\s+|\n+|\s+\band\s+(?=(?:answer|reply|respond|explain|write|list|keep|give|translate|summarize|rewrite|don'?t\s+remember)\b)/i)
+      .map((c) => c.trim())
+      .filter(Boolean);
     const found = [];
     for (const clause of clauses) {
       if (isSensitiveText(clause)) continue;
+      if (isEphemeralInstruction(clause)) continue;
       for (const pat of FACT_PATTERNS) {
         const m = clause.match(pat.re);
         if (m) {
@@ -224,6 +251,30 @@
       });
       persist();
       return { ok: true, removed: key, undoId: h.hid };
+    }
+
+    // Chat-only forget: finds matching memories for the user's requested topic,
+    // removes them cleanly, logs `chat_forget`, and persists to disk.
+    function forgetByQuery(query, { limit = 5 } = {}) {
+      const q = String(query || '').trim();
+      if (!q) return { ok: false, reason: 'empty_query', forgotCount: 0, forgot: [] };
+      const matches = search(q, { limit, includeSensitive: true });
+      const forgot = [];
+      for (const hit of matches) {
+        const cur = memories.get(hit.id);
+        if (!cur) continue;
+        memories.delete(hit.id);
+        recordHistory({
+          action: 'chat_forget',
+          memoryId: hit.id,
+          before: Object.assign({}, cur),
+          after: null,
+          reason: 'chat_forget:' + q.slice(0, 60),
+        });
+        forgot.push({ id: cur.id, section: cur.section, text: cur.text });
+      }
+      if (forgot.length > 0) persist();
+      return { ok: true, forgotCount: forgot.length, forgot };
     }
 
     function undo(undoId = null) {
@@ -392,6 +443,7 @@
       add,
       edit,
       remove,
+      forgetByQuery,
       undo,
       dedupeAndClean,
       autoSaveFromText,
@@ -408,6 +460,8 @@
     MAX_MEMORIES,
     DEFAULT_DEDUPE_THRESHOLD,
     isSensitiveText,
+    isEphemeralInstruction,
+    parseForgetCommand,
     extractCandidateFacts,
     createLongTermMemory,
   };
