@@ -24,7 +24,7 @@ jobs:
       - run: npm run smoke -- --staging
       - name: Package isolated unsigned app (no release publishing)
         run: npx --no-install electron-builder --mac dmg --arm64 --publish never --config.productName="CompanionDesk Staging" --config.appId=app.companiondesk.staging --config.extraMetadata.companiondeskStaging=true --config.dmg.artifactName='CompanionDesk-Staging-${version}-${arch}.dmg'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: companiondesk-staging-mac
           path: dist/*.dmg
@@ -48,7 +48,7 @@ jobs:
       - run: npx --no-install cap sync android
       - name: Build separately installable staging APK
         run: cd android && ./gradlew assembleStaging --no-daemon
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: companiondesk-staging-android
           path: android/app/build/outputs/apk/staging/app-staging.apk
