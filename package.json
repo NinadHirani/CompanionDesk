@@ -21,15 +21,15 @@
   "dependencies": {
     "electron-updater": "^6.8.11",
     "onnxruntime-web": "^1.31.1",
-    "pdfjs-dist": "^6.4.299",
-    "sql.js": "^1.14.1"
+    "pdfjs-dist": "^6.5.438",
+    "sql.js": "^1.17.0"
   },
   "devDependencies": {
     "@capacitor/android": "^6.2.2",
     "@capacitor/cli": "^6.2.2",
     "@capacitor/core": "^6.2.2",
     "electron": "^43.4.0",
-    "electron-builder": "^26.15.3"
+    "electron-builder": "^26.18.0"
   },
   "build": {
     "appId": "app.companiondesk.assistant",
