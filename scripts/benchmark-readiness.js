@@ -2,7 +2,9 @@
 // Synthetic developer-only SQLite benchmark. Uses Node's built-in SQLite,
 // not the packaged sql.js runtime; no user data, network, or dependencies.
 // Run with Node >=22.13 (node:sqlite availability varies by Node release).
-const { DatabaseSync } = require('node:sqlite');
+const sqlite = typeof process.getBuiltinModule === 'function' ? process.getBuiltinModule('node:sqlite') : null;
+if (!sqlite) throw new Error('This optional benchmark requires a Node runtime with built-in node:sqlite (22.13+).');
+const { DatabaseSync } = sqlite;
 const { performance } = require('node:perf_hooks');
 const CH = require('../src/chat-history');
 const db = new DatabaseSync(':memory:');

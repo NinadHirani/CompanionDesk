@@ -77,6 +77,18 @@ test('green: builtins, node: prefixes, relative requires and declared deps pass'
   }
 });
 
+test('green: prefix-only Node builtins are not mistaken for external packages', { skip: !require('module').isBuiltin?.('node:sqlite') }, () => {
+  const root = makeFixture({
+    'package.json': PKG,
+    'scripts/mine.js': "const { DatabaseSync } = require('node:sqlite');",
+  });
+  try {
+    assert.deepEqual(checkScriptDeps({ root }).problems, []);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('green: a repo without a scripts directory is skipped silently', () => {
   const root = makeFixture({ 'package.json': PKG });
   try {

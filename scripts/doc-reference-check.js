@@ -229,7 +229,8 @@ function checkScriptDeps({ root, scriptsDir }) {
     return { ok: true, problems: [] };
   }
   const declared = new Set(Object.keys(Object.assign({}, pkg.dependencies, pkg.devDependencies)));
-  const builtin = new Set(require('module').builtinModules);
+  const nodeModule = require('module');
+  const builtin = new Set(nodeModule.builtinModules);
   const abs = path.join(root, rel);
   let files;
   try {
@@ -245,7 +246,9 @@ function checkScriptDeps({ root, scriptsDir }) {
       const name = m[1];
       if (name.startsWith('.') || name.startsWith('/')) continue;
       const bare = name.startsWith('node:') ? name.slice(5) : name;
-      if (builtin.has(bare)) continue;
+      // Some builtins (such as node:sqlite) require the node: prefix.
+      // Preserve the full identifier when consulting the runtime registry.
+      if (builtin.has(name) || builtin.has(bare) || (typeof nodeModule.isBuiltin === 'function' && nodeModule.isBuiltin(name))) continue;
       if (declared.has(name)) continue;
       problems.push(relPath + ' requires "' + name + '", which package.json does not declare');
     }
@@ -296,6 +299,14 @@ function checkBuildConfig({ build, root }) {
   }
   for (const entry of Array.isArray(build.files) ? build.files : []) {
     if (isPlainFile(entry) && !exists(entry)) {
+      // This one artifact is deliberately generated and gitignored. Clean
+      // checkouts (especially Linux) cannot be expected to contain a compiled
+      // macOS binary. Verify its exact Swift source instead; runtime already
+      // treats an absent helper as unavailable. All other missing files fail.
+      if (entry === 'helpers/macos/companion-helper') {
+        const source = path.join(root, 'helpers/macos/CompanionHelper.swift');
+        try { if (fs.statSync(source).isFile()) continue; } catch (_) { /* report missing artifact below */ }
+      }
       problems.push('packaged file "' + entry + '" does not exist');
     }
   }

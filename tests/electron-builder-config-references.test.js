@@ -79,6 +79,22 @@ test('green: globs, existing files and an absent build section all pass', () => 
   }
 });
 
+test('green: optional generated macOS helper is accounted for by its checked-in Swift source', () => {
+  const root = makeFixture();
+  try {
+    fs.mkdirSync(path.join(root, 'helpers/macos'), { recursive: true });
+    const source = path.join(root, 'helpers/macos/CompanionHelper.swift');
+    fs.writeFileSync(source, '// Swift helper source');
+    const build = { files: ['helpers/macos/companion-helper'] };
+    assert.deepEqual(checkBuildConfig({ root, build }).problems, []);
+    fs.unlinkSync(source);
+    assert.deepEqual(checkBuildConfig({ root, build }).problems,
+      ['packaged file "helpers/macos/companion-helper" does not exist']);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('guard: the current repo build config passes the reference check', () => {
   const root = path.join(__dirname, '..');
   const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
