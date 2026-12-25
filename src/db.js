@@ -23,6 +23,19 @@
   }
 
   const PERSIST_DELAY_MS = 100;
+  const SAFE_PERSIST_CODES = new Set(['EACCES', 'EPERM', 'ENOSPC', 'EIO', 'EROFS', 'EBUSY',
+    'ENOENT', 'EMFILE', 'ENFILE', 'idb_quota', 'QuotaExceededError', 'persist_failed_write',
+    'persist_failed_rename', 'persist_failed_mkdir', 'persist_failed_export']);
+  function persistenceErrorCode(err) {
+    if (!err) return 'unknown';
+    for (const value of [err.code, err.name, err.message]) {
+      if (typeof value !== 'string') continue;
+      if (SAFE_PERSIST_CODES.has(value)) return value;
+      const match = /^(persist_failed_(?:write|rename)) \(([A-Z]+)\)$/.exec(value);
+      if (match && SAFE_PERSIST_CODES.has(match[2])) return match[2];
+    }
+    return 'unknown';
+  }
 
   const SCHEMA = `
 CREATE TABLE IF NOT EXISTS courses (
@@ -417,7 +430,7 @@ CREATE TABLE IF NOT EXISTS app_meta (
           this.flush();
         } catch (err) {
           // Bounded report: error code only, no paths or file contents.
-          console.error('local store flush failed (' + String((err && err.code) || (err && err.message) || 'unknown') + ')');
+          console.error('local store flush failed (' + persistenceErrorCode(err) + ')');
         }
       }, PERSIST_DELAY_MS);
     }
@@ -435,7 +448,7 @@ CREATE TABLE IF NOT EXISTS app_meta (
       // in the log either way, with error code only, no paths or contents.
       if (result && typeof result.catch === 'function') {
         result.catch((err) => {
-          console.error('local store flush failed (' + String((err && err.code) || (err && err.message) || 'unknown') + ')');
+          console.error('local store flush failed (' + persistenceErrorCode(err) + ')');
         });
       }
     }
@@ -456,11 +469,14 @@ CREATE TABLE IF NOT EXISTS app_meta (
 
     all(sql, params = []) {
       const stmt = this.db.prepare(sql);
-      stmt.bind(params);
-      const rows = [];
-      while (stmt.step()) rows.push(stmt.getAsObject());
-      stmt.free();
-      return rows;
+      try {
+        stmt.bind(params);
+        const rows = [];
+        while (stmt.step()) rows.push(stmt.getAsObject());
+        return rows;
+      } finally {
+        stmt.free();
+      }
     }
 
     lastId() {

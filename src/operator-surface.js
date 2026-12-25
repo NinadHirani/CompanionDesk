@@ -22,6 +22,7 @@ const { createRunSteerController } = require('./run-steer');
 const { createScheduledAgentRunner } = require('./scheduled-agent-runs');
 const { createLocalFilesService } = require('./local-files-service');
 const { createSearchService } = require('./web-search');
+const { createSearchTransport } = require('./search-transport');
 const { createZeroKeySearch } = require('./zero-key-search');
 const { createMacNativeApps } = require('./macos-native-apps');
 const { createAxHelperSupervisor } = require('./ax-helper-client');
@@ -66,7 +67,8 @@ function createOperatorSurface({
   const filesRoots = initialRoot ? [initialRoot] : [];
   let filesService = createLocalFilesService({ roots: filesRoots, trashFn });
   const nativeApps = createMacNativeApps();
-  const zeroKeySearch = createZeroKeySearch({ offlineDetector: resilience.offline });
+  const searchTransport = createSearchTransport({ breakerFor: resilience.breakerFor });
+  const zeroKeySearch = createZeroKeySearch({ offlineDetector: resilience.offline, transport: searchTransport });
 
   const masterVault = createMasterPasswordVault();
   let vaultInitialized = false;
@@ -206,10 +208,10 @@ function createOperatorSurface({
       const mode = payload && typeof payload.provider === 'string' ? payload.provider : 'zero_key';
       if (mode === 'brave') {
         const key = await getBraveKey();
-        if (key) return createSearchService({ provider: 'brave', getBraveKey, offlineDetector: resilience.offline }).search(query);
+        if (key) return createSearchService({ provider: 'brave', getBraveKey, offlineDetector: resilience.offline, transport: searchTransport }).search(query);
       }
       if (mode === 'searxng' && getSearxngUrl()) {
-        return createSearchService({ provider: 'searxng', searxngUrl: getSearxngUrl(), offlineDetector: resilience.offline }).search(query);
+        return createSearchService({ provider: 'searxng', searxngUrl: getSearxngUrl(), offlineDetector: resilience.offline, transport: searchTransport }).search(query);
       }
       return zeroKeySearch.search(query);
     },
@@ -346,3 +348,4 @@ function createOperatorSurface({
 }
 
 module.exports = { createOperatorSurface };
+

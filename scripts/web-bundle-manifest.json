@@ -137,6 +137,10 @@
       "reason": "Master Plan G6.5 morning briefing composer with quiet hours, caps, dedupe, and why explanation: desktop-only."
     },
     {
+      "file": "search-transport.js",
+      "reason": "Bounded network transport for the desktop-only operator web-search and zero-key search services; web does not expose these providers."
+    },
+    {
       "file": "web-search.js",
       "reason": "Master Plan G3.1 unified live web search (Brave/SearXNG with offline state): desktop-only."
     },

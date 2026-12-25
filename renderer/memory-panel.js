@@ -168,12 +168,23 @@
     consentLabel.textContent = 'include sensitive entries (I consent for this search)';
     const results = el('div');
     results.id = 'memory-panel-results';
+    let searchGeneration = 0;
+    q.addEventListener('input', () => { searchGeneration++; results.textContent = ''; consent.checked = false; });
     const searchBtn = button('search', 'Search memory with matched terms and budget', async () => {
       const a = api();
       if (!a) { consent.checked = false; say('memory: unavailable right now'); return; }
       if (!q.value.trim()) { say('memory: enter a search first'); return; }
+      const searchView = view();
+      if (!searchView || typeof searchView.shapeSearch !== 'function') { consent.checked = false; say('memory: unavailable right now'); return; }
+      const generation = ++searchGeneration;
+      const query = q.value;
+      const includeSensitive = consent.checked;
+      consent.checked = false; // consume the per-search permission before awaiting
+      results.textContent = '';
+      say('memory: searching…');
       try {
-        const r = await attempt(() => a.memory_search({ query: q.value, includeSensitive: consent.checked }));
+        const r = await attempt(() => a.memory_search({ query, includeSensitive }));
+        if (generation !== searchGeneration) return;
         if (r === null) return; // attempt already announced the failure
         const v = view();
         if (!v || typeof v.shapeSearch !== 'function') {
@@ -195,7 +206,7 @@
         // attempt (success, refusal, empty, error), so the next search
         // needs a fresh explicit opt-in. The empty-query refusal above
         // runs before this block and leaves an armed box untouched.
-        consent.checked = false;
+        if (generation === searchGeneration) consent.checked = false;
       }
     });
     searchBox.appendChild(qLabel);

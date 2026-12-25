@@ -202,7 +202,7 @@ async function ask({ db, ai, meFile }, payload, todayIso, { onToken, model, sign
   const conversationId = payload && Number.isInteger(payload.conversation_id) ? payload.conversation_id : null;
   let history;
   if (conversationId) {
-    const got = chatHistory.getMessages(db, conversationId);
+    const got = chatHistory.getMessagesPage(db, conversationId, { pageSize: chatHistory.MAX_CONTEXT_TURNS });
     if (got.ok) history = chatHistory.contextTurns(got.messages);
     else return { ok: false, error: 'not_found' };
   }

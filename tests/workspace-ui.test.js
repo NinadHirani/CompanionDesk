@@ -504,11 +504,12 @@ test('the search filter and category select hide rows client-side', async () => 
     const rssRow = rowDivs.find((r) => allNodes(r).some((n) => /RSS feeds - discovered/.test(n.textContent || '')));
     const ghRow = rowDivs.find((r) => allNodes(r).some((n) => /GitHub - discovered/.test(n.textContent || '')));
     assert.ok(rssRow && ghRow, 'both rows rendered as wrapped rows');
+    assert.ok(await until(() => ghRow.hidden === true), 'the debounced filter eventually hides the non-matching row');
     assert.strictEqual(rssRow.hidden, false);
     assert.strictEqual(ghRow.hidden, true, 'the non-matching row is hidden client-side');
     search.value = '';
     search.handlers.input[0]();
-    assert.strictEqual(ghRow.hidden, false, 'clearing the search unhides every row');
+    assert.ok(await until(() => ghRow.hidden === false), 'clearing the search unhides every row after the debounce');
     const catSel = box.children.find((c) => c.tagName === 'select' && c.attrs['aria-label'] === 'filter connectors by category');
     assert.ok(catSel, 'the category filter renders');
     const values = catSel.children.map((o) => o.value);
@@ -915,3 +916,4 @@ test('workspace: sensitive rows are not offered for editing, with an honest line
   assert.equal(offered.some((t) => t.includes('a sensitive one')), false, 'the sensitive row is not offered');
   uninstallDom();
 });
+

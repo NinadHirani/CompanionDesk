@@ -314,6 +314,7 @@
   const askControllers = new Map();
   async function ai_ask(payload) {
     await readyPromise;
+    if (askControllers.size !== 0) return { ok: false, error: 'ask_busy' };
     const prompt = payload && typeof payload.prompt === 'string' ? payload.prompt.trim() : '';
     if (!prompt) return { ok: false, error: 'empty_prompt' };
     const conversationId = payload && Number.isInteger(payload.conversation_id) ? payload.conversation_id : null;
@@ -333,6 +334,7 @@
       }
     }
     const requestId = payload && typeof payload.request_id === 'string' ? payload.request_id : `web_${Date.now()}`;
+    if (requestId.length > 160) return { ok: false, error: 'bad_request' };
     const controller = new AbortController();
     askControllers.set(requestId, controller);
     try {
@@ -347,7 +349,7 @@
       // (the routed path sends history to the local model only).
       let history;
       if (conversationId) {
-        const got = CompanionChatHistory.getMessages(db, conversationId);
+        const got = CompanionChatHistory.getMessagesPage(db, conversationId, { pageSize: CompanionChatHistory.MAX_CONTEXT_TURNS });
         if (got.ok) history = CompanionChatHistory.contextTurns(got.messages);
         else return { ok: false, error: 'not_found' };
       }
@@ -411,7 +413,7 @@
   // database the web build persists in IndexedDB).
   function chat_new() { return CompanionChatHistory.createConversation(db, { now: localNowIso() }); }
   function chat_list() { return CompanionChatHistory.listConversations(db); }
-  function chat_messages(payload) { return CompanionChatHistory.getMessages(db, payload && payload.id); }
+  function chat_messages(payload) { return CompanionChatHistory.readMessages(db, payload); }
   function chat_rename(payload) { return CompanionChatHistory.renameConversation(db, payload && payload.id, payload && payload.title); }
   function chat_delete(payload) { return CompanionChatHistory.deleteConversation(db, payload && payload.id); }
 

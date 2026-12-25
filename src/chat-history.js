@@ -69,6 +69,38 @@
     return { ok: true, title: conv.title, updated_at: conv.updated_at, messages };
   }
 
+  // Indexed keyset pagination: newest page first, rows within each page
+  // oldest-first. The cursor is exclusive and scoped to this conversation.
+  // No OFFSET scan or loading the entire conversation into the renderer.
+  const DEFAULT_PAGE_SIZE = 50;
+  const MAX_PAGE_SIZE = 100;
+  function getMessagesPage(db, id, { pageSize = DEFAULT_PAGE_SIZE, beforeId = null } = {}) {
+    if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > MAX_PAGE_SIZE ||
+        (beforeId !== null && (!Number.isSafeInteger(beforeId) || beforeId < 1))) {
+      return { ok: false, error: 'bad_request' };
+    }
+    const conv = getConversation(db, id);
+    if (!conv) return { ok: false, error: 'not_found' };
+    const base = 'SELECT id, role, content, created_at FROM chat_messages WHERE conversation_id = ?';
+    const rows = beforeId === null
+      ? db.all(base + ' ORDER BY id DESC LIMIT ?', [id, pageSize + 1])
+      : db.all(base + ' AND id < ? ORDER BY id DESC LIMIT ?', [id, beforeId, pageSize + 1]);
+    const more = rows.length > pageSize;
+    const messages = rows.slice(0, pageSize).reverse();
+    return { ok: true, title: conv.title, updated_at: conv.updated_at, messages,
+      nextBeforeId: more ? messages[0].id : null };
+  }
+
+  // Keep older callers compatible while bounding the UI and model-context
+  // paths explicitly. No new IPC channel or storage format is required.
+  function readMessages(db, payload) {
+    if (!payload || typeof payload !== 'object') return { ok: false, error: 'bad_request' };
+    if ('pageSize' in payload || 'beforeId' in payload) {
+      return getMessagesPage(db, payload.id, { pageSize: payload.pageSize, beforeId: payload.beforeId });
+    }
+    return getMessages(db, payload.id);
+  }
+
   function addMessage(db, id, role, content, now) {
     const conv = getConversation(db, id);
     if (!conv) return { ok: false, error: 'not_found' };
@@ -122,7 +154,7 @@
 
   return {
     MAX_TITLE_CHARS, MAX_MESSAGE_CHARS, MAX_CONTEXT_TURNS,
-    createConversation, listConversations, getMessages, addMessage,
+    createConversation, listConversations, getMessages, getMessagesPage, readMessages, addMessage,
     renameConversation, deleteConversation, contextTurns,
   };
 });
