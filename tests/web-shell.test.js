@@ -12,7 +12,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const root = path.join(__dirname, '..');
-const WEB_SCRIPTS = ['format', 'errors', 'dom', 'app', 'ask', 'about', 'grades', 'onboarding', 'boot'];
+const WEB_SCRIPTS = ['format', 'errors', 'dom', 'app', 'ask', 'about', 'grades', 'onboarding', 'readiness-ui', 'boot'];
 const idsIn = (file) => new Set((fs.readFileSync(path.join(root, file), 'utf8').match(/id="([^"]+)"/g) || []).map((s) => s.slice(4, -1)));
 
 test('the web shell carries every id its shipped scripts reference', () => {

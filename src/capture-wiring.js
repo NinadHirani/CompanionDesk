@@ -23,6 +23,7 @@
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.CompanionCaptureWiring = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
+  const { featureEnabled, FEATURE_FLAGS } = require('./settings');
   const { createScreenModePolicy } = require('./screen-mode');
   const { createCaptureEngine } = require('./capture-engine');
 
@@ -40,7 +41,10 @@
     let engine = null;
     let timer = null;
 
-    function masterEnabled() { return getSetting('screen_observation_enabled', false) === true; }
+    function masterEnabled() {
+      const key = FEATURE_FLAGS.screenObservation;
+      return featureEnabled({ [key]: getSetting(key, false) }, 'screenObservation');
+    }
 
     function buildEngine() {
       const mode = getSetting('screen_mode', 'manual');

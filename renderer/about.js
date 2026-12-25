@@ -467,7 +467,7 @@
       payload.screen_background_consent = F.screenMode.value === 'background' && F.screenConsent.checked;
     }
     const res = await api.settings_save(payload);
-    if (res.ok) { fillSettings(res.settings); msg.textContent = 'Saved.'; msg.className = 'hint'; UI.today.refresh(); if (F.wakeStatus) refreshWakeStatus(); }
+    if (res.ok) { if (UI.toast) UI.toast('Settings saved.'); fillSettings(res.settings); msg.textContent = 'Saved.'; msg.className = 'hint'; UI.today.refresh(); if (F.wakeStatus) refreshWakeStatus(); }
     else { msg.textContent = formatSettingsError(res); msg.className = 'hint error'; }
   });
 
@@ -753,6 +753,7 @@
   }
 
   async function refresh() {
+    if (UI.readiness) UI.readiness.refresh();
     refreshVersion();
     loadHealth();
     loadDocs();

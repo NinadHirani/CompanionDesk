@@ -61,7 +61,28 @@ const DEFAULTS = Object.freeze({
   // wiring lives in overlay.js and main.js; the web build has no companion
   // window, so About hides the control there.
   companion_always_on_top: true,
+  diagnostics_enabled: false, // content-free, local only, explicit opt-in
+  ollama_auto_recover: false, // restart an installed local runtime only with consent
 });
+
+const FEATURE_FLAGS = Object.freeze({
+  cloudFallback: 'cloud_enabled',
+  proactive: 'proactive_enabled',
+  voiceInput: 'voice_enabled',
+  voiceOutput: 'voice_output_enabled',
+  wakeWord: 'wake_enabled',
+  screenObservation: 'screen_observation_enabled',
+  diagnostics: 'diagnostics_enabled',
+  ollamaRecovery: 'ollama_auto_recover',
+});
+function featureEnabled(settings, name) {
+  if (!Object.prototype.hasOwnProperty.call(FEATURE_FLAGS, name)) return false;
+  const key = FEATURE_FLAGS[name];
+  return !!settings && Object.prototype.hasOwnProperty.call(settings, key) && settings[key] === true;
+}
+function featureStatus(settings) {
+  return Object.fromEntries(Object.keys(FEATURE_FLAGS).map(name => [name, featureEnabled(settings, name)]));
+}
 
 const ENUMS = Object.freeze({
   student_module: ['auto', 'off'],
@@ -73,7 +94,7 @@ const ENUMS = Object.freeze({
   // the multilingual twins are selectable so Hindi can be added later.
   voice_model: ['small.en', 'base.en', 'tiny.en', 'small', 'base', 'tiny'],
 });
-const BOOLEANS = ['learn_from_activity', 'suggest_memories', 'cloud_personal', 'cloud_enabled', 'onboarding_done', 'proactive_enabled', 'proactive_scope_reminder', 'proactive_scope_deadline', 'proactive_quiet_enabled', 'voice_enabled', 'voice_output_enabled', 'wake_enabled', 'screen_observation_enabled', 'screen_background_consent', 'companion_always_on_top', 'memory_show_sensitive'];
+const BOOLEANS = ['learn_from_activity', 'suggest_memories', 'cloud_personal', 'cloud_enabled', 'onboarding_done', 'proactive_enabled', 'proactive_scope_reminder', 'proactive_scope_deadline', 'proactive_quiet_enabled', 'voice_enabled', 'voice_output_enabled', 'wake_enabled', 'screen_observation_enabled', 'screen_background_consent', 'companion_always_on_top', 'memory_show_sensitive', 'diagnostics_enabled', 'ollama_auto_recover'];
 // 'HH:MM' 24h local clock times bounding the quiet window.
 const QUIET_TIME_KEYS = ['proactive_quiet_start', 'proactive_quiet_end'];
 const QUIET_TIME_RE = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
@@ -210,4 +231,4 @@ function companionGreeting(s) {
     : `${name} here. Ask me anything — plans, writing, coding, research, or your schedule.`;
 }
 
-module.exports = { DEFAULTS, ENUMS, normalizeSettings, validatePatch, cleanLine, isValidModelId, NUMERIC, companionName, companionGreeting };
+module.exports = { FEATURE_FLAGS, featureEnabled, featureStatus, DEFAULTS, ENUMS, normalizeSettings, validatePatch, cleanLine, isValidModelId, NUMERIC, companionName, companionGreeting };

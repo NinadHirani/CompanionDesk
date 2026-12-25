@@ -455,12 +455,13 @@
     }
   }
 
-  document.addEventListener('DOMContentLoaded', () => {
+  const boot = () => {
     const refreshBtn = document.getElementById('op-refresh');
     if (refreshBtn) refreshBtn.addEventListener('click', refresh);
-    const tabBtn = document.querySelector('#tabs button[data-view="operator"]');
-    if (tabBtn) tabBtn.addEventListener('click', refresh);
-  });
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+  if (window.UI && typeof window.UI.onShow === 'function') window.UI.onShow('operator', refresh);
 
   window.UI = window.UI || {};
   window.UI.operator = { refresh };

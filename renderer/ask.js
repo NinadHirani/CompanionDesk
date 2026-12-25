@@ -626,6 +626,7 @@
     const res = await api.chat_rename({ id: currentId, title: name });
     renameInput.hidden = true;
     if (!res.ok) { alert(res.error === 'invalid_title' ? 'A name needs at least one character.' : 'Rename failed.'); restoreSubTitle(); return; }
+    if (UI.toast) UI.toast('Chat renamed.');
     titles.set(String(currentId), name);
     updateSub(name);
     await refreshList(currentId);
@@ -649,6 +650,7 @@
     }
     const res = await api.chat_delete({ id: currentId });
     if (!res.ok) { alert('Delete failed.'); return; }
+    if (UI.toast) UI.toast('Chat deleted.');
     currentId = null;
     log.innerHTML = '';
     await refreshList(null);

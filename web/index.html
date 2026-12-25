@@ -11,6 +11,7 @@
 <body>
   <header class="topbar">
     <h1 id="app-title">CompanionDesk</h1>
+    <p id="staging-profile" class="hint" hidden>Staging — isolated test profile</p>
     <nav class="tabs" id="tabs" aria-label="Sections">
       <button data-view="today" class="active">Today</button>
       <button data-view="ask">Ask</button>
@@ -137,6 +138,16 @@
       <div id="health-body"></div>
       <button id="health-refresh">Check again</button>
       <p id="about-version" class="meta"></p>
+    </section>
+
+    <section id="local-reliability" class="card" aria-labelledby="runtime-h">
+      <h2 id="runtime-h">Local reliability</h2>
+      <label class="check"><input type="checkbox" id="runtime-diagnostics" /> Record content-free local error and crash events</label>
+      <p class="hint">Off by default. No prompts, files, secrets, stacks or telemetry are collected. Clear the records whenever you like.</p>
+      <label id="runtime-recovery-label" class="check" hidden><input type="checkbox" id="runtime-recovery" /> Recover installed local Ollama after repeated failures</label>
+      <p id="runtime-status" class="hint" role="status"></p>
+      <div class="actions"><button id="runtime-refresh" type="button">Check status</button><button id="runtime-clear" type="button">Clear diagnostics</button><button id="runtime-copy" type="button">Copy diagnostics</button></div>
+      <pre id="runtime-events" class="doc">No recorded events.</pre>
     </section>
 
     <div id="about-proposals"></div>
@@ -310,6 +321,7 @@
   <script src="core/db.js"></script>
   <script src="core/dates.js"></script>
   <script src="core/settings.js"></script>
+  <script src="core/diagnostics.js"></script>
   <script src="core/hardware.js"></script>
   <script src="core/provider-faults.js"></script>
   <script src="core/provider-status.js"></script>
@@ -328,10 +340,10 @@
   <script src="format.js"></script>
   <script src="errors.js"></script>
   <script src="dom.js"></script>
+  <script src="readiness-ui.js"></script>
   <script src="app.js"></script>
   <script src="ask.js"></script>
   <script src="about.js"></script>
-  <script src="grades.js"></script>
   <script src="onboarding.js"></script>
   <script src="boot.js"></script>
 </body>

@@ -8,7 +8,7 @@
 
 const memory = require('./memory');
 const session = require('./memory-session');
-const { normalizeSettings, validatePatch, cleanLine } = require('./settings');
+const { normalizeSettings, validatePatch, cleanLine, featureEnabled } = require('./settings');
 const { computePatterns, describePatterns } = require('./patterns');
 const { buildPersona, renderContextPack, renderCalendarBlock } = require('./persona');
 const calendar = require('./calendar');
@@ -299,7 +299,7 @@ async function ask({ db, ai, meFile }, payload, todayIso, { onToken, model, sign
     history: history && history.length ? history : undefined,
     task: 'chat',
     privacyMode: 'standard',
-    cloudEnabled: settings.cloud_enabled === true,
+    cloudEnabled: featureEnabled(settings, 'cloudFallback'),
     cloudConsent: Boolean(payload && payload.cloud_consent === true),
     signal: signal || null,
   };
