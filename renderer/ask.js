@@ -19,6 +19,7 @@
   const newChatBtn = document.getElementById('ask-newchat');
   const renameInput = document.getElementById('ask-rename-input');
   let currentId = null;
+  let selectionGeneration = 0;
   // Unresolved cloud-consent prompts: each row's card and the ask's
   // own thread, so a switch that detaches a card can clean its thread
   // up. A list, not a single slot: a second ask can render a new
@@ -63,11 +64,12 @@
     return timer;
   }
 
-  function addCard(text, cls) {
+  function addCard(text, cls, before = null) {
     const entry = el('section', null, 'card qa');
     if (cls === 'answer') entry.appendChild(el('p', companionName(), 'who'));
     entry.appendChild(el('p', text, cls));
-    log.appendChild(entry);
+    if (before) log.insertBefore(entry, before);
+    else log.appendChild(entry);
     return entry;
   }
 
@@ -137,7 +139,10 @@
     const res = await api.chat_list();
     if (!res.ok) return;
     for (const c of res.conversations) {
-      const msgs = await api.chat_messages({ id: c.id });
+      // chat:list already counted messages. Only inspect potentially empty
+      // threads, and never transfer their full history for an emptiness check.
+      if (typeof c.message_count === 'number' && c.message_count > 0) continue;
+      const msgs = await api.chat_messages({ id: c.id, pageSize: 1 });
       if (msgs.ok && msgs.messages.length === 0) {
         await api.chat_delete({ id: c.id });
       }
@@ -192,12 +197,51 @@
     live.textContent = text;
   }
 
+  function olderMessagesButton(threadId, generation, cursor) {
+    if (!Number.isSafeInteger(cursor) || cursor < 1) return;
+    const button = el('button', 'Load older messages', 'link');
+    button.type = 'button';
+    log.insertBefore(button, log.firstChild);
+    button.addEventListener('click', async () => {
+      if (button.disabled || currentId !== threadId || generation !== selectionGeneration) return;
+      button.disabled = true;
+      const requested = cursor;
+      try {
+        const res = await api.chat_messages({ id: threadId, pageSize: 50, beforeId: requested });
+        if (currentId !== threadId || generation !== selectionGeneration || !button.isConnected) return;
+        if (!res.ok || !Array.isArray(res.messages)) { announce('Older messages could not be loaded. Try again.'); return; }
+        const anchor = button.nextSibling;
+        const anchorTop = anchor && anchor.getBoundingClientRect().top;
+        for (const m of res.messages) addCard(m.content, m.role === 'user' ? 'q' : 'answer', anchor);
+        if (Number.isSafeInteger(res.nextBeforeId) && res.nextBeforeId > 0 && res.nextBeforeId < requested) {
+          cursor = res.nextBeforeId;
+        } else {
+          button.remove();
+        }
+        // The dashboard usually scrolls the document, not the log itself.
+        // Correct only the remaining anchor displacement (browser scroll
+        // anchoring may already have done the work).
+        if (anchor && Number.isFinite(anchorTop)) {
+          const delta = anchor.getBoundingClientRect().top - anchorTop;
+          if (log.scrollHeight > log.clientHeight) log.scrollTop += delta;
+          else if (delta) window.scrollBy(0, delta);
+        }
+        announce('Older messages loaded.');
+      } catch (_) {
+        if (button.isConnected) announce('Older messages could not be loaded. Try again.');
+      } finally {
+        button.disabled = false;
+      }
+    });
+  }
+
   async function loadSelected() {
     // A switch can outrun the load before it: a slow read must never
     // render a thread the user already left, into a newer selection's
     // log and header. The wanted id is captured up front and checked
     // again after every await.
     const wanted = convSel.value ? Number(convSel.value) : null;
+    const generation = ++selectionGeneration;
     currentId = wanted;
     log.innerHTML = '';
     // Consent prompts left behind by a switch are dead: clearing the
@@ -213,18 +257,27 @@
       // question the user already retyped.
       if (dead.question && !input.value.trim()) input.value = dead.question;
       if (!dead.threadId) continue;
-      const msgs = await api.chat_messages({ id: dead.threadId });
+      const msgs = await api.chat_messages({ id: dead.threadId, pageSize: 1 });
       if (msgs.ok && Array.isArray(msgs.messages) && msgs.messages.length === 0) {
         const del = await api.chat_delete({ id: dead.threadId });
         if (del.ok) await refreshList(currentId);
       }
     }
+    if (generation !== selectionGeneration) return;
     if (!currentId) { updateSub(null); return; }
-    const res = await api.chat_messages({ id: currentId });
+    const loading = el('p', 'Loading conversation…', 'hint');
+    log.appendChild(loading);
+    let res;
+    try { res = await api.chat_messages({ id: currentId, pageSize: 50 }); }
+    catch (_) { res = { ok: false }; }
     if (currentId !== wanted) return; // a newer switch owns the log now
-    if (!res.ok) { currentId = null; convSel.value = ''; updateSub(null); return; }
+    if (generation !== selectionGeneration) return;
+    loading.remove();
+    if (!res.ok) { log.appendChild(el('p', 'Conversation could not be loaded. Select it again to retry.', 'hint')); return; }
     updateSub(titles.get(String(currentId)) || `Chat ${currentId}`);
     for (const m of res.messages) addCard(m.content, m.role === 'user' ? 'q' : 'answer');
+    olderMessagesButton(wanted, generation, res.nextBeforeId);
+    if (res.messages.length === 0) announce('This conversation has no messages yet.');
     scrollToLatest(true);
   }
 
@@ -333,7 +386,7 @@
       if (createdId) {
         const emptyId = createdId;
         createdId = null;
-        const msgs = await api.chat_messages({ id: emptyId });
+        const msgs = await api.chat_messages({ id: emptyId, pageSize: 1 });
         if (msgs.ok && Array.isArray(msgs.messages) && msgs.messages.length === 0) {
           const del = await api.chat_delete({ id: emptyId });
           if (del.ok) {
@@ -421,7 +474,7 @@
           if (!createdId) return;
           const emptyId = createdId;
           createdId = null;
-          const msgs = await api.chat_messages({ id: emptyId });
+          const msgs = await api.chat_messages({ id: emptyId, pageSize: 1 });
           if (msgs.ok && Array.isArray(msgs.messages) && msgs.messages.length === 0) {
             const del = await api.chat_delete({ id: emptyId });
             if (del.ok) {
@@ -522,7 +575,7 @@
       if (createdId) {
         const emptyId = createdId;
         createdId = null;
-        const msgs = await api.chat_messages({ id: emptyId });
+        const msgs = await api.chat_messages({ id: emptyId, pageSize: 1 });
         if (msgs.ok && Array.isArray(msgs.messages) && msgs.messages.length === 0) {
           const del = await api.chat_delete({ id: emptyId });
           if (del.ok) {

@@ -263,6 +263,21 @@ let hardwareRaw = null;
 // renderer cancels through ai:cancel, the abort reaches the network call and
 // the streaming reader, and no retry follows.
 const askControllers = new Map();
+const askOwners = new Map();
+// Desktop chat, screen, and overlay share one interactive inference slot.
+// Reserve it synchronously, before model discovery, so a repeated request
+// cannot displace the previous controller or overload a small local model.
+function claimAsk(requestId, sender) {
+  if (askControllers.size !== 0 || requestId.length > 160) return null;
+  const controller = new AbortController();
+  askControllers.set(requestId, controller);
+  askOwners.set(requestId, sender);
+  return controller;
+}
+function releaseAsk(requestId) {
+  askControllers.delete(requestId);
+  askOwners.delete(requestId);
+}
 let secureStore = null;
 let connectorCredentialStore = null;
 let connectorCredentialAuthorizations = null;
@@ -1109,6 +1124,7 @@ function registerIpc() {
   chatLtm = createLongTermMemory({ storageAdapter: ltmStorageAdapter });
 
   ipcMain.handle('ai:ask', async (_e, payload) => {
+    if (askControllers.size !== 0) return { ok: false, error: 'ask_busy' };
     const promptText = payload && typeof payload.prompt === 'string' ? payload.prompt.trim() : '';
     const forgetTopic = parseForgetCommand(promptText);
     if (forgetTopic) {
@@ -1124,11 +1140,12 @@ function registerIpc() {
       }
       return { ok: true, answer, conversation_id: convId || undefined, saved: Boolean(convId) };
     }
-    const sel = await modelSelection();
     const requestId = payload && typeof payload.request_id === 'string' ? payload.request_id : `ask_${Date.now()}`;
-    const controller = new AbortController();
-    askControllers.set(requestId, controller);
+    const controller = claimAsk(requestId, _e && _e.sender);
+    if (!controller) return { ok: false, error: 'ask_busy' };
     try {
+      const sel = await modelSelection();
+      if (controller.signal.aborted) return { ok: false, error: 'cancelled' };
       if (promptText) chatLtm.autoSaveFromText(promptText);
       const ltmMemories = promptText ? chatLtm.search(promptText, { limit: 4 }) : [];
       const sender = _e && _e.sender;
@@ -1143,12 +1160,12 @@ function registerIpc() {
         },
       });
     } finally {
-      askControllers.delete(requestId);
+      releaseAsk(requestId);
     }
   });
   ipcMain.handle('ai:cancel', (_e, payload) => {
     const id = payload && payload.request_id;
-    const controller = id ? askControllers.get(id) : null;
+    const controller = id && askOwners.get(id) === (_e && _e.sender) ? askControllers.get(id) : null;
     if (controller) controller.abort();
     return { ok: true, canceled: Boolean(controller) };
   });
@@ -1156,7 +1173,7 @@ function registerIpc() {
   // Conversation history: local only, created when the ask view asks for
   // one; the overlay keeps its single-shot behavior.
   ipcMain.handle('chat:list', async () => chatHistory.listConversations(db));
-  ipcMain.handle('chat:messages', async (_e, payload) => chatHistory.getMessages(db, payload && payload.id));
+  ipcMain.handle('chat:messages', async (_e, payload) => chatHistory.readMessages(db, payload));
   ipcMain.handle('chat:new', async () => chatHistory.createConversation(db, { now: localNowIso() }));
   ipcMain.handle('chat:rename', async (_e, payload) =>
     chatHistory.renameConversation(db, payload && payload.id, payload && payload.title));
@@ -1304,18 +1321,18 @@ function registerIpc() {
   ipcMain.handle('calendar:remove', async (_e, payload) => CAL.removeCalendar(db, payload));
 
   ipcMain.handle('overlay:ask', async (_e, payload) => {
-    const sel = await modelSelection();
     const requestId = payload && typeof payload.request_id === 'string' ? `overlay_${payload.request_id}` : `overlay_${Date.now()}`;
-    const controller = new AbortController();
-    askControllers.set(requestId, controller);
+    const controller = claimAsk(requestId, _e && _e.sender);
+    if (!controller) { wakeQueryDone(); return { ok: false, error: 'ask_busy' }; }
     try {
+      const sel = await modelSelection();
       return await P.ask(ctx(), payload, todayIso(), {
         model: sel.chat.model,
         onToken: (t) => overlay.send('overlay:token', t),
         signal: controller.signal,
       });
     } finally {
-      askControllers.delete(requestId);
+      releaseAsk(requestId);
       wakeQueryDone(); // no-op unless a wake detection is holding the session
     }
   });
@@ -1450,8 +1467,8 @@ function registerIpc() {
   ipcMain.handle('screen:windows', async () => listWindows({ desktopCapturer, systemPreferences }));
   ipcMain.handle('screen:ask', async (_e, payload) => {
     const requestId = payload && typeof payload.request_id === 'string' ? `screen_${payload.request_id}` : `screen_${Date.now()}`;
-    const controller = new AbortController();
-    askControllers.set(requestId, controller);
+    const controller = claimAsk(requestId, _e && _e.sender);
+    if (!controller) return { ok: false, error: 'ask_busy' };
     try {
       return await askAboutScreen(ctx(), payload, todayIso(), {
         visionModel: (await modelSelection()).vision.model,
@@ -1460,7 +1477,7 @@ function registerIpc() {
         signal: controller.signal,
       });
     } finally {
-      askControllers.delete(requestId);
+      releaseAsk(requestId);
     }
   });
 

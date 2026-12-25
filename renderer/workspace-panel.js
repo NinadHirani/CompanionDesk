@@ -72,13 +72,19 @@
     input.value = lastIndexQuery;
     const out = el('div');
     out.id = 'ws-index-results';
+    let searchGeneration = 0;
+    input.addEventListener('input', () => { searchGeneration++; clear(out); });
     async function run() {
       const q = input.value.trim();
       if (!q) { say('workspace: enter a search term first'); return; }
       if (!a || typeof a.workspace_indexSearch !== 'function') { say('workspace: index search is not available in this build'); return; }
+      const generation = ++searchGeneration;
       lastIndexQuery = q;
+      clear(out);
+      say('workspace: searching…');
       try {
         const res = await a.workspace_indexSearch({ query: q });
+        if (generation !== searchGeneration || out.isConnected === false) return;
         const s = v && typeof v.shapeIndexResults === 'function' ? v.shapeIndexResults(res) : null;
         clear(out);
         if (!s || !s.ok) { say('workspace: index search refused (' + ((res && res.reason) || 'unknown') + ')'); return; }
@@ -87,7 +93,7 @@
         for (const l of s.lines) out.appendChild(line(l));
         if (s.hidden > 0) out.appendChild(line('and ' + s.hidden + ' more matches not shown'));
         say('workspace: index search done');
-      } catch (e) { say('workspace: unavailable right now'); }
+      } catch (e) { if (generation === searchGeneration && out.isConnected !== false) say('workspace: unavailable right now'); }
     }
     input.addEventListener('keydown', (e) => { if (e && e.key === 'Enter') { e.preventDefault(); run(); } });
     box.appendChild(input);
@@ -235,18 +241,32 @@
       function applyConnFilter() {
         const q = connFilter.q.trim().toLowerCase();
         for (const w of rowWrappers) {
-          const e = w.e || {};
-          const hay = ((e.name || '') + ' ' + (e.id || '') + ' ' + (e.category || '')).toLowerCase();
-          w.rowEl.hidden = (q && hay.indexOf(q) === -1) || (connFilter.cat !== 'all' && e.category !== connFilter.cat);
+          w.rowEl.hidden = Boolean((q && w.hay.indexOf(q) === -1) || (connFilter.cat !== 'all' && w.category !== connFilter.cat));
         }
       }
-      searchInput.addEventListener('input', () => { connFilter.q = searchInput.value; applyConnFilter(); });
-      catSel.addEventListener('change', () => { connFilter.cat = catSel.value; applyConnFilter(); });
+      // Local-only filter: debounce expensive DOM updates, not explicit
+      // sensitive-memory searches or any connector activation.
+      let filterTimer = null;
+      const updateFilter = () => {
+        clearTimeout(filterTimer);
+        connFilter.q = searchInput.value;
+        filterTimer = setTimeout(() => {
+          if (searchInput.isConnected !== false) applyConnFilter();
+        }, 150);
+      };
+      searchInput.addEventListener('input', (e) => { if (!e || !e.isComposing) updateFilter(); });
+      searchInput.addEventListener('compositionend', updateFilter);
+      catSel.addEventListener('change', () => {
+        clearTimeout(filterTimer);
+        connFilter.q = searchInput.value;
+        connFilter.cat = catSel.value;
+        applyConnFilter();
+      });
       for (const e of list) {
         if (!e || typeof e !== 'object') continue;
         const rowEl = el('div');
         connEl.appendChild(rowEl);
-        rowWrappers.push({ rowEl: rowEl, e: e });
+        rowWrappers.push({ rowEl, category: e.category, hay: ((e.name || '') + ' ' + (e.id || '') + ' ' + (e.category || '')).toLowerCase() });
         rowEl.appendChild(line((e.name || e.id) + ' - ' + (e.state || 'discovered') + ' - ' + (e.costNote || '') + ' - ' + (e.limits || '')));
         if (Array.isArray(e.scopes) && e.scopes.length) {
           rowEl.appendChild(line('scopes: ' + e.scopes.map((s) => s.name + ' (' + s.class + ')').join(', ')));

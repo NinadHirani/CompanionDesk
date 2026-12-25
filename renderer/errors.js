@@ -3,6 +3,7 @@
 // One place for user-facing error wording, shared by the dashboard and the overlay.
 (function () {
   const MESSAGES = {
+    ask_busy: 'Another question is currently being answered. Wait for it to finish or cancel it, then try again.',
     window_gone: 'That window was closed. Click Screen and pick again.',
   screen_windows_failed: 'The window list could not be read. Click Screen and try again.',
   voice_status_failed: 'Voice could not be checked. Try again in a moment.',
@@ -158,3 +159,4 @@
 
   window.friendlyError = friendlyError;
 })();
+
