@@ -35,7 +35,8 @@
 
   async function markDone(item) {
     const res = await api.assignment_setDone({ id: item.id, done: true });
-    if (!res.ok) return;
+    if (!res.ok) { if (UI.toast) UI.toast('Could not mark this item done.', true); return; }
+    if (UI.toast) UI.toast('Marked done.');
     showUndo(item);
     await refresh();
   }
@@ -45,7 +46,9 @@
     document.getElementById('undo-text').textContent = `Marked done: ${item.title}`;
     bar.hidden = false;
     document.getElementById('undo-btn').onclick = async () => {
-      await api.assignment_setDone({ id: item.id, done: false });
+      const res = await api.assignment_setDone({ id: item.id, done: false });
+      if (!res.ok) { if (UI.toast) UI.toast('Could not undo this change.', true); return; }
+      if (UI.toast) UI.toast('Change undone.');
       bar.hidden = true;
       await refresh();
     };
@@ -358,6 +361,7 @@
     code.value = '';
     msg.textContent = 'Added.';
     msg.className = 'hint';
+    if (UI.toast) UI.toast('Deadline added.');
     await refresh();
   }
   document.getElementById('course-add-btn').addEventListener('click', addCourse);
@@ -409,7 +413,7 @@
   function applyIdentity(state) {
     const id = state.identity || {};
     const name = id.name || 'CompanionDesk';
-    document.title = name;
+    document.title = document.body.dataset.staging === 'true' ? name + ' — Staging' : name;
     const title = document.getElementById('app-title');
     if (title) title.textContent = name;
     const greet = document.getElementById('ask-greet');
@@ -461,6 +465,7 @@
     exam.checked = false;
     msg.textContent = 'Added.';
     msg.className = 'hint';
+    if (UI.toast) UI.toast('Deadline added.');
     await refresh();
   }
   document.getElementById('dl-add').addEventListener('click', addDeadline);

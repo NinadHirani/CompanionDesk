@@ -11,7 +11,7 @@ mkdir -p web/vendor web/core web/prompts
 # pcm.js, recorder*.js) and stay out of the browser bundle.
 cp renderer/format.js renderer/errors.js renderer/dom.js renderer/app.js \
    renderer/ask.js renderer/about.js renderer/grades.js renderer/onboarding.js \
-   renderer/boot.js renderer/styles.css web/
+   renderer/boot.js renderer/readiness-ui.js renderer/styles.css web/
 cp prompts/syllabus-extract.md web/prompts/
 # Pure logic modules, wrapped dual-mode by scripts/web-wrap.js.
 node scripts/web-wrap.js

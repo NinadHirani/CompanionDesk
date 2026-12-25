@@ -33,7 +33,7 @@ if (!fs.existsSync(BUNDLE_MARKER)) {
 const SCRIPTS = [
   'core/extraction-core.js', 'core/import-errors.js', 'core/ai.js',
   'core/model-selection.js', 'core/chat-history.js', 'core/ollama-setup.js',
-  'core/db.js', 'core/dates.js', 'core/settings.js', 'core/hardware.js',
+  'core/db.js', 'core/dates.js', 'core/settings.js', 'core/diagnostics.js', 'core/hardware.js',
   'core/provider-faults.js', 'core/provider-status.js', 'core/skills.js',
   'core/patterns.js', 'core/grades.js', 'core/gradebook.js', 'core/brief.js',
   'core/services.js', 'core/ics.js', 'core/calendar.js',
@@ -162,4 +162,22 @@ test('the push listener stays outside the gate so boot-time registration works',
   const api = sandbox.window.companiondesk;
   assert.equal(typeof api.on('test:event', () => {}), 'function', 'on returns its unlistener synchronously');
   idb.release();
+});
+
+test('web diagnostics stay local, start off, and clear when disabled', async () => {
+  const { sandbox, idb } = makeContext();
+  const api = sandbox.window.companiondesk;
+  idb.release();
+  await api.diagnostics_report({ error: 'secret@example.test' });
+  assert.equal((await api.diagnostics_read()).count, 0);
+  assert.equal((await api.runtime_status()).flags.diagnostics, false);
+  assert.equal((await api.settings_save({ diagnostics_enabled: true })).ok, true);
+  await api.diagnostics_report({ error: 'secret@example.test' });
+  const recorded = await api.diagnostics_read();
+  assert.equal(recorded.count, 1);
+  assert.equal(recorded.events[0].detail.component, 'renderer');
+  assert.doesNotMatch(JSON.stringify(recorded), /secret@example/);
+  await api.settings_save({ diagnostics_enabled: false });
+  assert.equal((await api.diagnostics_read()).count, 0);
+  assert.equal((await api.runtime_status()).recovery, null);
 });

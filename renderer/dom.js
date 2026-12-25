@@ -42,7 +42,10 @@
     announcer.textContent = `${label} view`;
   }
 
+  let activeView = null;
+  const pendingViews = new Set();
   function show(name) {
+    activeView = name;
     for (const v of views) { const sec = document.getElementById(`view-${v}`); if (sec) sec.hidden = v !== name; }
     for (const b of document.querySelectorAll('#tabs button')) {
       b.classList.toggle('active', b.dataset.view === name);
@@ -73,7 +76,28 @@
     }
   }
   announce(name);
-  if (hooks[name]) hooks[name]();
+  if (shown && typeof shown.querySelectorAll === 'function') {
+    for (const old of shown.querySelectorAll('.panel-load-failure')) old.remove();
+  }
+  const loading = window.UI && typeof window.UI.loadView === 'function' ? window.UI.loadView(name) : null;
+  if (!loading) { if (hooks[name]) hooks[name](); return; }
+  if (pendingViews.has(name)) return;
+  pendingViews.add(name);
+  const message = el('p', 'Loading this section…', 'hint');
+  message.setAttribute('role', 'status');
+  if (shown) shown.appendChild(message);
+  loading.then(() => {
+    pendingViews.delete(name);
+    message.remove();
+    if (activeView === name && hooks[name]) hooks[name]();
+  }, () => {
+    pendingViews.delete(name);
+    if (activeView !== name) { message.remove(); return; }
+    message.textContent = 'Could not load this section. Select the tab again to retry.';
+    if (window.UI.toast) window.UI.toast('Could not load this section.', true);
+    // The pending notice is removed when the tab is selected again.
+    message.classList.add('panel-load-failure');
+  });
   }
 
   window.UI = { api, el, plural, friendlyError: window.friendlyError, show, onShow: (name, fn) => { hooks[name] = fn; } };

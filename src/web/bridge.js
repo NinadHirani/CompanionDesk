@@ -500,10 +500,40 @@
     return { ok: true, settings: CompanionSettings.normalizeSettings(db.allSettings()) };
   }
 
+  // Android/web can observe JavaScript faults while this page is alive. No
+  // native crash handler, filesystem log, or OS process launch is available.
+  let webDiagnostics = null;
+  function getDiagnostics() {
+    if (!webDiagnostics && typeof CompanionDiagnostics !== 'undefined') webDiagnostics = CompanionDiagnostics.created({ maxEvents: 100 });
+    if (webDiagnostics) webDiagnostics.setEnabled(CompanionSettings.featureEnabled(settings_get().settings, 'diagnostics'));
+    return webDiagnostics;
+  }
+  function diagnostics_read() {
+    const d = getDiagnostics();
+    return d ? { ok: true, ...d.state(), events: d.list(), saved: true } : { ok: false, events: [] };
+  }
+  function diagnostics_clear() {
+    const d = getDiagnostics();
+    if (d) d.clear();
+    return diagnostics_read();
+  }
+  let lastRendererFault = null;
+  function diagnostics_report() {
+    const d = getDiagnostics();
+    if (d && d.state().enabled && (lastRendererFault === null || Date.now() - lastRendererFault >= 1000)) {
+      lastRendererFault = Date.now();
+      d.record('error', { component: 'renderer' });
+    }
+    return { ok: true };
+  }
+  function runtime_status() {
+    return { ok: true, staging: false, flags: CompanionSettings.featureStatus(settings_get().settings), recovery: null };
+  }
   function settings_save(payload) {
     const r = CompanionSettings.validatePatch(payload);
     if (!r.ok) return { ok: false, error: 'invalid_settings', details: r.errors };
     for (const [key, value] of Object.entries(r.clean)) db.setSetting(key, value);
+    if (webDiagnostics) getDiagnostics();
     return { ok: true, settings: CompanionSettings.normalizeSettings(db.allSettings()) };
   }
 
@@ -705,7 +735,7 @@
     assignment_setCategory,
     course_add, course_rename, course_remove,
     calendar_import, calendar_upcoming, calendar_remove,
-    health_check,
+    health_check, runtime_status, diagnostics_read, diagnostics_clear, diagnostics_report,
     onboarding_get: desktopOnly, onboarding_answer: desktopOnly, onboarding_complete: desktopOnly,
     memory_list: desktopOnly, memory_add: desktopOnly, memory_forget: desktopOnly,
     memory_suggest: desktopOnly, memory_decide: desktopOnly,

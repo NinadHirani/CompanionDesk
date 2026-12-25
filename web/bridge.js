@@ -314,6 +314,7 @@
   const askControllers = new Map();
   async function ai_ask(payload) {
     await readyPromise;
+    if (askControllers.size !== 0) return { ok: false, error: 'ask_busy' };
     const prompt = payload && typeof payload.prompt === 'string' ? payload.prompt.trim() : '';
     if (!prompt) return { ok: false, error: 'empty_prompt' };
     const conversationId = payload && Number.isInteger(payload.conversation_id) ? payload.conversation_id : null;
@@ -333,6 +334,7 @@
       }
     }
     const requestId = payload && typeof payload.request_id === 'string' ? payload.request_id : `web_${Date.now()}`;
+    if (requestId.length > 160) return { ok: false, error: 'bad_request' };
     const controller = new AbortController();
     askControllers.set(requestId, controller);
     try {
@@ -347,7 +349,7 @@
       // (the routed path sends history to the local model only).
       let history;
       if (conversationId) {
-        const got = CompanionChatHistory.getMessages(db, conversationId);
+        const got = CompanionChatHistory.getMessagesPage(db, conversationId, { pageSize: CompanionChatHistory.MAX_CONTEXT_TURNS });
         if (got.ok) history = CompanionChatHistory.contextTurns(got.messages);
         else return { ok: false, error: 'not_found' };
       }
@@ -411,7 +413,7 @@
   // database the web build persists in IndexedDB).
   function chat_new() { return CompanionChatHistory.createConversation(db, { now: localNowIso() }); }
   function chat_list() { return CompanionChatHistory.listConversations(db); }
-  function chat_messages(payload) { return CompanionChatHistory.getMessages(db, payload && payload.id); }
+  function chat_messages(payload) { return CompanionChatHistory.readMessages(db, payload); }
   function chat_rename(payload) { return CompanionChatHistory.renameConversation(db, payload && payload.id, payload && payload.title); }
   function chat_delete(payload) { return CompanionChatHistory.deleteConversation(db, payload && payload.id); }
 
@@ -498,10 +500,40 @@
     return { ok: true, settings: CompanionSettings.normalizeSettings(db.allSettings()) };
   }
 
+  // Android/web can observe JavaScript faults while this page is alive. No
+  // native crash handler, filesystem log, or OS process launch is available.
+  let webDiagnostics = null;
+  function getDiagnostics() {
+    if (!webDiagnostics && typeof CompanionDiagnostics !== 'undefined') webDiagnostics = CompanionDiagnostics.created({ maxEvents: 100 });
+    if (webDiagnostics) webDiagnostics.setEnabled(CompanionSettings.featureEnabled(settings_get().settings, 'diagnostics'));
+    return webDiagnostics;
+  }
+  function diagnostics_read() {
+    const d = getDiagnostics();
+    return d ? { ok: true, ...d.state(), events: d.list(), saved: true } : { ok: false, events: [] };
+  }
+  function diagnostics_clear() {
+    const d = getDiagnostics();
+    if (d) d.clear();
+    return diagnostics_read();
+  }
+  let lastRendererFault = null;
+  function diagnostics_report() {
+    const d = getDiagnostics();
+    if (d && d.state().enabled && (lastRendererFault === null || Date.now() - lastRendererFault >= 1000)) {
+      lastRendererFault = Date.now();
+      d.record('error', { component: 'renderer' });
+    }
+    return { ok: true };
+  }
+  function runtime_status() {
+    return { ok: true, staging: false, flags: CompanionSettings.featureStatus(settings_get().settings), recovery: null };
+  }
   function settings_save(payload) {
     const r = CompanionSettings.validatePatch(payload);
     if (!r.ok) return { ok: false, error: 'invalid_settings', details: r.errors };
     for (const [key, value] of Object.entries(r.clean)) db.setSetting(key, value);
+    if (webDiagnostics) getDiagnostics();
     return { ok: true, settings: CompanionSettings.normalizeSettings(db.allSettings()) };
   }
 
@@ -703,7 +735,7 @@
     assignment_setCategory,
     course_add, course_rename, course_remove,
     calendar_import, calendar_upcoming, calendar_remove,
-    health_check,
+    health_check, runtime_status, diagnostics_read, diagnostics_clear, diagnostics_report,
     onboarding_get: desktopOnly, onboarding_answer: desktopOnly, onboarding_complete: desktopOnly,
     memory_list: desktopOnly, memory_add: desktopOnly, memory_forget: desktopOnly,
     memory_suggest: desktopOnly, memory_decide: desktopOnly,

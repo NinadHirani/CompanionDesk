@@ -20,6 +20,7 @@
 //     the microphone immediately; the cooldown after a fired query is
 //     caller-enforced (no timers of its own).
 const ww = require('./wake-word');
+const { featureEnabled } = require('./settings');
 
 function createWakeEngine(deps = {}) {
   const {
@@ -76,7 +77,7 @@ function createWakeEngine(deps = {}) {
     const st = session.state();
     return {
       ok: true,
-      enabled: settings.wake_enabled === true,
+      enabled: featureEnabled(settings, 'wakeWord'),
       threshold: st.threshold,
       phrase: p.ok ? p.phrase : null,
       modelId: p.ok ? p.modelId : null,
@@ -99,7 +100,7 @@ function createWakeEngine(deps = {}) {
     const p = phrase();
     const m = modelState();
     const r = session.start({ userInitiated }, {
-      enabled: settings.wake_enabled === true,
+      enabled: featureEnabled(settings, 'wakeWord'),
       phraseOk: p.ok,
       modelReady: m.ready,
       modelReason: m.ready ? undefined : m.reason,

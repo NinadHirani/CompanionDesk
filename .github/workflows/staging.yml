@@ -1,0 +1,56 @@
+name: Isolated staging build
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  staging:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm ci
+      - run: npm test
+      - run: npm run build:web
+      - run: npm run smoke -- --staging
+      - name: Package isolated unsigned app (no release publishing)
+        run: npx --no-install electron-builder --mac dmg --arm64 --publish never --config.productName="CompanionDesk Staging" --config.appId=app.companiondesk.staging --config.extraMetadata.companiondeskStaging=true --config.dmg.artifactName='CompanionDesk-Staging-${version}-${arch}.dmg'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: companiondesk-staging-mac
+          path: dist/*.dmg
+          if-no-files-found: error
+          retention-days: 7
+  android-staging:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: npm
+      - run: npm ci
+      - run: npm run build:web
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: npx --no-install cap sync android
+      - name: Build separately installable staging APK
+        run: cd android && ./gradlew assembleStaging --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: companiondesk-staging-android
+          path: android/app/build/outputs/apk/staging/app-staging.apk
+          if-no-files-found: error
+          retention-days: 7

@@ -15,6 +15,7 @@ const path = require('path');
 const MODULES = [
   { src: 'src/dates.js', global: 'CompanionDates', requires: {} },
   { src: 'src/settings.js', global: 'CompanionSettings', requires: {} },
+  { src: 'src/diagnostics.js', global: 'CompanionDiagnostics', requires: {} },
   { src: 'src/skills.js', global: 'CompanionSkills', requires: {} },
   { src: 'src/character.js', global: 'CompanionCharacter', requires: {} },
   { src: 'src/patterns.js', global: 'CompanionPatterns', requires: {} },

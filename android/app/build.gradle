@@ -17,6 +17,18 @@ android {
         }
     }
     buildTypes {
+        // Side-by-side staging app: Android assigns a separate application
+        // sandbox. Do not change production debug or release applicationIds.
+        staging {
+            initWith debug
+            applicationIdSuffix ".staging"
+            versionNameSuffix "-staging"
+            matchingFallbacks = ['debug']
+            resValue "string", "app_name", "CompanionDesk Staging"
+            resValue "string", "title_activity_main", "CompanionDesk Staging"
+            resValue "string", "package_name", "app.companiondesk.assistant.staging"
+            resValue "string", "custom_url_scheme", "app.companiondesk.assistant.staging"
+        }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'

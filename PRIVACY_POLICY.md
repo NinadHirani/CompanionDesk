@@ -1,6 +1,6 @@
 # CompanionDesk Privacy Policy (draft)
 
-Last updated: October 24, 2026.
+Last updated: December 25, 2026.
 
 CompanionDesk is a local-first personal AI companion.
 
@@ -32,6 +32,14 @@ CompanionDesk is a local-first personal AI companion.
 - **Activity log.** When you mark an item done, the app records which item
   and when, on your device only, to work out how early you usually finish.
   You can turn this off or clear it in the app at any time.
+- **Optional local diagnostics.** Off by default. If you enable them, the
+  desktop app keeps at most 100 records containing a fixed event category,
+  component identifier, and timestamp in your local app profile. No message,
+  stack trace, prompt, file, token, or personal content is included. On the
+  web/Android shell, these records stay in the current page's memory. Inspect,
+  copy, or clear the records yourself; disabling diagnostics clears them.
+  Nothing is automatically uploaded. Optional Ollama recovery checks the
+  local runtime only and can request a launch of an installed macOS app.
 - **AI processing you control.** By default the app asks a local model running
   on your own machine (Ollama), which sends nothing anywhere. If you add your
   own Google Gemini API key as an opt-in fallback, nothing is sent to Google

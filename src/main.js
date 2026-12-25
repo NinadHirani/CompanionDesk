@@ -34,6 +34,7 @@ const { humanizeImportError } = require('./import-errors');
 const { getBrief, setDone, editDeadline, addCourse, renameCourse, removeCourse, reclassifyAssignment } = require('./services');
 const P = require('./personal');
 const Settings = require('./settings');
+const { createRuntimeDiagnostics, createRecoveryMonitor, canRecoverOllama, stagingProfile } = require('./runtime-readiness');
 const G = require('./gradebook');
 const CAL = require('./calendar');
 const fs = require('fs');
@@ -253,6 +254,28 @@ const { createAgentRuntime, createAgentStack } = require('./agent-runtime');
 const { createAgentPersistence } = require('./agent-persistence');
 
 const SMOKE = process.argv.includes('--smoke');
+const STAGING = process.argv.includes('--staging') || String(require('../package.json').companiondeskStaging) === 'true';
+if (STAGING) {
+  const isolated = stagingProfile(app.getPath('appData'));
+  fs.mkdirSync(isolated, { recursive: true, mode: 0o700 });
+  app.setPath('userData', isolated);
+}
+let runtimeDiagnostics = null;
+let runtimeRecovery = null;
+function noteRuntime(kind, component) {
+  if (runtimeDiagnostics) runtimeDiagnostics.record(kind, component);
+}
+function syncRuntimeFlags(settings) {
+  if (runtimeDiagnostics) runtimeDiagnostics.setEnabled(Settings.featureEnabled(settings, 'diagnostics'));
+  if (runtimeRecovery) runtimeRecovery.setEnabled(!SMOKE && !STAGING && Settings.featureEnabled(settings, 'ollamaRecovery'));
+}
+process.on('uncaughtExceptionMonitor', () => noteRuntime('crash', 'main'));
+app.on('render-process-gone', (_event, _contents, details) => {
+  if (details && details.reason !== 'clean-exit') noteRuntime('crash', 'renderer');
+});
+app.on('child-process-gone', (_event, details) => {
+  if (details && details.reason !== 'clean-exit') noteRuntime('crash', 'child-process');
+});
 
 let db = null;
 let ai = null;
@@ -530,6 +553,30 @@ async function modelSelection() {
 async function init() {
   const dataDir = path.join(app.getPath('userData'), 'data');
   db = await LocalDb.open({ file: path.join(dataDir, 'companiondesk.db') });
+  runtimeDiagnostics = createRuntimeDiagnostics({
+    file: path.join(app.getPath('userData'), 'local-diagnostics.json'),
+    enabled: Settings.featureEnabled(P.getSettings(db), 'diagnostics'),
+  });
+  noteRuntime('startup', 'startup');
+  runtimeRecovery = createRecoveryMonitor({
+    supported: () => canRecoverOllama({
+      platform: process.platform,
+      url: OllamaSetup.defaultOllamaUrl(),
+      installed: fs.existsSync('/Applications/Ollama.app'),
+    }),
+    probe: async () => {
+      const res = await fetch('http://127.0.0.1:11434/api/version', {
+        signal: AbortSignal.timeout(1500), redirect: 'error',
+      });
+      return res.ok;
+    },
+    start: () => new Promise((resolve, reject) => {
+      require('node:child_process').execFile('/usr/bin/open', ['-a', '/Applications/Ollama.app'],
+        { timeout: 5000 }, (err) => err ? reject(err) : resolve());
+    }),
+    onFault: () => noteRuntime('error', 'ollama'),
+  });
+  syncRuntimeFlags(P.getSettings(db));
   hardwareRaw = Hardware.detectNodeHardware(os);
   // The optional Gemini key lives in the OS credential vault, decrypted in
   // this process only when a cloud call needs it. Without a saved key the
@@ -558,7 +605,7 @@ async function init() {
   });
   // Cloud fallback is double-gated: the saved key AND the explicit
   // cloud_enabled setting (default false). A key alone arms nothing.
-  ai = createAi({ geminiKey: () => secureStore.readKey(), cloudEnabled: P.getSettings(db).cloud_enabled === true });
+  ai = createAi({ geminiKey: () => secureStore.readKey(), cloudEnabled: Settings.featureEnabled(P.getSettings(db), 'cloudFallback') });
   // M6 slice 4: wake word engine. Every gate is checked against the real
   // filesystem and settings, never assumed: the trained model must exist
   // for the EXACT phrase built from the current companion name, and the
@@ -910,7 +957,7 @@ async function init() {
         chat: sel.chat,
         vision: sel.vision,
         secureStore: secureStore.status(),
-        cloudEnabled: P.getSettings(db).cloud_enabled === true,
+        cloudEnabled: Settings.featureEnabled(P.getSettings(db), 'cloudFallback'),
         ollamaFault: sel.fault || null,
         caps: sel.caps,
         capsFaults: sel.capsFaults || null,
@@ -945,7 +992,7 @@ function createWindow() {
   win = new BrowserWindow({
     width: 1100,
     height: 760,
-    title: 'CompanionDesk',
+    title: STAGING ? 'CompanionDesk Staging' : 'CompanionDesk',
     icon: path.join(__dirname, '..', 'build', 'icon.png'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -983,7 +1030,7 @@ function registerUpdates() {
       openExternal: (url) => require('electron').shell.openExternal(url),
       platform: process.platform,
       appVersion: app.getVersion(),
-      isPackaged: app.isPackaged,
+      isPackaged: app.isPackaged && !STAGING,
       macSigning: policy.macSigningFromBuildConfig(identity),
     });
   } catch (err) {
@@ -1007,7 +1054,7 @@ function proactiveQuietHours(s) {
 }
 
 function proactiveScopeAllowed(s, scope) {
-  if (s.proactive_enabled !== true) return false;
+  if (!Settings.featureEnabled(s, 'proactive')) return false;
   return scope === 'reminder' ? s.proactive_scope_reminder === true : s.proactive_scope_deadline === true;
 }
 
@@ -1232,7 +1279,7 @@ function registerIpc() {
         chat: sel.chat,
         vision: sel.vision,
         secureStore: secureStore.status(),
-        cloudEnabled: P.getSettings(db).cloud_enabled === true,
+        cloudEnabled: Settings.featureEnabled(P.getSettings(db), 'cloudFallback'),
         ollamaFault: sel.fault || null,
         caps: sel.caps,
         capsFaults: sel.capsFaults || null,
@@ -1243,6 +1290,7 @@ function registerIpc() {
     const res = await P.saveSettings(db, payload);
     // M8 customization: a float-toggle change applies to the open companion
     // window immediately, no restart needed.
+    if (res && res.ok) syncRuntimeFlags(res.settings);
     if (res && res.ok && overlay) overlay.setAlwaysOnTop(res.settings.companion_always_on_top !== false);
     return res;
   });
@@ -1350,12 +1398,12 @@ function registerIpc() {
 
   ipcMain.handle('voice:status', async () => {
     const s = voice.status({ modelsDir: modelsDir(), preferredModel: db.getSetting('voice_model', 'small.en') });
-    return { ...s, enabled: db.getSetting('voice_enabled', false) === true,
+    return { ...s, enabled: Settings.featureEnabled(P.getSettings(db), 'voiceInput'),
       // M6 slice 3: spoken answers have their own gate, off by default.
-      outputEnabled: db.getSetting('voice_output_enabled', false) === true };
+      outputEnabled: Settings.featureEnabled(P.getSettings(db), 'voiceOutput') };
   });
   ipcMain.handle('voice:transcribe', async (_e, payload) => {
-    if (!db.getSetting('voice_enabled', false)) return { ok: false, error: 'voice_disabled' };
+    if (!Settings.featureEnabled(P.getSettings(db), 'voiceInput')) return { ok: false, error: 'voice_disabled' };
     // M6 slice 2: the transcription language now follows the existing
     // `language` setting (mapped through the verified whisper.cpp table);
     // WHISPER_LANG stays the explicit, validated override.
@@ -1499,6 +1547,17 @@ function registerIpc() {
       visionModel: (await modelSelection()).vision.model, systemPreferences,
       hotkey: savedHotkey(), hotkeyRegistered: overlay.getHotkey() !== null, platform: process.platform,
     }));
+  ipcMain.handle('runtime:status', async () => ({
+    ok: true, staging: STAGING, flags: Settings.featureStatus(P.getSettings(db)),
+    recovery: runtimeRecovery ? runtimeRecovery.status() : null,
+  }));
+  ipcMain.handle('diagnostics:read', async () => runtimeDiagnostics.read());
+  ipcMain.handle('diagnostics:clear', async () => runtimeDiagnostics.clear());
+  ipcMain.handle('diagnostics:report', async () => {
+    // No renderer-supplied data is accepted, not even exception text.
+    noteRuntime('error', 'renderer');
+    return { ok: true };
+  });
   ipcMain.handle('app:docs', async () => readDocs(path.join(__dirname, '..')));
 
   ipcMain.handle('deadline:remove', async (_e, payload) => P.removeDeadline(ctx(), payload));
@@ -1784,9 +1843,9 @@ app.whenReady().then(async () => {
         try {
           const { spawn } = require('node:child_process');
           if (process.platform === 'darwin' && fs.existsSync('/Applications/Ollama.app')) {
-            spawn('open', ['-a', 'Ollama'], { detached: true, stdio: 'ignore' }).unref();
+            { const child = spawn('/usr/bin/open', ['-a', '/Applications/Ollama.app'], { detached: true, stdio: 'ignore' }); child.on('error', () => noteRuntime('error', 'ollama')); child.unref(); }
           } else {
-            spawn('ollama', ['serve'], { detached: true, stdio: 'ignore' }).unref();
+            { const child = spawn('ollama', ['serve'], { detached: true, stdio: 'ignore' }); child.on('error', () => noteRuntime('error', 'ollama')); child.unref(); }
           }
         } catch (_) { /* fall through to readiness wait */ }
         const up = await waitForOllama(5000);
@@ -2123,6 +2182,7 @@ app.on('activate', () => {
 });
 
 app.on('before-quit', () => {
+  if (runtimeRecovery) runtimeRecovery.stop();
   // The agent state store converges and closes first: an acknowledged
   // transition is already durable (each append flushes), so this final save
   // only converges desk state. A blocked runtime saves nothing. The result
@@ -2136,7 +2196,8 @@ app.on('before-quit', () => {
     try {
       db.flush();
     } catch (err) {
-      console.error('[store] flush failed (' + String((err && err.code) || (err && err.message) || 'unknown') + ')');
+      noteRuntime('error', 'storage');
+      console.error('[store] flush failed');
     }
   }
 });

@@ -42,11 +42,13 @@ test('renderer/index.html carries the workspace tab, section, elements and scrip
   for (const id of ['ws-view', 'ws-refresh', 'ws-status', 'ws-rows', 'ws-connectors']) {
     assert.ok(html.includes('id="' + id + '"'), 'element: ' + id);
   }
-  assert.ok(html.includes('src="../src/workspace-views.js"'), 'shaper script');
-  assert.ok(html.includes('src="workspace-panel.js"'), 'panel script');
-  const panelIdx = html.indexOf('src="workspace-panel.js"');
+  assert.ok(!html.includes('<script src="../src/workspace-views.js"'), 'shaper not eagerly loaded');
+  assert.ok(!html.includes('<script src="workspace-panel.js"'), 'panel not eagerly loaded');
+  const loader = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'readiness-ui.js'), 'utf8');
+  assert.match(loader, /workspace: Object\.freeze\(\['\.\.\/src\/workspace-views\.js', 'workspace-panel\.js'\]\)/, 'fixed lazy dependency order');
+  const loaderIdx = html.indexOf('src="readiness-ui.js"');
   const bootIdx = html.indexOf('src="boot.js"');
-  assert.ok(panelIdx !== -1 && bootIdx !== -1 && panelIdx < bootIdx, 'panel loads before boot');
+  assert.ok(loaderIdx !== -1 && bootIdx !== -1 && loaderIdx < bootIdx, 'loader available before boot');
 });
 
 test('the shared view switcher knows the workspace view and survives a missing section', () => {
