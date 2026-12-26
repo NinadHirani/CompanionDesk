@@ -53,6 +53,13 @@ jobs:
         if: runner.os == 'Linux'
         run: xvfb-run -a npm run smoke -- --no-sandbox --disable-gpu
 
+      # Real Chromium layout checks of the inert desktop, web and overlay
+      # shells. Existing Electron dependency; no data or network access.
+      - name: UI polish layout smoke (Linux)
+        timeout-minutes: 3
+        if: runner.os == 'Linux'
+        run: xvfb-run -a ./node_modules/.bin/electron scripts/ui-polish-smoke.js --no-sandbox --disable-gpu
+
   package:
     name: Package check (macOS, unsigned)
     runs-on: macos-latest

@@ -40,10 +40,11 @@ test('styles ship the chat bubbles and the small-screen layout', () => {
   const css = read('renderer/styles.css');
   assert.ok(css.includes('.qa .q') && css.includes('align-self: flex-end'), 'question bubble on the right');
   assert.ok(css.includes('.qa .who'), 'companion name label style');
-  assert.ok(css.includes('@media (max-width: 640px)'), 'responsive block exists');
-  const media = css.slice(css.indexOf('@media (max-width: 640px)'));
-  assert.ok(media.includes('.tabs') && media.includes('overflow-x: auto'), 'tabs scroll on phones');
-  assert.ok(media.includes('#ask-conv-bar'), 'conversation bar wraps on phones');
+  assert.ok(css.includes('@media (max-width: 600px)'), 'responsive phone block exists');
+  const media = css.slice(css.indexOf('@media (max-width: 600px)'));
+  assert.match(media, /\.tabs\s*\{[^}]*grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/, 'desktop tabs wrap on phones');
+  assert.match(media, /\.tabs\.web-tabs\s*\{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/, 'web tabs wrap on phones');
+  assert.match(css, /#ask-conv-bar\s*\{[^}]*flex-wrap: wrap/, 'conversation bar wraps on phones');
 });
 
 test('the thinking indicator and the Ask heading carry the companion name', () => {
@@ -228,7 +229,7 @@ test('the AI status chip is a real button, keyboard-reachable', () => {
     assert.ok(!html.includes('<span id="ai-status"'), copy + ' no longer ships the click-only span');
   }
   // styles.css is a build output in web/ (regenerated before CI's smoke step), so only the renderer copy is asserted here
-  assert.ok(read('renderer/styles.css').includes('button.status { border: 0; }'), 'renderer/styles.css keeps the chip look borderless');
+  assert.match(read('renderer/styles.css'), /button\.status\s*\{[^}]*border-color: var\(--control-line\)/, 'the status chip has a contrast-compliant control boundary');
 });
 
 test('the section tabs announce the open section with aria-current', () => {
@@ -386,8 +387,8 @@ test('a long unbroken thread title or status note wraps instead of pushing the p
   const s = read('renderer/styles.css');
   assert.ok(s.includes('.ask-sub { color: var(--muted); font-size: 12px; margin: 4px 0 0; overflow-wrap: anywhere; }'), 'the thread title line wraps long runs');
   assert.ok(s.includes('#ask-conv-bar select { flex: 1 1 12rem; min-width: 0; text-overflow: ellipsis; }'), 'the conversation picker shrinks and truncates instead of sizing to its longest title');
-  assert.ok(s.includes('.hint { color: var(--muted); font-size: 12px; margin: 6px 0; overflow-wrap: anywhere; }'), 'status hints wrap long runs');
-  for (const rule of ['.error { color: var(--bad); overflow-wrap: anywhere; }',
+  assert.ok(s.includes('.hint { color: var(--muted); font-size: 13px; margin: 6px 0; overflow-wrap: anywhere; }'), 'status hints wrap long runs');
+  for (const rule of ['.error { color: var(--bad); overflow-wrap: anywhere; font-weight: 500; }',
     '.hint.error { color: var(--bad); overflow-wrap: anywhere; }',
     '.ov-answer.error { color: var(--bad); overflow-wrap: anywhere; }']) {
     assert.ok(s.includes(rule), `error rule wraps long runs: ${rule}`);

@@ -65,9 +65,8 @@
   75% { transform: translateY(-1%) rotate(2deg); }
 }
 
-/* Paused: dimmed and still. */
+/* Paused: dim the SVG group as a whole, but keep activity text readable. */
 .cd-state-paused .cd-body { opacity: 0.45; animation: none; }
-.cd-state-paused .cd-activity { opacity: 0.6; }
 
 /* Awaiting approval: a clear attention pulse on the ring. */
 .cd-state-awaiting_approval .cd-ring { opacity: 1; animation: cd-attention calc(var(--cd-tempo) / 2) ease-in-out infinite; }
@@ -86,10 +85,11 @@
 
 /* The activity line: always readable, never in the way. */
 .cd-activity {
-  max-width: var(--cd-px);
+  max-width: min(100%, 24rem);
   min-height: 1em;
-  font: 12px/1.35 system-ui, sans-serif;
-  color: var(--cd-accent);
+  font: 13px/1.4 system-ui, sans-serif;
+  color: var(--muted);
+  overflow-wrap: anywhere;
   text-align: center;
   opacity: 0;
   transition: opacity 0.25s ease;

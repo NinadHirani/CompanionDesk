@@ -62,7 +62,7 @@
     let toastTimer;
     UI.toast = (message, error = false) => {
       clearTimeout(toastTimer);
-      live.textContent = String(message).slice(0, 180);
+      live.textContent = (error ? 'Error: ' : '') + String(message).slice(0, error ? 173 : 180);
       live.className = 'app-toast' + (error ? ' app-toast-error' : '');
       live.hidden = false;
       toastTimer = setTimeout(() => { live.hidden = true; live.textContent = ''; }, 5000);

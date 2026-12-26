@@ -15,7 +15,7 @@ const path = require('node:path');
 
 test('the web/mobile page carries a viewport meta', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'web', 'index.html'), 'utf8');
-  assert.match(html, /<meta name="viewport" content="width=device-width, initial-scale=1"/, 'viewport meta present');
+  assert.match(html, /<meta name="viewport" content="width=device-width, initial-scale=1(?:, viewport-fit=cover)?"/, 'viewport meta present');
 });
 
 test('refusal codes from the newly landed surfaces have friendly wording', () => {

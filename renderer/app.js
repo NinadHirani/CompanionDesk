@@ -21,7 +21,7 @@
       chip.textContent = ai.modelLoaded
         ? `Local model ready: ${ai.model}`
         : `Ollama is running, ${ai.model} is not pulled yet`;
-      chip.className = 'status ok';
+      chip.className = ai.modelLoaded ? 'status ok' : 'status warn';
     } else {
       chip.textContent = 'Ollama not detected. Everything except AI answers still works.';
       chip.className = 'status warn';
@@ -423,8 +423,12 @@
     if (tab) {
       const label = name === 'CompanionDesk' ? 'Ask' : name;
       const svg = tab.querySelector('svg');
-      if (svg) tab.replaceChildren(svg, document.createTextNode(label));
-      else tab.textContent = label;
+      // Keep long custom companion names from stretching the nav. The
+      // text remains the full accessible name; only its visual box truncates.
+      const text = el('span', label, 'tab-label');
+      tab.title = label;
+      if (svg) tab.replaceChildren(svg, text);
+      else tab.replaceChildren(text);
     }
     const heading = document.getElementById('ask-heading');
     if (heading) heading.textContent = name === 'CompanionDesk' ? 'Ask' : name;
