@@ -117,19 +117,22 @@ const cases = [
 
 module.exports = { fixture, checkLayout, cases };
 
-if (require.main === module) {
+// Electron loads its entrypoint through a bootstrap module, so do not depend
+// on Node's require.main identity for starting the smoke.
+if (process.versions.electron && process.type === 'browser') {
   const { app, BrowserWindow, nativeTheme } = require('electron');
   const os = require('node:os');
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'companiondesk-ui-smoke-'));
   app.setPath('userData', profile);
-  app.on('quit', () => fs.rmSync(profile, { recursive: true, force: true }));
+  app.on('quit', () => { try { fs.rmSync(profile, { recursive: true, force: true }); } catch (_) { /* temporary OS profile */ } });
+  const watchdog = setTimeout(() => { console.error('UI layout smoke timed out'); app.exit(1); }, 90_000);
   app.whenReady().then(async () => {
     for (const theme of ['light', 'dark']) {
       nativeTheme.themeSource = theme;
       for (const [shell, width, height] of cases) {
         const win = new BrowserWindow({
           width, height, useContentSize: true, show: false,
-          webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
+          webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false },
         });
         try {
           await win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(fixture(shell)));
@@ -139,7 +142,8 @@ if (require.main === module) {
         } finally { win.destroy(); }
       }
     }
+    clearTimeout(watchdog);
     app.exit(0);
-  }).catch(err => { console.error(err); app.exit(1); });
+  }).catch(err => { clearTimeout(watchdog); console.error(err); app.exit(1); });
   app.on('window-all-closed', () => {});
 }
