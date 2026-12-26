@@ -214,7 +214,8 @@ test('settings save omits blank wake_threshold instead of sending 0 and surfaces
 test('applyIdentity preserves the Ask tab SVG icon', () => {
   const src = fs.readFileSync(APP, 'utf8');
   assert.ok(src.includes("tab.querySelector('svg')"), 'applyIdentity queries existing svg icon');
-  assert.ok(src.includes('tab.replaceChildren(svg, document.createTextNode(label))'), 'svg icon is preserved alongside label');
+  assert.ok(src.includes('tab.replaceChildren(svg, text)'), 'svg icon is preserved alongside label');
+  assert.ok(src.includes("el('span', label, 'tab-label')"), 'custom name has its own bounded visual box');
 });
 
 test('dom.js includes operator in views list', () => {

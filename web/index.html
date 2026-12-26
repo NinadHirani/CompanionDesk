@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <!-- Web build: same lockdown as the desktop window, plus localhost so the browser can reach the local Ollama API, and 'wasm-unsafe-eval' for sql.js. -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self' http://127.0.0.1:11434 http://localhost:11434" />
   <title>CompanionDesk</title>
@@ -12,8 +12,8 @@
   <header class="topbar">
     <h1 id="app-title">CompanionDesk</h1>
     <p id="staging-profile" class="hint" hidden>Staging — isolated test profile</p>
-    <nav class="tabs" id="tabs" aria-label="Sections">
-      <button data-view="today" class="active">Today</button>
+    <nav class="tabs web-tabs" id="tabs" aria-label="Sections">
+      <button data-view="today" class="active" aria-current="true">Today</button>
       <button data-view="ask">Ask</button>
       <button data-view="grades">Grades</button>
       <button data-view="about">About me</button>
