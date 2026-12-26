@@ -87,8 +87,9 @@ function checkLayout() {
     }
   }
   nav.hidden = false;
-  tabs[0].focus({preventScroll: true});
-  check(getComputedStyle(tabs[0]).outlineStyle !== 'none', 'keyboard/programmatic focus ring missing');
+  // Keyboard focus is exercised by the Electron runner after this layout
+  // scan. A hidden BrowserWindow without focus emulation cannot reliably
+  // activate Chromium's :focus-visible heuristic with element.focus().
   // Representative long read-only approval payload and action labels.
   const dialog = document.createElement('div');
   dialog.className = 'cd-approval-overlay';
@@ -127,6 +128,7 @@ if (process.versions.electron && process.type === 'browser') {
   app.on('quit', () => { try { fs.rmSync(profile, { recursive: true, force: true }); } catch (_) { /* temporary OS profile */ } });
   const watchdog = setTimeout(() => { console.error('UI layout smoke timed out'); app.exit(1); }, 90_000);
   app.whenReady().then(async () => {
+    const allFailures = [];
     for (const theme of ['light', 'dark']) {
       nativeTheme.themeSource = theme;
       for (const [shell, width, height] of cases) {
@@ -137,13 +139,35 @@ if (process.versions.electron && process.type === 'browser') {
         try {
           await win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(fixture(shell)));
           const failures = await win.webContents.executeJavaScript('(' + checkLayout.toString() + ')()');
-          if (failures.length) throw new Error(theme + ' ' + shell + ' ' + width + 'x' + height + ': ' + failures.join('; '));
-          console.log('ui-polish-ok', theme, shell, width, height);
+          // Emulate a focused page and dispatch a real Tab key to Chromium.
+          // This exercises :focus-visible without a physical window manager.
+          const cdp = win.webContents.debugger;
+          cdp.attach('1.3');
+          try {
+            await cdp.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
+            await win.webContents.executeJavaScript('document.activeElement.blur()');
+            await cdp.sendCommand('Input.dispatchKeyEvent', {
+              type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, nativeVirtualKeyCode: 9,
+            });
+            await cdp.sendCommand('Input.dispatchKeyEvent', {
+              type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, nativeVirtualKeyCode: 9,
+            });
+            const focus = await win.webContents.executeJavaScript(
+              '({ tag: document.activeElement.tagName, visible: document.activeElement.matches(":focus-visible"), outline: getComputedStyle(document.activeElement).outlineStyle })');
+            if (focus.tag === 'BODY' || !focus.visible || focus.outline === 'none') {
+              failures.push('keyboard focus ring missing: ' + JSON.stringify(focus));
+            }
+          } finally { cdp.detach(); }
+          const label = theme + ' ' + shell + ' ' + width + 'x' + height;
+          if (failures.length) {
+            allFailures.push(label + ': ' + failures.join('; '));
+            console.error('ui-polish-fail', allFailures[allFailures.length - 1]);
+          } else console.log('ui-polish-ok', label);
         } finally { win.destroy(); }
       }
     }
     clearTimeout(watchdog);
-    app.exit(0);
+    app.exit(allFailures.length ? 1 : 0);
   }).catch(err => { clearTimeout(watchdog); console.error(err); app.exit(1); });
   app.on('window-all-closed', () => {});
 }
