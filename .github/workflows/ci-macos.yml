@@ -5,7 +5,7 @@ name: CI (macOS + Linux)
 
 on:
   push:
-    branches: [main]
+    branches: [main, unknown-developer/companiondesk-mac-beta]
   pull_request:
   workflow_dispatch:
 
