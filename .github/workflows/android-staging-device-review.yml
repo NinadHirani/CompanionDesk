@@ -1,0 +1,52 @@
+name: Android staging device review (no release)
+on:
+  push:
+    branches: [unknown-developer/companiondesk-mac-beta]
+    paths:
+      - '.github/workflows/android-staging-device-review.yml'
+      - 'scripts/android-staging-smoke.py'
+      - 'android/**'
+      - 'renderer/**'
+      - 'web/**'
+      - 'src/**'
+      - 'package-lock.json'
+permissions:
+  contents: read
+concurrency:
+  group: companiondesk-android-device-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  android-review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: npm ci
+      - run: npm run build:web
+      - run: npx --no-install cap sync android
+      - name: Build isolated staging app
+        run: cd android && ./gradlew assembleStaging --no-daemon
+      - name: Enable KVM only on disposable CI runner
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Android emulator offline first-run and relaunch
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: default
+          arch: x86_64
+          profile: pixel_7
+          disable-animations: true
+          script: python3 scripts/android-staging-smoke.py android/app/build/outputs/apk/staging/app-staging.apk
