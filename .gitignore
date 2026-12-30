@@ -35,3 +35,7 @@ dist/
 __pycache__/
 
 helpers/macos/companion-helper
+
+# Copied from renderer/brand-icon.png by scripts/build-web.sh
+web/brand-icon.png
+web/branding.css

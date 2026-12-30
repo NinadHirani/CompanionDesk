@@ -1,0 +1,18 @@
+/* Product identity: decorative CSS keeps the dynamic companion name and
+   screen-reader heading untouched. The same asset ships to desktop/mobile. */
+#app-title {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  padding-inline: 4px;
+  overflow-wrap: anywhere;
+}
+
+#app-title::before {
+  content: "";
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  background: url("brand-icon.png") center / contain no-repeat;
+}
