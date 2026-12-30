@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#FFFFFF</color>
+    <!-- Official CompanionDesk logo tile colour; see build/icon.png. -->
+    <color name="ic_launcher_background">#1F5F5B</color>
+    <!-- Matches the app's light background design token, not its brand mark. -->
+    <color name="companion_splash_background">#F1E6E5</color>
 </resources>
