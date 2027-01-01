@@ -846,3 +846,11 @@ body.overlay #ov-readout { align-self: flex-start; }
   #ask-conv-bar { padding: 12px; }
   .tabs { left: 6px; right: 6px; bottom: 6px; }
 }
+
+/* The command bar is part of the Ask view, not an implicit grid-body row. */
+.planner-panel { margin-top: 18px; }
+.planner-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.planner-controls input { flex: 1 1 260px; min-width: 0; }
+.planner-controls button { flex: 0 0 auto; }
+#planner-status:empty { display: none; }
+#planner-output pre { white-space: pre-wrap; overflow-wrap: anywhere; }
