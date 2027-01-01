@@ -1,0 +1,61 @@
+'use strict';
+(function(){
+  const api=window.desktopCharacter,rig=window.CompanionRig;
+  const canvas=document.getElementById('rig'),ctx=canvas.getContext('2d');
+  const character=document.getElementById('character'),bubble=document.getElementById('bubble');
+  if(!api||!rig||!ctx)return;
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+  let pack=null,frame={state:'idle',direction:1,gaze:0,active:false},current={...rig.neutral};
+  let timer=0,raf=0,last=0,drag=null,dragPending=false;
+  function stop(){clearTimeout(timer);timer=0;if(raf)cancelAnimationFrame(raf);raf=0;last=0;}
+  function size(){
+    const dpr=Math.min(devicePixelRatio||1,2);
+    const w=Math.max(1,Math.round(canvas.clientWidth*dpr)),h=Math.max(1,Math.round(canvas.clientHeight*dpr));
+    if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
+  }
+  function schedule(){if(!timer&&!raf&&!document.hidden&&pack)raf=requestAnimationFrame(draw);}
+  function draw(now){
+    raf=0;if(document.hidden||!pack)return;
+    size();
+    const motion=['walk','run','jump','speaking','working','happy','stretch'].includes(frame.state);
+    const reduceMotion=reduced.matches||frame.reduced;
+    const target=rig.pose(pack.clips[frame.state]||frame.state,now/1000,reduceMotion);
+    current=rig.blend(current,target,reduceMotion||!last||!frame.active?1:.35);
+    rig.render(ctx,pack,current,frame);last=now;
+    if(frame.active&&!reduceMotion)timer=setTimeout(()=>{timer=0;schedule();},motion?30:65);
+  }
+  function command(name,data){return api.command(name,data).catch(()=>({ok:false}));}
+  const unsubs=[api.onPack(value=>{pack=value;stop();schedule();}),api.onFrame(value=>{
+    const changed=frame.active!==value.active;
+    frame=value;bubble.textContent=value.label||'';bubble.hidden=!value.label;
+    if(changed)stop();
+    schedule();
+  })];
+  for(const [id,name] of [['ask','ask'],['menu','menu'],['hide','hide']])document.getElementById(id).addEventListener('click',()=>command(name));
+  character.addEventListener('contextmenu',e=>{e.preventDefault();command('menu');});
+  // Keyboard clicks use the native button's click; pointer activation is
+  // handled separately so dragging never launches the chat overlay.
+  character.addEventListener('click',e=>{if(e.detail===0)command('ask');});
+  character.addEventListener('pointerdown',e=>{
+    if(e.button!==0||drag)return;
+    drag={id:e.pointerId,x:e.clientX,y:e.clientY,sx:e.screenX,sy:e.screenY,moved:false};
+    character.setPointerCapture(e.pointerId);
+  });
+  character.addEventListener('pointermove',e=>{
+    if(!drag||e.pointerId!==drag.id)return;
+    if(!drag.moved&&Math.hypot(e.screenX-drag.sx,e.screenY-drag.sy)>5){drag.moved=true;drag.ready=command('dragStart');}
+    if(drag.moved&&!dragPending){dragPending=true;const d=drag;d.ready.then(()=>drag===d?command('drag',{x:d.x,y:d.y}):null).finally(()=>{dragPending=false;});}
+  });
+  function end(e){
+    if(!drag||e.pointerId!==drag.id)return;
+    const d=drag;drag=null;
+    if(d.moved)d.ready.then(()=>command('dragEnd'));
+    else if(e.type==='pointerup')command('ask');
+  }
+  for(const name of ['pointerup','pointercancel','lostpointercapture'])character.addEventListener(name,end);
+  document.addEventListener('visibilitychange',()=>document.hidden?stop():schedule());
+  window.addEventListener('resize',()=>{stop();schedule();});
+  reduced.addEventListener('change',()=>{command(reduced.matches?'reduceMotion':'normalMotion');stop();schedule();});
+  window.addEventListener('pagehide',()=>{stop();unsubs.forEach(off=>off());});
+  command('ready',{reducedMotion:reduced.matches});
+})();

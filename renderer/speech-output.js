@@ -78,6 +78,7 @@
       kind: 'web_speech',
       speak(text, handlers) {
         const u = new g.SpeechSynthesisUtterance(text);
+        u.onboundary = () => { if (handlers.onBoundary) handlers.onBoundary(); };
         u.onend = () => { if (handlers.onEnd) handlers.onEnd(); };
         u.onerror = (e) => { if (handlers.onError) handlers.onError(e && e.error ? e.error : 'synthesis-failed'); };
         g.speechSynthesis.speak(u);
@@ -91,7 +92,7 @@
 // reaches a terminal phase (done, cancelled, failed) so a caller can reset
 // its visible playback state without polling. Stop's own settle fires from
 // stop(); late engine callbacks are already ignored and never re-fire it.
-function createSpeechOutput({ engine, enabled, now, maxText, onSettled } = {}) {
+function createSpeechOutput({ engine, enabled, now, maxText, onSettled, onBoundary } = {}) {
     if (typeof enabled !== 'function') throw new TypeError('enabled getter required');
     const t = typeof now === 'function' ? now : () => 0;
     const cap = Number.isInteger(maxText) && maxText > 0 && maxText <= MAX_TEXT ? maxText : MAX_TEXT;
@@ -142,6 +143,7 @@ function createSpeechOutput({ engine, enabled, now, maxText, onSettled } = {}) {
       const alive = () => phase === 'speaking' && session === sessionSeq;
       try {
         engine.speak(text, {
+          onBoundary: () => { if (alive() && typeof onBoundary === 'function') onBoundary(); },
           onEnd: () => { if (alive()) { phase = 'done'; endedAt = t(); if (settled) settled(state()); } },
           onError: (raw) => { if (alive()) { phase = 'failed'; failure = mapError(raw); endedAt = t(); if (settled) settled(state()); } },
         });

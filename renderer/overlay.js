@@ -8,6 +8,17 @@
   const answer = document.getElementById('ov-answer');
   const hint = document.getElementById('ov-hint');
   const micBtn = document.getElementById('ov-mic');
+  // Only bounded presentation states cross this bridge, never audio or text.
+  function characterSignal(state) {
+    if (typeof api.character_desktop === 'function') api.character_desktop({ command: 'signal', state }).catch(() => {});
+  }
+  const desktopBtn = document.getElementById('ov-desktop');
+  if (desktopBtn) desktopBtn.addEventListener('click', async () => {
+    try {
+      const r = await api.character_desktop({ command: 'enable' });
+      hint.textContent = r.ok ? 'Desktop character enabled. Use its menu to customize or hide it.' : 'Desktop character unavailable on this display.';
+    } catch { hint.textContent = 'Desktop character unavailable.'; }
+  });
   // M6 slice 3: OS-native speech output. The engine is this machine's own
   // voice stack through the standard speechSynthesis interface; nothing is
   // downloaded, nothing leaves the computer, and the setting
@@ -21,7 +32,9 @@
   const speech = speechApi.createSpeechOutput({
     engine: speechCap.available ? speechApi.webSpeechEngine(window) : null,
     enabled: () => outputEnabled,
+    onBoundary: () => characterSignal('boundary'),
     onSettled: (st) => {
+      characterSignal(st.phase === 'failed' ? 'error' : 'idle');
       readBtn.textContent = 'Read aloud';
       if (st.phase === 'failed') { hint.textContent = window.friendlyError(st.failure); return; }
       // A reading that finishes on its own must not leave the reading
@@ -50,6 +63,7 @@
   })();
 
   function cancelRecording() {
+    characterSignal('idle');
     if (starting) startCancelled = true;
     if (recording) { recording.cancel(); recording = null; }
     if (processing) { api.voice_cancel(); processing = false; }
@@ -77,6 +91,7 @@
   }
 
   function showError(code, detail) {
+    characterSignal('error');
     answer.textContent = window.friendlyError(code, detail);
     answer.classList.add('error');
     hint.textContent = 'Esc to close.';
@@ -94,6 +109,7 @@
     readBtn.hidden = true;
     answer.textContent = '';
     answer.classList.remove('error');
+    characterSignal('thinking');
     hint.textContent = typeof thinking === 'function' ? thinking() : thinking;
     // A bridge or transport crash must not strand the overlay: the ask is
     // reported in place and the input unlocks, like the chat ask path.
@@ -110,6 +126,7 @@
     input.disabled = false;
     // The final text replaces whatever streamed, in case a fallback answered.
     if (res.ok) {
+      characterSignal('happy');
       answer.textContent = res.answer;
       hint.textContent = 'Enter to ask again. Esc to close.';
       // The Read aloud control appears only after the setting and this
@@ -215,6 +232,7 @@
     micBtn.textContent = 'Speak';
     micBtn.disabled = true;
     hint.textContent = 'Transcribing';
+    characterSignal('working');
     processing = true;
     // The recorder itself can fail before the transcription call: a
     // crashed stop() must not strand the mic button or the hint either.
@@ -290,6 +308,7 @@
       if (startCancelled) { recording.cancel(); recording = null; return; }
       answer.textContent = '';
       answer.classList.remove('error');
+      characterSignal('listening');
       micBtn.textContent = 'Stop';
       hint.textContent = 'Listening. Click Stop when you are done.';
     } finally {
@@ -305,7 +324,7 @@
       return;
     }
     const r = speech.start(answer.textContent, { userInitiated: true });
-    if (r.ok) { readBtn.textContent = 'Stop'; hint.textContent = READING_HINT; }
+    if (r.ok && speech.isSpeaking()) { characterSignal('speaking'); readBtn.textContent = 'Stop'; hint.textContent = READING_HINT; }
     else hint.textContent = window.friendlyError(r.reason);
   });
 

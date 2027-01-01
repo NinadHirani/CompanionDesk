@@ -1,0 +1,12 @@
+:root{color-scheme:light dark;font:12px system-ui,sans-serif}
+*{box-sizing:border-box}
+html,body{width:100%;height:100%;margin:0;background:transparent;overflow:hidden;user-select:none}
+#character{position:absolute;top:15%;left:8%;width:84%;height:73%;border:0;background:transparent;padding:0;cursor:grab;touch-action:none}
+#character:active{cursor:grabbing}
+#rig{width:100%;height:100%;display:block}
+#bubble{position:absolute;top:3%;left:8%;right:8%;max-height:15%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;background:#202a34;color:#fff8e7;border:1px solid #526476;border-radius:14px;padding:5px;box-shadow:0 2px 8px #0004;font-size:11px}
+#controls{position:absolute;bottom:1%;left:10%;right:10%;display:flex;justify-content:center;gap:4px;opacity:0;transition:opacity .18s}
+body:hover #controls,body:focus-within #controls{opacity:1}
+#controls button{border:1px solid #59636e;border-radius:8px;background:#222d38;color:#fff8e7;height:24px;min-width:24px;padding:0 6px;cursor:pointer;font:11px system-ui,sans-serif}
+button:focus-visible{outline:2px solid #70ebdb;outline-offset:2px}
+@media(prefers-reduced-motion:reduce){#controls{transition:none}}

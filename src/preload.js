@@ -61,6 +61,7 @@ const IPC_CHANNELS = [
   'calendar:import',
   'calendar:upcoming',
   'calendar:remove',
+  'character:desktop',
   'overlay:ask',
   'overlay:show',
   'overlay:hide',
