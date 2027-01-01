@@ -73,6 +73,8 @@
     }
     joint('torso',()=>{
       paint(0,13,70,69,30,pearl);
+      paint(0,-5,49,10,5,jade);
+      paint(14,-5,8,8,4,['#fff4bf','#ffbc52','#ce672c']);
       paint(0,10,43,27,14,ink);paint(0,10,20,6,3,jade);
     });
     joint('antenna',()=>{

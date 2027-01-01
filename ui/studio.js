@@ -2,14 +2,14 @@
 // conversation controls; no new privileged API surface or second chat store.
 import { animate } from 'motion/mini';
 import {
-  createElement, Search, SquarePen, ChartNoAxesColumn, MessageCircle, CalendarDays,
+  createElement, Search, SquarePen, Sun, Moon, Monitor, ArrowUpRight, CalendarPlus, RefreshCw, Settings, Shield, BookOpen, Cpu, CalendarRange, ChartNoAxesColumn, MessageCircle, CalendarDays,
   PanelsTopLeft, Workflow, Settings2, ChevronDown, PanelLeft, PictureInPicture2,
   Plus, ListChecks, ShieldCheck, ArrowUp, Mail, Lightbulb, MessageSquare, CornerDownLeft
 } from 'lucide';
 import { paintLandscape } from './landscape';
 import rig from '../renderer/character-rig';
 
-const glyphs = { Search, SquarePen, ChartNoAxesColumn, MessageCircle, CalendarDays,
+const glyphs = { Search, SquarePen, Sun, Moon, Monitor, ArrowUpRight, CalendarPlus, RefreshCw, Settings, Shield, BookOpen, Cpu, CalendarRange, ChartNoAxesColumn, MessageCircle, CalendarDays,
   PanelsTopLeft, Workflow, Settings2, ChevronDown, PanelLeft, PictureInPicture2,
   Plus, ListChecks, ShieldCheck, ArrowUp, Mail, Lightbulb, MessageSquare, CornerDownLeft };
 const byId = id => document.getElementById(id);
@@ -20,11 +20,54 @@ const icon = name => {
   return node;
 };
 for (const el of document.querySelectorAll('[data-glyph]')) el.replaceWith(icon(el.dataset.glyph));
-const night = matchMedia('(prefers-color-scheme: dark)');
+
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-const draw = () => paintLandscape(byId('landscape'), night.matches);
+const theme = document.querySelector('.theme-switch');
+const small = matchMedia('(max-width: 820px)');
+function placeTheme() {
+  if (small.matches) byId('settings-nav').before(theme);
+  else byId('ai-status').before(theme);
+}
+placeTheme();
+small.addEventListener('change', placeTheme);
+const vistas = Array.from(document.querySelectorAll('.vista'), header => {
+  const art = document.createElement('canvas');
+  art.width = 680;
+  art.height = 216;
+  art.setAttribute('aria-hidden', 'true');
+  header.prepend(art);
+  return art;
+});
+let palette;
+function draw() {
+  const { theme, color } = document.documentElement.dataset;
+  for (const b of document.querySelectorAll('[data-theme-mode]')) {
+    b.setAttribute('aria-pressed', String(b.dataset.themeMode === theme));
+  }
+  const width = window.innerWidth - (small.matches || document.body.classList.contains('compact-rail') ? 0 : 224);
+  const aspect = Math.round(100 * width / Math.max(1, window.innerHeight)) / 100;
+  if (palette === color + aspect) return;
+  palette = color + aspect;
+  const scene = byId('landscape');
+  paintLandscape(scene, color === 'dark', aspect);
+  for (const art of vistas) {
+    art.getContext('2d').drawImage(scene, 650, 548, 1150, 702, 0, 0, art.width, art.height);
+  }
+}
 draw();
-night.addEventListener('change', draw);
+let pendingPaint;
+window.addEventListener('resize', () => {
+  clearTimeout(pendingPaint);
+  pendingPaint = setTimeout(draw, 180);
+});
+new MutationObserver(draw).observe(document.documentElement,
+  { attributes: true, attributeFilter: ['data-color','data-theme'] });
+for (const [selector, glyph] of [['#dl-add','CalendarPlus'], ['#ws-refresh','RefreshCw'],
+  ['#op-refresh','RefreshCw'], ['#cal-h','CalendarRange'], ['#brief-h','Sun'],
+  ['#due-h','ListChecks'], ['#oll-h','Cpu'], ['#add-h','CalendarPlus']]) {
+  const el = document.querySelector(selector);
+  if (el) el.prepend(icon(glyph));
+}
 rig.drawPipPreview(document.querySelector('.presence-fallback canvas'));
 const enter = el => {
   if (!reduced.matches && !document.hidden) {
@@ -72,6 +115,7 @@ byId('local-info').onclick = () => {
 byId('rail-toggle').onclick = () => {
   const closed = document.body.classList.toggle('compact-rail');
   byId('rail-toggle').setAttribute('aria-expanded', String(!closed));
+  draw();
 };
 for (const b of document.querySelectorAll('.suggestions button')) {
   b.onclick = () => {
@@ -124,7 +168,8 @@ for (const [label, id] of [['Setup','health-body'], ['Memory','about-items'], ['
   if (!field) continue;
   const target = field.closest('section');
   const b = document.createElement('button');
-  b.textContent = label;
+  const symbol = {Setup:'Settings', Memory:'BookOpen', Profile:'SquarePen', Voice:'MessageCircle', Privacy:'Shield', Providers:'Cpu'};
+  b.append(icon(symbol[label]), document.createTextNode(label));
   b.onclick = () => {
     const section = field.closest('.field,.check') || target;
     section.setAttribute('tabindex', '-1');
@@ -145,7 +190,9 @@ function search() {
   results.replaceChildren();
   for (const item of entries.filter(r => r.title.toLocaleLowerCase().includes(filter))) {
     const b = document.createElement('button');
-    b.append(icon(item.id ? 'MessageSquare' : 'CornerDownLeft'), document.createTextNode(item.title));
+    const name = document.createElement('span');
+    name.textContent = item.title;
+    b.append(icon(item.id ? 'MessageSquare' : 'ArrowUpRight'), name, icon('CornerDownLeft'));
     b.onclick = () => { finder.close(); item.run(); };
     results.append(b);
   }
@@ -187,7 +234,10 @@ const views = new MutationObserver(records => {
     window.scrollTo(0,0);
     if (target !== chat) {
       showHistory(false);
-      document.body.classList.remove('compact-rail');
+      if (document.body.classList.contains('compact-rail')) {
+        document.body.classList.remove('compact-rail');
+        draw();
+      }
       byId('rail-toggle').setAttribute('aria-expanded','true');
     }
     enter(target);

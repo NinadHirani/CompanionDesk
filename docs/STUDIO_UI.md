@@ -8,7 +8,9 @@ Run `npm ci` and `npm start` for desktop. Use `npm run build:web` before serving
 - The conversation title opens the picker and rename/delete controls. Quick prompts insert a draft for review. Planner opens the existing proposal flow on desktop. Running a proposal still requires its own approval.
 - About me includes jump links to local setup, profile, voice, memory, privacy and provider settings where available.
 - Workspace uses expandable connector disclosures. Search only filters the local list. Opening an entry does not activate it.
-- The landscape follows the OS color scheme. The empty desktop chat renders Pip with React Three Fiber on demand. Web, compact layouts, reduced motion, WebGL failure and 3D opt-out use a static illustration. The separate desktop companion uses Canvas 2D. Selecting a different desktop pack does not change the dashboard mascot.
+- Select a day in Today to prefill the deadline form. A dot marks a date with an upcoming deadline. Saving requires Add deadline.
+- Light, system and dark controls live at the foot of the desktop sidebar and under About me on compact screens. The choice stays on this device. The overlay follows changes and offers draft shortcuts without submitting text or starting screen capture.
+- The landscape follows the OS color scheme by default. The empty desktop chat renders Pip with React Three Fiber on demand. Pip follows the cursor within the chat and gives a short wave on hover, click or keyboard activation. The renderer sleeps between blinks and gestures. Web, compact layouts, reduced motion, WebGL failure and 3D opt-out use a static illustration. The separate desktop companion uses Canvas 2D. Selecting a different desktop pack does not change the dashboard mascot.
 
 ## Release checks
 

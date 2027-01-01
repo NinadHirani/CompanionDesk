@@ -329,7 +329,23 @@
   api.on('overlay:reset', reset);
   api.on('overlay:token', (piece) => { if (busy) answer.textContent += piece; });
 
-  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } });
+  function sendTyped() {
+    if (busy || starting || recording || processing) return;
+    if (!input.value.trim()) { input.focus(); return; }
+    submit();
+  }
+  document.getElementById('ov-send').addEventListener('click', sendTyped);
+  for (const button of document.querySelectorAll('.ov-starters button')) {
+    button.addEventListener('click', () => {
+      if (busy || starting || recording || processing || input.value) return;
+      input.value = button.dataset.draft;
+      input.focus();
+      input.setSelectionRange(input.value.length, input.value.length);
+    });
+  }
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); sendTyped(); }
+  });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { cancelRecording(); api.overlay_hide(); } });
   document.getElementById('ov-close').addEventListener('click', () => { cancelRecording(); api.overlay_hide(); });
   reset();

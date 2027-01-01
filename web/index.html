@@ -6,6 +6,7 @@
   <!-- Web build: same lockdown as the desktop window, plus localhost so the browser can reach the local Ollama API, and 'wasm-unsafe-eval' for sql.js. -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self' http://127.0.0.1:11434 http://localhost:11434" />
   <title>CompanionDesk</title>
+  <script src="theme.js"></script>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -25,12 +26,18 @@
     </nav>
     <section class="recents" hidden><h2>Recent chats</h2><div id="recent-list"></div></section>
     <span class="spacer"></span>
+    <div class="theme-switch" role="group" aria-label="Appearance">
+      <button data-theme-mode="light" aria-label="Light" title="Light"><i data-glyph="Sun"></i></button>
+      <button data-theme-mode="system" aria-label="Match system" title="Match system"><i data-glyph="Monitor"></i></button>
+      <button data-theme-mode="dark" aria-label="Dark" title="Dark"><i data-glyph="Moon"></i></button>
+    </div>
     <button id="ai-status" class="status" type="button" aria-live="polite">Checking local model</button>
     <button id="import-btn" class="primary" hidden>Import syllabus</button>
   </header>
   <dialog id="finder" aria-label="Search chats and actions">
     <div class="query"><i data-glyph="Search"></i><input type="search" id="query" autofocus autocomplete="off" aria-label="Search chats and actions" placeholder="Search chats and actions…"><button id="dismiss">Esc</button></div>
     <div id="results"></div>
+    <div class="key-guide"><span>↑ ↓ &nbsp; Navigate</span><span>↵ &nbsp; Open</span></div>
   </dialog>
 
   <div id="undo-bar" class="undo-bar" hidden role="status">
@@ -41,15 +48,11 @@
   <!-- Today -->
   <main id="view-today" class="layout view">
     <div class="col-main">
-      <h2 class="page-title">Today</h2>
+      <header class="vista"><h2 class="page-title">Today</h2><span id="today-date"></span></header>
+      <div id="week" role="group" aria-label="Choose a deadline date"></div>
       <section id="brief-card" class="card" aria-labelledby="brief-h">
         <h2 id="brief-h">Next up</h2>
         <div id="brief-body"></div>
-      </section>
-
-      <section id="oll-setup" class="card" hidden aria-labelledby="oll-h">
-        <h2 id="oll-h">Local AI setup</h2>
-        <div id="oll-body"></div>
       </section>
 
       <section id="due-section" class="card" aria-labelledby="due-h">
@@ -78,16 +81,21 @@
         </div>
         <ul id="due-list" class="rows"></ul>
       </section>
+      <section id="oll-setup" class="card" hidden aria-labelledby="oll-h">
+        <h2 id="oll-h">Local AI setup</h2>
+        <div id="oll-body"></div>
+      </section>
+
     </div>
 
     <aside class="col-side">
       <section class="card" aria-labelledby="add-h">
         <h2 id="add-h">Add a deadline</h2>
         <p class="hint">Add any upcoming task, milestone, appointment, or deadline.</p>
-        <div class="field"><label for="dl-title">What</label><input id="dl-title" type="text" maxlength="120" /></div>
+        <div class="field"><label for="dl-title">What</label><input id="dl-title" placeholder="e.g. Submit project report" type="text" maxlength="120" /></div>
         <div class="field"><label for="dl-date">Due</label><input id="dl-date" type="date" /></div>
         <label class="check"><input id="dl-exam" type="checkbox" /> <span id="dl-exam-label">Key milestone or exam</span></label>
-        <button id="dl-add" class="primary">Add</button>
+        <button id="dl-add" class="primary">Add deadline</button>
         <p id="dl-msg" class="hint" role="status"></p>
       </section>
       <section class="card" aria-labelledby="cal-h">
@@ -166,7 +174,7 @@
 
   <!-- About me -->
   <main id="view-about" class="narrow view" hidden>
-    <h2 class="page-title">About me</h2>
+    <header class="vista"><h2 class="page-title">About me</h2><span>Personalize your companion and privacy settings.</span></header>
     <nav id="settings-nav" aria-label="Jump to a setting"></nav>
     <section class="card">
       <h2>Setup check</h2>

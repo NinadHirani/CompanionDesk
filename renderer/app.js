@@ -176,6 +176,46 @@
     if (examLabel) examLabel.textContent = student.active ? 'This is an exam' : 'Key milestone or exam';
   }
 
+  // Use the app's local calendar date, even across DST and year boundaries.
+  function renderWeek(today, items) {
+    const strip = document.getElementById('week');
+    if (!strip || !today) return;
+    const date = document.getElementById('dl-date');
+    const start = new Date(today + 'T12:00:00');
+    if (!Number.isFinite(start.getTime())) return;
+    const format = options => new Intl.DateTimeFormat(undefined, options);
+    const short = format({weekday:'short'});
+    const long = format({weekday:'long', month:'long', day:'numeric'});
+    document.getElementById('today-date').textContent = long.format(start);
+    strip.replaceChildren();
+    for (let i = 0; i < 7; i++) {
+      const day = new Date(start);
+      day.setDate(day.getDate() + i);
+      const pad = n => String(n).padStart(2, '0');
+      const key = [day.getFullYear(), pad(day.getMonth()+1), pad(day.getDate())].join('-');
+      const count = items.filter(x => x.due_date === key).length;
+      const b = el('button');
+      b.append(el('span',short.format(day)), el('b', String(day.getDate())));
+      b.dataset.date = key;
+      b.title = 'Add a deadline for ' + long.format(day) + ' · ' + plural(count, 'deadline');
+      b.setAttribute('aria-label', b.title);
+      b.setAttribute('aria-pressed', String(date.value === key));
+      if (i === 0) b.setAttribute('aria-current','date');
+      if (count) b.className = 'scheduled';
+      b.addEventListener('click', () => {
+        date.value = key;
+        date.dispatchEvent(new Event('input', {bubbles:true}));
+        document.getElementById('dl-title').focus();
+      });
+      strip.appendChild(b);
+    }
+  }
+  document.getElementById('dl-date').addEventListener('input', e => {
+    for (const day of document.querySelectorAll('#week button')) {
+      day.setAttribute('aria-pressed', String(day.dataset.date === e.target.value));
+    }
+  });
+
   function renderBrief(brief, student) {
     const body = document.getElementById('brief-body');
     body.replaceChildren();
@@ -441,6 +481,7 @@
     renderCalendar(cal);
     renderStatus(state.ai);
     applyStudentVisibility(state.student);
+    renderWeek(state.today, brief.upcoming);
     renderBrief(brief, state.student);
     renderCourseFilter(brief);
     renderDue(brief);

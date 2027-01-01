@@ -10,7 +10,7 @@ node scripts/build-studio.js web
 # Renderer modules: the same files the desktop window loads, in the same
 # order. The overlay and the recorder are Electron-only (overlay.js,
 # pcm.js, recorder*.js) and stay out of the browser bundle.
-cp renderer/format.js renderer/errors.js renderer/dom.js renderer/app.js \
+cp renderer/theme.js renderer/format.js renderer/errors.js renderer/dom.js renderer/app.js \
    renderer/ask.js renderer/about.js renderer/grades.js renderer/onboarding.js \
    renderer/boot.js renderer/readiness-ui.js renderer/styles.css web/
 cp prompts/syllabus-extract.md web/prompts/
