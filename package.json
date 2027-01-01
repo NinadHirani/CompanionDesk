@@ -16,7 +16,10 @@
     "pack": "electron-builder --dir --publish never",
     "build:web": "bash scripts/build-web.sh",
     "dist": "node scripts/build-dist.js",
-    "test:benchmark": "bash experiments/android-inference-benchmark/scripts/selftest.sh"
+    "test:benchmark": "bash experiments/android-inference-benchmark/scripts/selftest.sh",
+    "build:presence": "node scripts/build-presence.js",
+    "prestart": "npm run build:presence",
+    "presmoke": "npm run build:presence"
   },
   "dependencies": {
     "electron-updater": "^6.8.11",
@@ -28,8 +31,13 @@
     "@capacitor/android": "^6.2.2",
     "@capacitor/cli": "^6.2.2",
     "@capacitor/core": "^6.2.2",
+    "@react-three/fiber": "9.8.2",
     "electron": "^43.4.0",
-    "electron-builder": "^26.15.3"
+    "electron-builder": "^26.15.3",
+    "esbuild": "0.28.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "three": "0.188.0"
   },
   "build": {
     "appId": "app.companiondesk.assistant",
@@ -108,7 +116,8 @@
     "dmg": {
       "artifactName": "CompanionDesk-${version}-${arch}.${ext}",
       "title": "CompanionDesk ${version}"
-    }
+    },
+    "beforePack": "scripts/build-presence.js"
   },
   "author": "Ninad Hirani"
 }

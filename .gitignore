@@ -35,3 +35,5 @@ dist/
 __pycache__/
 
 helpers/macos/companion-helper
+
+web/readiness-ui.js

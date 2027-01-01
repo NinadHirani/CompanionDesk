@@ -296,13 +296,11 @@ function claimAsk(requestId, sender) {
   const controller = new AbortController();
   askControllers.set(requestId, controller);
   askOwners.set(requestId, sender);
-  desktopCharacter?.signal('thinking');
   return controller;
 }
 function releaseAsk(requestId) {
   askControllers.delete(requestId);
   askOwners.delete(requestId);
-  desktopCharacter?.signal('idle');
 }
 let secureStore = null;
 let connectorCredentialStore = null;
@@ -1196,6 +1194,7 @@ function registerIpc() {
     const controller = claimAsk(requestId, _e && _e.sender);
     if (!controller) return { ok: false, error: 'ask_busy' };
     try {
+      desktopCharacter?.signal('thinking');
       const sel = await modelSelection();
       if (controller.signal.aborted) return { ok: false, error: 'cancelled' };
       if (promptText) chatLtm.autoSaveFromText(promptText);
@@ -1213,6 +1212,7 @@ function registerIpc() {
       });
     } finally {
       releaseAsk(requestId);
+      desktopCharacter?.signal('idle');
     }
   });
   ipcMain.handle('ai:cancel', (_e, payload) => {
@@ -1379,6 +1379,7 @@ function registerIpc() {
     const controller = claimAsk(requestId, _e && _e.sender);
     if (!controller) { wakeQueryDone(); return { ok: false, error: 'ask_busy' }; }
     try {
+      desktopCharacter?.signal('thinking');
       const sel = await modelSelection();
       return await P.ask(ctx(), payload, todayIso(), {
         model: sel.chat.model,
@@ -1388,6 +1389,7 @@ function registerIpc() {
       });
     } finally {
       releaseAsk(requestId);
+      desktopCharacter?.signal('idle');
       wakeQueryDone(); // no-op unless a wake detection is holding the session
     }
   });
@@ -1525,6 +1527,7 @@ function registerIpc() {
     const controller = claimAsk(requestId, _e && _e.sender);
     if (!controller) return { ok: false, error: 'ask_busy' };
     try {
+      desktopCharacter?.signal('thinking');
       return await askAboutScreen(ctx(), payload, todayIso(), {
         visionModel: (await modelSelection()).vision.model,
         capture: (windowId) => captureWindow({ desktopCapturer, systemPreferences, windowId }),
@@ -1533,6 +1536,7 @@ function registerIpc() {
       });
     } finally {
       releaseAsk(requestId);
+      desktopCharacter?.signal('idle');
     }
   });
 

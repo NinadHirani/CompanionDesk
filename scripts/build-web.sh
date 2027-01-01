@@ -13,6 +13,8 @@ cp renderer/format.js renderer/errors.js renderer/dom.js renderer/app.js \
    renderer/ask.js renderer/about.js renderer/grades.js renderer/onboarding.js \
    renderer/boot.js renderer/readiness-ui.js renderer/styles.css web/
 cp prompts/syllabus-extract.md web/prompts/
+# Shared brand artwork; mobile uses the lightweight static companion mark.
+cp build/icon.png web/vendor/companion-icon.png
 # Pure logic modules, wrapped dual-mode by scripts/web-wrap.js.
 node scripts/web-wrap.js
 # Already dual-mode modules plus the web bridge.

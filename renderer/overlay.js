@@ -37,9 +37,7 @@
       characterSignal(st.phase === 'failed' ? 'error' : 'idle');
       readBtn.textContent = 'Read aloud';
       if (st.phase === 'failed') { hint.textContent = window.friendlyError(st.failure); return; }
-      // A reading that finishes on its own must not leave the reading
-      // line up; only a live ask or a live recording keeps its own hint
-      // here (the mic start stops a reading, and its settle lands late).
+      // A live ask or recording owns the hint; otherwise return to idle.
       if (!busy && !starting && !recording) hint.textContent = 'Enter to ask again. Esc to close.';
     },
   });

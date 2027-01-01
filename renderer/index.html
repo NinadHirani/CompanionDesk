@@ -8,7 +8,7 @@
 </head>
 <body>
   <header class="topbar">
-    <h1 id="app-title">CompanionDesk</h1>
+    <div class="brand"><img src="../build/icon.png" alt="" width="38" height="38" /><h1 id="app-title">CompanionDesk</h1></div>
     <p id="staging-profile" class="hint" hidden>Staging — isolated test profile</p>
     <nav class="tabs" id="tabs" aria-label="Sections">
       <button data-view="today" class="active"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M8 2v4M16 2v4M3 10h18"/></svg>Today</button>
@@ -18,8 +18,8 @@
       <button data-view="workspace"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>Workspace</button>
       <button data-view="operator"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/><circle cx="12" cy="12" r="3"/></svg>Operator</button>
     </nav>
-    <button id="ai-status" class="status" type="button" aria-live="polite">Checking local model</button>
     <span class="spacer"></span>
+    <button id="ai-status" class="status" type="button" aria-live="polite">Checking local model</button>
     <button id="import-btn" class="primary" hidden>Import syllabus</button>
   </header>
 
@@ -106,16 +106,28 @@
 
   <!-- Ask -->
   <main id="view-ask" class="narrow view" hidden>
-    <section class="card">
-      <h2 id="ask-heading">Ask</h2>
-      <p id="ask-greet" class="hint"></p>
-      <p id="ask-sub" class="ask-sub" hidden></p>
-      <input id="ask-rename-input" class="ask-sub" hidden maxlength="80" autocomplete="off" aria-label="Rename conversation">
-      <div class="field"><label for="ask-input">Your question</label>
+    <section class="card ask-composer">
+      <div class="presence-hero">
+        <div class="presence-copy">
+          <h2 id="ask-heading">Ask</h2>
+          <p id="ask-greet" class="hint"></p>
+          <p id="ask-sub" class="ask-sub" hidden></p>
+          <input id="ask-rename-input" class="ask-sub" hidden maxlength="80" autocomplete="off" aria-label="Rename conversation">
+          <button id="presence-open" class="presence-open" type="button">Quick overlay <span aria-hidden="true">↗</span></button>
+          <p id="presence-open-status" class="hint" role="status" hidden></p>
+        </div>
+        <div class="presence-visual" id="presence-visual" aria-hidden="true">
+          <div class="presence-fallback"><img src="../build/icon.png" alt="" width="100" height="100" /></div>
+          <div id="presence-stage"></div>
+        </div>
+      </div>
+      <div class="field composer-field"><label for="ask-input">Your question</label>
         <textarea id="ask-input" rows="3" maxlength="20000" placeholder="Ask anything — plan your week, draft an email, debug code, brainstorm ideas..."></textarea>
       </div>
-      <button id="ask-btn" class="primary">Ask</button>
-      <p class="hint">Answers use your local AI, your schedule, and any notes you choose to share. When it does not know something in your schedule, it says so.</p>
+      <div class="composer-actions">
+        <p class="hint">Uses your local AI, schedule and notes you choose to share.</p>
+        <button id="ask-btn" class="primary">Ask</button>
+      </div>
     </section>
     <div id="ask-proposals"></div>
     <div class="field" id="ask-conv-bar">
@@ -179,6 +191,12 @@
       <h2>What I have noticed</h2>
       <p id="patterns-text"></p>
       <button id="activity-clear">Forget my activity</button>
+    </section>
+
+    <section class="card" aria-labelledby="appearance-h">
+      <h2 id="appearance-h">Appearance</h2>
+      <label class="check"><input id="presence-toggle" type="checkbox" checked /> Interactive 3D companion mark</label>
+      <p class="hint">Uses local graphics only on the visible chat. Turn off to save graphics resources; reduced-motion mode always uses the static mark.</p>
     </section>
 
     <section class="card">
@@ -357,6 +375,7 @@
   <script src="planner-panel.js"></script>
   <script src="approval-center.js"></script>
   <script src="first-run-gate.js"></script>
+  <script src="premium-presence.js"></script>
   <script src="boot.js"></script>
 </body>
 </html>

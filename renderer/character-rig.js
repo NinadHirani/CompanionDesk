@@ -30,7 +30,9 @@
     return q;
   }
   function blend(a,b,amount){
-    const t=Math.max(0,Math.min(1,amount)),r={};for(const k of Object.keys(neutral))r[k]=a[k]+(b[k]-a[k])*t;return r;
+    const t=Math.max(0,Math.min(1,amount));
+    if(t===0)return {...a};if(t===1)return {...b};
+    const r={};for(const k of Object.keys(neutral))r[k]=a[k]+(b[k]-a[k])*t;return r;
   }
   function shape(ctx,p,palette){
     const resolve=c=>palette[c]||c;
