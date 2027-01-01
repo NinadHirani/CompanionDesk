@@ -84,11 +84,14 @@
   function panelEl() {
     let panel = document.getElementById('memory-panel');
     if (!panel) {
+      const host = document.getElementById('view-about');
+      if (!host) return null;
       panel = el('section');
       panel.id = 'memory-panel';
+      panel.className = 'card auxiliary-panel';
       panel.setAttribute('role', 'region');
       panel.setAttribute('aria-label', 'Memory panel');
-      document.body.appendChild(panel);
+      host.appendChild(panel);
     }
     return panel;
   }
@@ -222,6 +225,7 @@
     const a = api();
     if (!a) return;
     const panel = panelEl();
+    if (!panel) return;
     buildStatic(panel);
     const list = document.getElementById('memory-panel-list');
     const v = view();

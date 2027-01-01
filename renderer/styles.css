@@ -854,3 +854,13 @@ body.overlay #ov-readout { align-self: flex-start; }
 .planner-controls button { flex: 0 0 auto; }
 #planner-status:empty { display: none; }
 #planner-output pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Auxiliary panels are nested inside their owning views, so none can
+   displace the currently selected page in the dashboard's CSS grid. */
+.auxiliary-panel > div { overflow-wrap: anywhere; }
+#memory-panel-add, #memory-panel-search, #schedules-form { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; margin: 12px 0; }
+#memory-panel-add input[type="text"], #memory-panel-search input[type="search"], #schedules-title { flex: 1 1 220px; min-width: 0; }
+#memory-panel-search input[type="search"] { font: inherit; color: var(--ink); background: var(--surface-muted); border: 1px solid var(--line); border-radius: 10px; padding: 10px 13px; }
+#memory-panel-add label, #memory-panel-search label { font-size: 13px; color: var(--muted); }
+#schedules-msg { flex: 1 0 100%; color: var(--muted); }
+#schedules-msg:empty { display: none; }

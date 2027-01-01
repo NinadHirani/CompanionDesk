@@ -47,6 +47,9 @@ function installDom() {
     getElementById(id) { return registry.byId.get(id) || null; },
     addEventListener(name, fn) { (registry.docHandlers[name] = registry.docHandlers[name] || []).push(fn); },
   };
+  const about = makeElement(registry, 'main');
+  about.id = 'view-about';
+  global.document.body.appendChild(about);
   return registry;
 }
 
