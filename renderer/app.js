@@ -20,11 +20,11 @@
     chip.dataset.modelState = ai.ollama && ai.modelLoaded ? 'ready' : 'unavailable';
     if (ai.ollama) {
       chip.textContent = ai.modelLoaded
-        ? `Local model ready: ${ai.model}`
-        : `Ollama is running, ${ai.model} is not pulled yet`;
+        ? `Local · ${ai.model}`
+        : `Download ${ai.model}`;
       chip.className = 'status ok';
     } else {
-      chip.textContent = 'Ollama not detected. Everything except AI answers still works.';
+      chip.textContent = 'Local AI offline';
       chip.className = 'status warn';
     }
   }
@@ -186,7 +186,7 @@
     if (!brief.top.length) {
       body.appendChild(el('p', student.active
         ? 'No confirmed deadlines ahead.'
-        : 'Nothing coming up. Add a task or deadline on the right.', 'empty'));
+        : 'Nothing coming up. Add a task or deadline to get started.', 'empty'));
     } else {
       const list = el('ul', null, 'rows');
       for (const item of brief.top) list.appendChild(itemRow(item));
@@ -428,7 +428,10 @@
       else tab.textContent = label;
     }
     const heading = document.getElementById('ask-heading');
-    if (heading) heading.textContent = name === 'CompanionDesk' ? 'Ask' : name;
+    if (heading) {
+      const user = (state.settings?.user_name || '').trim();
+      heading.textContent = user ? 'Hello, ' + user + '.' : 'What’s on your mind?';
+    }
   }
 
   async function refresh() {

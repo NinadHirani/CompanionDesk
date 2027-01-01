@@ -1,20 +1,18 @@
 /**
- * CompanionDesk's original 3D interpretation of its existing brand mark.
+ * CompanionDesk's original 3D portrait of Pip.
  * This isolated React root is presentation only: no IPC, network, chat or
  * character state mutation. The rest of the app keeps its DOM renderer.
  */
 import React, { Component, useEffect, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { Canvas, extend, useFrame, useThree } from '@react-three/fiber';
 import { MathUtils, PMREMGenerator, Color, ACESFilmicToneMapping } from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
-const TONES = Object.freeze({ ready: '#76e0c7', working: '#96b9f3', unavailable: '#eab477', idle: '#aeb9c7' });
-const ARC_START = .91;
-const ARC_LENGTH = Math.PI * 2 - ARC_START * 2;
-const RADIUS = .65;
-const POS = angle => [RADIUS * Math.cos(angle), RADIUS * Math.sin(angle), .235];
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+extend({ RoundedBoxGeometry });
 
+const TONES = Object.freeze({ ready: '#76e0c7', working: '#96b9f3', unavailable: '#eab477', idle: '#aeb9c7' });
 function Studio() {
   const { gl, scene, invalidate } = useThree();
   useEffect(() => {
@@ -26,14 +24,14 @@ function Studio() {
     room.dispose();
     generator.dispose();
     scene.environment = reflection.texture;
-    scene.environmentIntensity = .85;
+    scene.environmentIntensity = .66;
     invalidate();
     return () => { scene.environment = null; reflection.dispose(); };
   }, [gl, scene, invalidate]);
   return null;
 }
 
-function Mark({ host, tone }) {
+function Pip({ host, tone }) {
   const group = useRef(null);
   const target = useRef({ x: 0, y: 0 });
   const { invalidate } = useThree();
@@ -55,8 +53,8 @@ function Mark({ host, tone }) {
   useFrame((_, delta) => {
     const g = group.current;
     if (!g) return;
-    const x = .27 + target.current.y * .17;
-    const y = -.42 + target.current.x * .20;
+    const x = .11 + target.current.y * .17;
+    const y = -.22 + target.current.x * .20;
     const dt = Math.min(delta, .05);
     g.rotation.x = MathUtils.damp(g.rotation.x, x, 11, dt);
     g.rotation.y = MathUtils.damp(g.rotation.y, y, 11, dt);
@@ -64,40 +62,59 @@ function Mark({ host, tone }) {
     if (unfinished) invalidate();
   });
 
-  const silver = { color: '#d8e1e2', metalness: .65, roughness: .23, clearcoat: .65, clearcoatRoughness: .18 };
   const indicator = TONES[tone] || TONES.idle;
+  const pearl = { color: '#ebf5f3', roughness: .26, metalness: .16, clearcoat: .8 };
+  const jade = { color: '#0ac3a3', roughness: .22, metalness: .35, clearcoat: .9 };
+  const graphite = { color: '#122932', roughness: .24, metalness: .5 };
+  const glow = { color: '#78ffdc', emissive: '#4affcd', emissiveIntensity: .55 };
   return (
-    <group ref={group} rotation={[.27, -.42, .045]}>
-      {/* Chamfered brushed-metal rim and deep teal glass face. */}
-      <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, 0, -.11]}>
-        <cylinderGeometry args={[1.045, 1.045, .29, 64]} />
-        <meshStandardMaterial color="#516164" metalness={.82} roughness={.32} />
-      </mesh>
-      <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, 0, .07]}>
-        <cylinderGeometry args={[1.01, 1.04, .14, 64]} />
-        <meshPhysicalMaterial color="#122e30" metalness={.38} roughness={.21} clearcoat={1} clearcoatRoughness={.13} />
-      </mesh>
-      <mesh position={[0, 0, .147]}>
-        <torusGeometry args={[.98, .016, 8, 64]} />
-        <meshStandardMaterial color="#8b9e9e" metalness={.85} roughness={.26} />
-      </mesh>
-      {/* Original CompanionDesk C and dot: dimensional rather than a generic AI swirl. */}
-      <mesh position={[0, 0, .235]} rotation={[0, 0, ARC_START]}>
-        <torusGeometry args={[RADIUS, .083, 12, 64, ARC_LENGTH]} />
-        <meshPhysicalMaterial {...silver} />
-      </mesh>
-      {[ARC_START, ARC_START + ARC_LENGTH].map(angle => (
-        <mesh key={angle} position={POS(angle)}>
-          <sphereGeometry args={[.083, 16, 12]} />
-          <meshPhysicalMaterial {...silver} />
-        </mesh>
+    <group ref={group} rotation={[.11, -.22, .035]} position={[0, -.02, 0]} scale={.94}>
+      {[-1, 1].map(d => (
+        <group key={d}>
+          <Part at={[d*.224,-.91,0]} size={[.25,.33,.29]} r={.11} mat={graphite}/>
+          <Part at={[d*.247,-1.06,.05]} size={[.39,.28,.44]} r={.13} mat={pearl}/>
+          <Part at={[d*.247,-1.18,.06]} size={[.3,.065,.34]} r={.032} mat={jade}/>
+          <group position={[d*.405,-.49,0]} rotation={[0,0,d*.44]}>
+            <Part at={[0,-.13,0]} size={[.27,.53,.31]} r={.13} mat={jade}/>
+            <Part at={[0,-.34,0]} size={[.29,.3,.33]} r={.14} mat={pearl}/>
+          </group>
+        </group>
       ))}
-      <mesh position={[.65, 0, .235]}>
-        <sphereGeometry args={[.103, 24, 16]} />
-        <meshPhysicalMaterial color={indicator} emissive={indicator} emissiveIntensity={.16} metalness={.28} roughness={.22} clearcoat={1} />
-      </mesh>
+      <Part at={[0,-.61,0]} size={[.87,.8,.71]} r={.32} mat={pearl}/>
+      <Part at={[0,-.62,.348]} size={[.43,.235,.08]} r={.04} mat={graphite}/>
+      <Part at={[0,-.62,.395]} size={[.2,.063,.04]} r={.02}
+        mat={{ color:indicator, emissive:indicator, emissiveIntensity:.6 }}/>
+      <group rotation={[0,0,.085]} position={[0,.32,0]}>
+        <Part at={[0,.665,0]} size={[.07,.32,.07]} r={.035} mat={graphite}/>
+        <mesh position={[0,.847,0]}><sphereGeometry args={[.112,24,16]}/>
+          <meshPhysicalMaterial color="#ff9e27" clearcoat={1} roughness={.17} metalness={.28}/>
+        </mesh>
+        {[-1,1].map(d => <group key={d}>
+          <Part at={[d*.785,0,0]} size={[.35,.57,.46]} r={.165} mat={jade}/>
+          <Part at={[d*.93,0,0]} size={[.156,.369,.295]} r={.078} mat={pearl}/>
+        </group>)}
+        <Part at={[0,0,0]} size={[1.67,1.22,1.05]} r={.51} mat={pearl}/>
+        <Part at={[0,0,.16]} size={[1.44,.966,.79]} r={.345} mat={{...graphite,color:'#637c81'}}/>
+        <Part at={[0,0,.197]} size={[1.365,.893,.765]} r={.325}
+          mat={{color:'#061217', metalness:.38, roughness:.22, clearcoat:.5}}/>
+        {[-1,1].map(d => <group key={d}>
+          <Part at={[d*.29,.03,.545]} size={[.128,.267,.118]} r={.059} mat={glow}/>
+          <Part at={[d*.394,-.146,.555]} size={[.118,.046,.068]} r={.023} mat={{color:'#ff977c',emissive:'#ff7951',emissiveIntensity:.65}}/>
+        </group>)}
+        <mesh position={[0,-.04,.593]} rotation={[0,0,Math.PI*1.2]}>
+          <torusGeometry args={[.105,.017,8,22,Math.PI*.6]}/>
+          <meshBasicMaterial color="#9effed"/>
+        </mesh>
+      </group>
     </group>
   );
+}
+
+function Part({at, size, r, mat}) {
+  return <mesh position={at}>
+    <roundedBoxGeometry args={[...size, 5, r]} />
+    <meshPhysicalMaterial {...mat} />
+  </mesh>;
 }
 
 class SceneBoundary extends Component {
@@ -123,7 +140,7 @@ function Presence({ host, tone, onReady, onFailure }) {
         <ambientLight intensity={.7} />
         <directionalLight position={[-3, 5, 5]} intensity={2.2} color="#f4f7ff" />
         <directionalLight position={[4, 1, 1]} intensity={1.15} color="#b6e0df" />
-        <Mark host={host} tone={tone} />
+        <Pip host={host} tone={tone} />
       </Canvas>
     </SceneBoundary>
   );

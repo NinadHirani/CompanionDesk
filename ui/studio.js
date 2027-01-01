@@ -1,0 +1,198 @@
+// Shared offline shell. Everything navigates through the existing view and
+// conversation controls; no new privileged API surface or second chat store.
+import { animate } from 'motion/mini';
+import {
+  createElement, Search, SquarePen, ChartNoAxesColumn, MessageCircle, CalendarDays,
+  PanelsTopLeft, Workflow, Settings2, ChevronDown, PanelLeft, PictureInPicture2,
+  Plus, ListChecks, ShieldCheck, ArrowUp, Mail, Lightbulb, MessageSquare, CornerDownLeft
+} from 'lucide';
+import { paintLandscape } from './landscape';
+import rig from '../renderer/character-rig';
+
+const glyphs = { Search, SquarePen, ChartNoAxesColumn, MessageCircle, CalendarDays,
+  PanelsTopLeft, Workflow, Settings2, ChevronDown, PanelLeft, PictureInPicture2,
+  Plus, ListChecks, ShieldCheck, ArrowUp, Mail, Lightbulb, MessageSquare, CornerDownLeft };
+const byId = id => document.getElementById(id);
+const icon = name => {
+  const node = createElement(glyphs[name]);
+  node.setAttribute('aria-hidden', 'true');
+  node.classList.add('glyph');
+  return node;
+};
+for (const el of document.querySelectorAll('[data-glyph]')) el.replaceWith(icon(el.dataset.glyph));
+const night = matchMedia('(prefers-color-scheme: dark)');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const draw = () => paintLandscape(byId('landscape'), night.matches);
+draw();
+night.addEventListener('change', draw);
+rig.drawPipPreview(document.querySelector('.presence-fallback canvas'));
+const enter = el => {
+  if (!reduced.matches && !document.hidden) {
+    animate(el, { opacity: [.45, 1], transform: ['translateY(5px)', 'translateY(0px)'] },
+      { duration: .23, ease: 'easeOut' });
+  }
+};
+const chat = byId('view-ask'), picker = byId('ask-conv'), input = byId('ask-input');
+const finder = byId('finder'), query = byId('query'), results = byId('results');
+const history = byId('ask-conv-bar');
+const tab = name => document.querySelector('#tabs [data-view="' + name + '"]');
+const panel = byId('plan-toggle');
+function toggle(button, section, open) {
+  section.hidden = !open;
+  button.setAttribute('aria-expanded', String(open));
+  if (open) enter(section);
+}
+function showHistory(open) {
+  toggle(byId('history'), history, open);
+  if (open) picker.focus();
+}
+function selectChat(value) {
+  if (chat.hidden) tab('ask').click();
+  picker.value = value;
+  picker.dispatchEvent(new Event('change'));
+  showHistory(false);
+  input.focus();
+}
+function fresh() {
+  if (chat.hidden) tab('ask').click();
+  byId('ask-newchat').click();
+  showHistory(false);
+}
+byId('fresh').onclick = byId('mobile-new').onclick = fresh;
+byId('history').onclick = () => showHistory(history.hidden);
+picker.addEventListener('change', () => { showHistory(false); input.focus(); });
+byId('ask-rename').addEventListener('click', () => { if (picker.value) showHistory(false); });
+byId('local-info').onclick = () => {
+  byId('ai-status').click();
+  requestAnimationFrame(() => {
+    const target = byId('s-cloud')?.closest('.check');
+    if (target) target.scrollIntoView({block:'center'});
+  });
+};
+byId('rail-toggle').onclick = () => {
+  const closed = document.body.classList.toggle('compact-rail');
+  byId('rail-toggle').setAttribute('aria-expanded', String(!closed));
+};
+for (const b of document.querySelectorAll('.suggestions button')) {
+  b.onclick = () => {
+    // Leave text the user already drafted intact. Never auto-submit.
+    const prefix = b.dataset.prompt;
+    if (!input.value.startsWith(prefix) && prefix.length + input.value.length <= input.maxLength) {
+      input.setRangeText(prefix, 0, 0, 'end');
+    }
+    input.focus();
+    input.setSelectionRange(input.value.length, input.value.length);
+  };
+}
+document.addEventListener('DOMContentLoaded', () => {
+  const section = byId('planner-panel');
+  if (!panel || !section) return;
+  panel.hidden = false;
+  section.hidden = true;
+  panel.onclick = () => {
+    toggle(panel, section, section.hidden);
+    if (!section.hidden) byId('planner-request').focus();
+    else input.focus();
+  };
+});
+function chats() {
+  return Array.from(picker.options).filter(o => o.value).map(o => ({
+    title: o.label, id: o.value, run: () => selectChat(o.value)
+  }));
+}
+function recent() {
+  const list = byId('recent-list'), items = chats().slice(0, 8);
+  list.parentElement.hidden = !items.length;
+  list.replaceChildren();
+  for (const row of items) {
+    const b = document.createElement('button');
+    const text = document.createElement('span');
+    text.textContent = row.title; b.title = row.title;
+    b.append(icon('MessageSquare'), text); b.onclick = row.run;
+    if (picker.value === row.id) b.setAttribute('aria-current', 'true');
+    list.append(b);
+  }
+  byId('ask-delete').disabled = byId('ask-rename').disabled = !picker.value;
+}
+new MutationObserver(recent).observe(picker, {childList:true});
+picker.addEventListener('change', recent);
+recent();
+const settings = byId('settings-nav');
+for (const [label, id] of [['Setup','health-body'], ['Memory','about-items'], ['Profile','s-user'],
+  ['Voice','s-voice'], ['Privacy','s-screen-mode'], ['Providers','provider-list']]) {
+  const field = byId(id);
+  if (!field) continue;
+  const target = field.closest('section');
+  const b = document.createElement('button');
+  b.textContent = label;
+  b.onclick = () => {
+    const section = field.closest('.field,.check') || target;
+    section.setAttribute('tabindex', '-1');
+    section.focus({preventScroll:true});
+    section.scrollIntoView({block:'start'});
+  };
+  settings.append(b);
+}
+const keys = document.querySelectorAll('.rail-actions kbd');
+if (!/Mac|iPhone|iPad/.test(navigator.platform)) {
+  for (const key of keys) key.textContent = key.textContent.replace('⌘', 'Ctrl');
+}
+function search() {
+  const entries = [{title:'New chat', run:fresh},
+    ...Array.from(document.querySelectorAll('#tabs button:not([hidden])'),
+      b => ({title:b.textContent, run:()=>b.click()})), ...chats()];
+  const filter = query.value.toLocaleLowerCase().trim();
+  results.replaceChildren();
+  for (const item of entries.filter(r => r.title.toLocaleLowerCase().includes(filter))) {
+    const b = document.createElement('button');
+    b.append(icon(item.id ? 'MessageSquare' : 'CornerDownLeft'), document.createTextNode(item.title));
+    b.onclick = () => { finder.close(); item.run(); };
+    results.append(b);
+  }
+  if (!results.children.length) results.textContent = 'No matching chats or actions.';
+}
+function openFinder() {
+  if (finder.open || byId('tabs').hidden || document.querySelector('.cd-approval-overlay:not([hidden])')) return;
+  query.value = ''; search(); finder.showModal(); enter(finder); query.focus();
+}
+byId('toolbox').onclick = byId('search').onclick = openFinder;
+byId('dismiss').onclick = () => finder.close();
+query.oninput = search;
+finder.addEventListener('keydown', e => {
+  const items = [query, ...results.querySelectorAll('button')];
+  if (e.key === 'Enter' && e.target === query && !e.isComposing) {
+    e.preventDefault(); items[1]?.click();
+  }
+  if (['ArrowUp','ArrowDown'].includes(e.key)) {
+    e.preventDefault();
+    const n = items.indexOf(e.target) + (e.key === 'ArrowUp' ? -1 : 1);
+    items[(n + items.length) % items.length].focus();
+  }
+});
+document.addEventListener('keydown', e => {
+  if (e.defaultPrevented || e.isComposing || finder.open || byId('tabs').hidden ||
+      document.querySelector('.cd-approval-overlay:not([hidden])')) return;
+  if (e.key === 'Escape' && !history.hidden && !chat.hidden) {
+    showHistory(false); byId('history').focus();
+  }
+  if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
+  const key = e.key.toLowerCase();
+  if (key === 'k' || key === 'n') {
+    e.preventDefault();
+    if (key === 'k') openFinder(); else fresh();
+  }
+});
+const views = new MutationObserver(records => {
+  for (const {target} of records) if (!target.hidden) {
+    window.scrollTo(0,0);
+    if (target !== chat) {
+      showHistory(false);
+      document.body.classList.remove('compact-rail');
+      byId('rail-toggle').setAttribute('aria-expanded','true');
+    }
+    enter(target);
+  }
+});
+for (const view of document.querySelectorAll('main.view')) {
+  views.observe(view, {attributes:true, attributeFilter:['hidden']});
+}

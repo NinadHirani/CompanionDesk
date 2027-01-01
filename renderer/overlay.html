@@ -2,18 +2,19 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'none'" />
   <title>CompanionDesk overlay</title>
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="character.css" />
 </head>
 <body class="overlay">
+  <div class="overlay-head"><img src="../build/icon.png" width="25" height="25" alt="">CompanionDesk<button id="ov-close" aria-label="Close overlay">Esc</button></div>
   <div id="cd-character" class="cd-character-mount" aria-hidden="false"></div>
   <div class="ov-top">
     <input id="ov-input" type="text" maxlength="20000" autocomplete="off" aria-label="Ask CompanionDesk" placeholder="Ask anything..." />
     <button id="ov-screen" aria-label="Ask about my screen">Screen</button>
     <button id="ov-mic" aria-label="Speak your question">Speak</button>
-    <button id="ov-close" aria-label="Close overlay">Esc</button>
+
   </div>
   <div id="ov-picker" class="ov-picker" hidden></div>
   <div id="ov-preview" class="ov-preview" hidden role="status"><img alt="" /><span></span></div>

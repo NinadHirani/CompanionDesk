@@ -4,24 +4,34 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <!-- Web build: same lockdown as the desktop window, plus localhost so the browser can reach the local Ollama API, and 'wasm-unsafe-eval' for sql.js. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self' http://127.0.0.1:11434 http://localhost:11434" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self' http://127.0.0.1:11434 http://localhost:11434" />
   <title>CompanionDesk</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
+  <canvas id="landscape" aria-hidden="true"></canvas>
   <header class="topbar">
     <div class="brand"><img src="vendor/companion-icon.png" alt="" width="38" height="38" /><h1 id="app-title">CompanionDesk</h1></div>
     <p id="staging-profile" class="hint" hidden>Staging — isolated test profile</p>
+    <div class="rail-actions">
+      <button id="fresh" type="button"><i data-glyph="SquarePen"></i>New chat<kbd>⌘ N</kbd></button>
+      <button id="search" type="button"><i data-glyph="Search"></i>Search<kbd>⌘ K</kbd></button>
+    </div>
     <nav class="tabs" id="tabs" aria-label="Sections">
-      <button data-view="today" class="active">Today</button>
-      <button data-view="ask">Ask</button>
-      <button data-view="grades">Grades</button>
-      <button data-view="about">About me</button>
+      <button data-view="ask"><i data-glyph="MessageCircle"></i>Ask</button>
+      <button data-view="today" class="active"><i data-glyph="CalendarDays"></i>Today</button>
+      <button data-view="grades"><i data-glyph="ChartNoAxesColumn"></i>Grades</button>
+      <button data-view="about"><i data-glyph="Settings2"></i>About me</button>
     </nav>
+    <section class="recents" hidden><h2>Recent chats</h2><div id="recent-list"></div></section>
     <span class="spacer"></span>
     <button id="ai-status" class="status" type="button" aria-live="polite">Checking local model</button>
     <button id="import-btn" class="primary" hidden>Import syllabus</button>
   </header>
+  <dialog id="finder" aria-label="Search chats and actions">
+    <div class="query"><i data-glyph="Search"></i><input type="search" id="query" autofocus autocomplete="off" aria-label="Search chats and actions" placeholder="Search chats and actions…"><button id="dismiss">Esc</button></div>
+    <div id="results"></div>
+  </dialog>
 
   <div id="undo-bar" class="undo-bar" hidden role="status">
     <span id="undo-text"></span>
@@ -31,6 +41,7 @@
   <!-- Today -->
   <main id="view-today" class="layout view">
     <div class="col-main">
+      <h2 class="page-title">Today</h2>
       <section id="brief-card" class="card" aria-labelledby="brief-h">
         <h2 id="brief-h">Next up</h2>
         <div id="brief-body"></div>
@@ -101,29 +112,17 @@
 
   <!-- Ask -->
   <main id="view-ask" class="narrow view" hidden>
-    <section class="card ask-composer">
-      <div class="presence-hero">
-        <div class="presence-copy">
-          <h2 id="ask-heading">Ask</h2>
-          <p id="ask-greet" class="hint"></p>
-          <p id="ask-sub" class="ask-sub" hidden></p>
-          <input id="ask-rename-input" class="ask-sub" hidden maxlength="80" autocomplete="off" aria-label="Rename conversation">
-        </div>
-        <div class="presence-visual" id="presence-visual" aria-hidden="true">
-          <div class="presence-fallback"><img src="vendor/companion-icon.png" alt="" width="100" height="100" /></div>
-          <div id="presence-stage"></div>
-        </div>
-      </div>
-      <div class="field composer-field"><label for="ask-input">Your question</label>
-        <textarea id="ask-input" rows="3" maxlength="20000" placeholder="Ask anything — plan your week, draft an email, debug code, brainstorm ideas..."></textarea>
-      </div>
-      <div class="composer-actions">
-        <p class="hint">Uses your local AI, schedule and notes you choose to share.</p>
-        <button id="ask-btn" class="primary">Ask</button>
-      </div>
-    </section>
-    <div id="ask-proposals"></div>
-    <div class="field" id="ask-conv-bar">
+    <div class="chat-bar">
+      <button id="rail-toggle" aria-label="Toggle sidebar" title="Toggle sidebar" aria-expanded="true"><i data-glyph="PanelLeft"></i></button>
+      <button id="history" aria-expanded="false" aria-controls="ask-conv-bar">
+        <span id="ask-sub" class="ask-sub" hidden></span><span class="empty-title">New chat</span><i data-glyph="ChevronDown"></i>
+      </button>
+      <input id="ask-rename-input" class="ask-sub" hidden maxlength="80" autocomplete="off" aria-label="Rename conversation">
+      <div class="spacer"></div>
+
+      <button id="mobile-new" aria-label="New chat"><i data-glyph="SquarePen"></i></button>
+    </div>
+    <div class="field" id="ask-conv-bar" hidden>
       <label for="ask-conv">Conversation</label>
       <select id="ask-conv"><option value="">New chat</option></select>
       <button id="ask-newchat" type="button">New chat</button>
@@ -132,6 +131,31 @@
       <p class="hint">History stays on this device. The cloud fallback never sees past messages.</p>
     </div>
     <div id="ask-log" role="log"></div>
+    <div id="ask-proposals"></div>
+    <div class="welcome">
+      <div class="presence-visual" id="presence-visual" aria-hidden="true">
+        <div class="presence-fallback"><canvas width="420" height="350"></canvas></div>
+        <div id="presence-stage"></div>
+      </div>
+      <h2 id="ask-heading">What’s on your mind?</h2>
+      <p id="ask-greet" class="sr-only"></p>
+    </div>
+    <section class="ask-composer" aria-label="Message composer">
+      <label class="sr-only" for="ask-input">Your question</label>
+      <textarea id="ask-input" rows="3" maxlength="20000" placeholder="Ask anything…" spellcheck="true"></textarea>
+      <div class="composer-actions">
+        <button id="toolbox" aria-label="Open shortcuts" title="Search chats and actions"><i data-glyph="Plus"></i></button>
+
+        <div class="spacer"></div>
+        <button id="local-info" title="Review privacy and local setup"><i data-glyph="ShieldCheck"></i>Privacy</button>
+        <button id="ask-btn" class="primary" aria-label="Send message" title="Send message (Enter)"><i data-glyph="ArrowUp"></i></button>
+      </div>
+    </section>
+    <div class="suggestions" aria-label="Prompt starters">
+      <button data-prompt="Help me plan today around my schedule and deadlines. "><i data-glyph="CalendarDays"></i>Plan my day</button>
+      <button data-prompt="Help me write a concise email about "><i data-glyph="Mail"></i>Draft an email</button>
+      <button data-prompt="Brainstorm three different approaches to "><i data-glyph="Lightbulb"></i>Brainstorm</button>
+    </div>
     <p id="ask-live" class="sr-only" role="status" aria-live="polite"></p>
   </main>
 
@@ -142,6 +166,8 @@
 
   <!-- About me -->
   <main id="view-about" class="narrow view" hidden>
+    <h2 class="page-title">About me</h2>
+    <nav id="settings-nav" aria-label="Jump to a setting"></nav>
     <section class="card">
       <h2>Setup check</h2>
       <p id="health-summary"></p>
@@ -355,6 +381,7 @@
   <script src="ask.js"></script>
   <script src="about.js"></script>
   <script src="onboarding.js"></script>
+  <script src="vendor/studio.js"></script>
   <script src="boot.js"></script>
 </body>
 </html>

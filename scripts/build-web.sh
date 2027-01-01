@@ -6,6 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 mkdir -p web/vendor web/core web/prompts
+node scripts/build-studio.js web
 # Renderer modules: the same files the desktop window loads, in the same
 # order. The overlay and the recorder are Electron-only (overlay.js,
 # pcm.js, recorder*.js) and stay out of the browser bundle.

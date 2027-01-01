@@ -34,7 +34,11 @@ function createDesktopCharacter({db,overlay,dashboard,iconPath}){
   let custom=null;
   try{custom=Pack.parse(db.getSetting(IMPORT,''));}catch{}
   if(pref.pack==='custom'&&!custom)pref.pack='pip';
-  const pack=()=>pref.pack==='custom'?custom:Pack.validate(Builtins[pref.pack]);
+  const pack=()=>{
+    if(pref.pack==='custom')return custom;
+    const data=Pack.validate(Builtins[pref.pack]);
+    return pref.pack==='pip'?{...data,finish:'porcelain'}:data;
+  };
   const dimensions=()=>({width:Math.round(Motion.WIDTH*SIZES[pref.size]),height:Math.round(Motion.HEIGHT*SIZES[pref.size])});
   const alive=w=>w&&!w.isDestroyed();
   const save=()=>{try{db.setSetting(SETTINGS,JSON.stringify(pref));}catch{}};

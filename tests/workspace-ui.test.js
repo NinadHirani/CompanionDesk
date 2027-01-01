@@ -500,7 +500,7 @@ test('the search filter and category select hide rows client-side', async () => 
     const search = findInput(box, /search connectors/);
     search.value = 'rss';
     search.handlers.input[0]();
-    const rowDivs = box.children.filter((c) => c.tagName === 'div' && c.children.length);
+    const rowDivs = box.children.filter((c) => c.tagName === 'details' && c.children.length);
     const rssRow = rowDivs.find((r) => allNodes(r).some((n) => /RSS feeds - discovered/.test(n.textContent || '')));
     const ghRow = rowDivs.find((r) => allNodes(r).some((n) => /GitHub - discovered/.test(n.textContent || '')));
     assert.ok(rssRow && ghRow, 'both rows rendered as wrapped rows');
@@ -917,3 +917,35 @@ test('workspace: sensitive rows are not offered for editing, with an honest line
   uninstallDom();
 });
 
+
+test('the Electron preload channel spellings load the catalog without activating a connector', async () => {
+  installDom();
+  try {
+    const bridge = bridgeStub({connectors: [{id:'local',name:'Local',state:'discovered'}]});
+    for (const suffix of ['connect', 'disconnect', 'readmit', 'revoke']) {
+      const legacy = 'workspace_connector_' + suffix;
+      bridge['workspace_connector' + suffix[0].toUpperCase() + suffix.slice(1)] = bridge[legacy];
+      delete bridge[legacy];
+    }
+    bridge.workspace_rows = async view => ({ ok:true, view, rows:[GOOD_ROW] });
+    const P = await loadPanel();
+    P.mount({api:Object.freeze(bridge),initialView:'tasks'});
+    assert.ok(await until(() => bridge.__calls.connectors === 1));
+    assert.deepEqual(bridge.__calls.connect, []);
+    assert.match(statusText(), /showing 1 of 1/);
+    assert.match(rowsOf()[0].textContent, /Evening plan/);
+  } finally { uninstallDom(); }
+});
+
+test('a mismatched workspace response never shows a different view’s rows', async () => {
+  installDom();
+  try {
+    const bridge = bridgeStub({});
+    bridge.workspace_rows = async () => ({ ok: true, view: 'memory', rows: [GOOD_ROW] });
+    const panel = await loadPanel();
+    panel.mount({ api: bridge, initialView: 'tasks' });
+    assert.ok(await until(() => bridge.__calls.connectors === 1));
+    assert.equal(rowsOf().length, 0);
+    assert.match(statusText(), /unavailable/);
+  } finally { uninstallDom(); }
+});

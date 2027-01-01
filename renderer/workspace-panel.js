@@ -26,10 +26,32 @@
     let a = preferred;
     if (a === undefined) a = typeof window !== 'undefined' ? window.companiondesk : null;
     if (!a || typeof a !== 'object') return null;
+    // Electron maps only the colon in e.g. workspace:connectorConnect.
+    // Normalize the older panel spellings without mutating the frozen preload.
+    a = {
+      ...a,
+      workspace_connector_connect: a.workspace_connectorConnect || a.workspace_connector_connect,
+      workspace_connector_disconnect: a.workspace_connectorDisconnect || a.workspace_connector_disconnect,
+      workspace_connector_revoke: a.workspace_connectorRevoke || a.workspace_connector_revoke,
+      workspace_connector_readmit: a.workspace_connectorReadmit || a.workspace_connector_readmit,
+      memoryPaused: a.memory_paused || a.memoryPaused,
+      memoryPause: a.memory_pause || a.memoryPause,
+      memoryClear: a.memory_clear || a.memoryClear,
+      memoryEdit: a.memory_edit || a.memoryEdit,
+    };
     for (const m of METHODS) {
       if (typeof a[m] !== 'function') return null;
     }
     return a;
+  }
+
+  // Current IPC replies include the view with the records. Older web
+  // bridges returned a bare array. Never display another view's data.
+  async function readRows(a, name) {
+    const reply = await a.workspace_rows(name);
+    if (Array.isArray(reply)) return reply;
+    if (reply?.ok === true && reply.view === name && Array.isArray(reply.rows)) return reply.rows;
+    throw new Error('Workspace records unavailable');
   }
 
   function shaper() {
@@ -116,6 +138,7 @@
     b.type = 'button';
     b.textContent = label;
     if (ariaLabel) b.setAttribute('aria-label', ariaLabel);
+    if (!onClick) return b;
     b.addEventListener('click', () => {
       if (b.disabled) return;
       b.disabled = true;
@@ -264,7 +287,11 @@
       });
       for (const e of list) {
         if (!e || typeof e !== 'object') continue;
-        const rowEl = el('div');
+        const rowEl = el('details');
+        rowEl.className = 'connector';
+        const summary = el('summary');
+        summary.textContent = (e.name || e.id) + ' · ' + (e.state || 'discovered');
+        rowEl.appendChild(summary);
         connEl.appendChild(rowEl);
         rowWrappers.push({ rowEl, category: e.category, hay: ((e.name || '') + ' ' + (e.id || '') + ' ' + (e.category || '')).toLowerCase() });
         rowEl.appendChild(line((e.name || e.id) + ' - ' + (e.state || 'discovered') + ' - ' + (e.costNote || '') + ' - ' + (e.limits || '')));
@@ -633,7 +660,7 @@
       // entries and the refusal surfaces verbatim. Cancel never sends.
       if (typeof a.memoryEdit === 'function') {
         let rows = null;
-        try { rows = await a.workspace_rows('memory'); } catch (err) { rows = null; }
+        try { rows = await readRows(a, 'memory'); } catch (err) { rows = null; }
         const known = Array.isArray(rows);
         const editable = known ? rows.filter((r) => r && typeof r.id === 'string' && !r.sensitive) : [];
         const sensitiveCount = known ? rows.filter((r) => r && typeof r.id === 'string' && r.sensitive).length : 0;
@@ -695,7 +722,7 @@
         }
         let rows;
         try {
-          rows = await a.workspace_rows(name);
+          rows = await readRows(a, name);
         } catch {
           say('workspace: unavailable right now');
           await renderConnectors(a);
