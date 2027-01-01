@@ -17,6 +17,7 @@
 
   function renderStatus(ai) {
     const chip = document.getElementById('ai-status');
+    chip.dataset.modelState = ai.ollama && ai.modelLoaded ? 'ready' : 'unavailable';
     if (ai.ollama) {
       chip.textContent = ai.modelLoaded
         ? `Local model ready: ${ai.model}`

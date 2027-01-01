@@ -10,7 +10,7 @@
 </head>
 <body>
   <header class="topbar">
-    <h1 id="app-title">CompanionDesk</h1>
+    <div class="brand"><img src="vendor/companion-icon.png" alt="" width="38" height="38" /><h1 id="app-title">CompanionDesk</h1></div>
     <p id="staging-profile" class="hint" hidden>Staging — isolated test profile</p>
     <nav class="tabs" id="tabs" aria-label="Sections">
       <button data-view="today" class="active">Today</button>
@@ -18,8 +18,8 @@
       <button data-view="grades">Grades</button>
       <button data-view="about">About me</button>
     </nav>
-    <button id="ai-status" class="status" type="button" aria-live="polite">Checking local model</button>
     <span class="spacer"></span>
+    <button id="ai-status" class="status" type="button" aria-live="polite">Checking local model</button>
     <button id="import-btn" class="primary" hidden>Import syllabus</button>
   </header>
 
@@ -101,16 +101,26 @@
 
   <!-- Ask -->
   <main id="view-ask" class="narrow view" hidden>
-    <section class="card">
-      <h2 id="ask-heading">Ask</h2>
-      <p id="ask-greet" class="hint"></p>
-      <p id="ask-sub" class="ask-sub" hidden></p>
-      <input id="ask-rename-input" class="ask-sub" hidden maxlength="80" autocomplete="off" aria-label="Rename conversation">
-      <div class="field"><label for="ask-input">Your question</label>
+    <section class="card ask-composer">
+      <div class="presence-hero">
+        <div class="presence-copy">
+          <h2 id="ask-heading">Ask</h2>
+          <p id="ask-greet" class="hint"></p>
+          <p id="ask-sub" class="ask-sub" hidden></p>
+          <input id="ask-rename-input" class="ask-sub" hidden maxlength="80" autocomplete="off" aria-label="Rename conversation">
+        </div>
+        <div class="presence-visual" id="presence-visual" aria-hidden="true">
+          <div class="presence-fallback"><img src="vendor/companion-icon.png" alt="" width="100" height="100" /></div>
+          <div id="presence-stage"></div>
+        </div>
+      </div>
+      <div class="field composer-field"><label for="ask-input">Your question</label>
         <textarea id="ask-input" rows="3" maxlength="20000" placeholder="Ask anything — plan your week, draft an email, debug code, brainstorm ideas..."></textarea>
       </div>
-      <button id="ask-btn" class="primary">Ask</button>
-      <p class="hint">Answers use your local AI, your schedule, and any notes you choose to share. When it does not know something in your schedule, it says so.</p>
+      <div class="composer-actions">
+        <p class="hint">Uses your local AI, schedule and notes you choose to share.</p>
+        <button id="ask-btn" class="primary">Ask</button>
+      </div>
     </section>
     <div id="ask-proposals"></div>
     <div class="field" id="ask-conv-bar">

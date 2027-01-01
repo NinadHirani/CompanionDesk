@@ -8,6 +8,7 @@
 
 const { app, BrowserWindow, ipcMain, dialog, session, desktopCapturer, systemPreferences, shell, safeStorage } = require('electron');
 const { createOverlayController } = require('./overlay');
+const { createDesktopCharacter } = require('./desktop-character');
 const Character = require('./character');
 // M6 slice 4: wake word. The engine owns the gate chain and the session
 // machine (src/wake-engine.js); main wires it to real settings, model
@@ -306,6 +307,7 @@ let connectorCredentialStore = null;
 let connectorCredentialAuthorizations = null;
 let win = null;
 let overlay = null;
+let desktopCharacter = null;
 let wakeEngine = null;
 
 // The in-memory agent runtime (Gate 2). Constructed in init(); nothing in
@@ -410,6 +412,7 @@ function runDisplayDelivery() {
   if (!r || r.ok !== true) {
     console.warn('[agent] display delivery refused: ' + String((r && r.reason) || 'unknown'));
   }
+  if (r?.ok && r.delivered > 0) desktopCharacter?.signal('notification');
   return r;
 }
 let agentReminders = null;
@@ -831,7 +834,7 @@ async function init() {
         // agentApprovalSurface is created just below; the closure reads it
         // at fire time, so the order is safe. The hook is fire-and-forget
         // inside the driver and never changes a run outcome.
-        onAwaitingApproval: (info) => (agentApprovalSurface ? agentApprovalSurface.offer(info.runId) : null),
+        onAwaitingApproval: (info) => { desktopCharacter?.signal('awaiting_approval'); return agentApprovalSurface ? agentApprovalSurface.offer(info.runId) : null; },
       });
       // Gate 2 3j.12, decision D1 (option a, 25 Nov 2026): the ONLY run
       // entry point. A run reaches driver.run() exclusively through
@@ -1191,6 +1194,7 @@ function registerIpc() {
     const controller = claimAsk(requestId, _e && _e.sender);
     if (!controller) return { ok: false, error: 'ask_busy' };
     try {
+      desktopCharacter?.signal('thinking');
       const sel = await modelSelection();
       if (controller.signal.aborted) return { ok: false, error: 'cancelled' };
       if (promptText) chatLtm.autoSaveFromText(promptText);
@@ -1208,6 +1212,7 @@ function registerIpc() {
       });
     } finally {
       releaseAsk(requestId);
+      desktopCharacter?.signal('idle');
     }
   });
   ipcMain.handle('ai:cancel', (_e, payload) => {
@@ -1368,24 +1373,28 @@ function registerIpc() {
   ipcMain.handle('calendar:upcoming', async (_e, payload) => CAL.upcoming(db, payload, todayIso()));
   ipcMain.handle('calendar:remove', async (_e, payload) => CAL.removeCalendar(db, payload));
 
+  ipcMain.handle('character:desktop', (e, payload) => desktopCharacter ? desktopCharacter.handle(e, payload) : { ok: false, error: 'not_ready' });
   ipcMain.handle('overlay:ask', async (_e, payload) => {
     const requestId = payload && typeof payload.request_id === 'string' ? `overlay_${payload.request_id}` : `overlay_${Date.now()}`;
     const controller = claimAsk(requestId, _e && _e.sender);
     if (!controller) { wakeQueryDone(); return { ok: false, error: 'ask_busy' }; }
     try {
+      desktopCharacter?.signal('thinking');
       const sel = await modelSelection();
       return await P.ask(ctx(), payload, todayIso(), {
         model: sel.chat.model,
         onToken: (t) => overlay.send('overlay:token', t),
         signal: controller.signal,
+        ltmMemories: chatLtm && payload && typeof payload.prompt === 'string' ? chatLtm.search(payload.prompt.slice(0, 20000), { limit: 4 }) : [],
       });
     } finally {
       releaseAsk(requestId);
+      desktopCharacter?.signal('idle');
       wakeQueryDone(); // no-op unless a wake detection is holding the session
     }
   });
   ipcMain.handle('overlay:show', async () => { overlay.show(); return { ok: true }; });
-  ipcMain.handle('overlay:hide', async () => { overlay.hide(); wakeQueryDone(); return { ok: true }; });
+  ipcMain.handle('overlay:hide', async () => { overlay.hide(); desktopCharacter?.signal('idle'); wakeQueryDone(); return { ok: true }; });
   ipcMain.handle('overlay:status', async () => ({ ok: true, hotkey: savedHotkey(), registered: overlay.getHotkey() !== null }));
   ipcMain.handle('overlay:setHotkey', async (_e, payload) => {
     const n = hotkey.normalize(payload && payload.accelerator);
@@ -1518,6 +1527,7 @@ function registerIpc() {
     const controller = claimAsk(requestId, _e && _e.sender);
     if (!controller) return { ok: false, error: 'ask_busy' };
     try {
+      desktopCharacter?.signal('thinking');
       return await askAboutScreen(ctx(), payload, todayIso(), {
         visionModel: (await modelSelection()).vision.model,
         capture: (windowId) => captureWindow({ desktopCapturer, systemPreferences, windowId }),
@@ -1526,6 +1536,7 @@ function registerIpc() {
       });
     } finally {
       releaseAsk(requestId);
+      desktopCharacter?.signal('idle');
     }
   });
 
@@ -2171,6 +2182,8 @@ app.whenReady().then(async () => {
   overlay.ensure();
   overlay.register(savedHotkey());
   createWindow();
+  desktopCharacter = createDesktopCharacter({ db, overlay, dashboard: () => win, iconPath: path.join(__dirname, '..', 'build', 'icon.png') });
+  if (!SMOKE) desktopCharacter.restore();
   if (SMOKE) {
     console.log('smoke-ok');
     setTimeout(() => app.quit(), 400);
@@ -2182,6 +2195,7 @@ app.on('activate', () => {
 });
 
 app.on('before-quit', () => {
+  desktopCharacter?.destroy();
   if (runtimeRecovery) runtimeRecovery.stop();
   // The agent state store converges and closes first: an acknowledged
   // transition is already durable (each append flushes), so this final save

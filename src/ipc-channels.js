@@ -59,6 +59,7 @@ const IPC_CHANNELS = Object.freeze([
   'calendar:import',
   'calendar:upcoming',
   'calendar:remove',
+  'character:desktop',
   'overlay:ask',
   'overlay:show',
   'overlay:hide',
