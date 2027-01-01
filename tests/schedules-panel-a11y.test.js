@@ -63,3 +63,9 @@ test('the a11y change adds no new channel, method or event surface', () => {
   assert.equal(before.length, 3, 'the sweep must not add event listeners (create, stop-editing, action buttons)');
   assert.match(src, /const METHODS = \['schedules_list', 'schedules_create', 'schedules_update', 'schedules_pause', 'schedules_resume', 'schedules_cancel'\];/, 'the product channel set is unchanged');
 });
+
+// A view-scoped panel must not create an implicit dashboard grid row.
+test('schedules mount within the Operator view', () => {
+  assert.match(src, /document\.getElementById\('view-operator'\)/);
+  assert.match(src, /host\.appendChild\(panel\)/);
+});

@@ -55,9 +55,12 @@ test('the agent status line renders inside a polite live region', async () => {
     readyState: 'complete',
     body: stubElement('body'),
     createElement(tag) { const e = stubElement(tag); created.push(e); return e; },
-    getElementById() { return null; },
+    getElementById(id) { return id === 'view-operator' ? operator : null; },
     addEventListener() {},
   };
+  const operator = stubElement('main');
+  operator.id = 'view-operator';
+  doc.body.appendChild(operator);
   const bridge = {};
   for (const m of ['status_get', 'runs_get', 'audit_read', 'providers_get', 'notifications_read', 'reminders_read']) {
     bridge[m] = () => Promise.resolve({ ok: false });
@@ -71,6 +74,7 @@ test('the agent status line renders inside a polite live region', async () => {
     for (let i = 0; i < 100 && !created.some((e) => e.id === 'agent-status'); i++) await sleep(5);
     const panel = created.find((e) => e.id === 'agent-status');
     assert.ok(panel, 'the panel section self-mounts on refusal');
+    assert.ok(operator.children.includes(panel), 'agent status belongs to the Operator view');
     const lines = deepChildren(panel, []).filter((c) => c.textContent === 'agent: unavailable');
     assert.equal(lines.length, 1, 'the unavailable status line renders exactly once');
     assert.equal(lines[0].attrs['aria-live'], 'polite', 'the status line must be a polite live region');
@@ -93,9 +97,12 @@ test('the acknowledge button accessible name follows its acknowledged state', as
     readyState: 'complete',
     body: stubElement('body'),
     createElement(tag) { const e = stubElement(tag); created.push(e); return e; },
-    getElementById() { return null; },
+    getElementById(id) { return id === 'view-operator' ? operator : null; },
     addEventListener() {},
   };
+  const operator = stubElement('main');
+  operator.id = 'view-operator';
+  doc.body.appendChild(operator);
   const bridge = {};
   for (const m of ['status_get', 'runs_get', 'audit_read', 'providers_get', 'notifications_read', 'reminders_read']) {
     bridge[m] = (q) => {

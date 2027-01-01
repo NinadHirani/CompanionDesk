@@ -50,10 +50,16 @@
   function panelEl() {
     let panel = document.getElementById('planner-panel');
     if (!panel) {
+      const host = document.getElementById('view-ask');
+      if (!host) return null;
       panel = document.createElement('section');
       panel.id = 'planner-panel';
+      panel.className = 'card planner-panel';
       panel.setAttribute('aria-label', 'Command bar');
-      document.body.appendChild(panel);
+      // Keep the planner inside the chat's own responsive layout and
+      // hidden with its view. Appending directly to the grid body made
+      // the command bar occupy an implicit row above the actual page.
+      host.appendChild(panel);
     }
     return panel;
   }
@@ -62,12 +68,12 @@
     const a = api();
     if (!a) return;
     const panel = panelEl();
-    if (panel.querySelector('#planner-request')) return;
+    if (!panel || panel.querySelector('#planner-request')) return;
 
     const heading = el('h2', 'Command bar');
     panel.appendChild(heading);
 
-    const row = el('div');
+    const row = el('div', undefined, 'planner-controls');
     const input = document.createElement('input');
     input.id = 'planner-request';
     input.type = 'text';

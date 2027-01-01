@@ -45,12 +45,15 @@
   function panelEl() {
     let panel = document.getElementById('agent-status');
     if (!panel) {
+      const host = document.getElementById('view-operator');
+      if (!host) return null;
       panel = document.createElement('section');
       panel.id = 'agent-status';
+      panel.className = 'card auxiliary-panel';
       // Landmark name: a labelled section is a region screen readers can
       // navigate to. Rendering and channel rules are untouched.
       panel.setAttribute('aria-label', 'Agent status');
-      document.body.appendChild(panel);
+      host.appendChild(panel);
     }
     return panel;
   }
@@ -72,6 +75,7 @@
         a.reminders_read({ limit: 20 }),
       ]);
       const panel = panelEl();
+      if (!panel) return;
       panel.textContent = '';
       if (!status || status.ok !== true) {
         panel.appendChild(statusLine('agent: unavailable'));

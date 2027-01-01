@@ -26,12 +26,15 @@
   function panelEl() {
     let panel = document.getElementById('schedules-panel');
     if (!panel) {
+      const host = document.getElementById('view-operator');
+      if (!host) return null;
       panel = document.createElement('section');
       panel.id = 'schedules-panel';
+      panel.className = 'card auxiliary-panel';
       // Accessibility sweep (28 Nov 2026): a self-mounted landmark section
       // needs an accessible name (the agent and memory panels already do).
       panel.setAttribute('aria-label', 'Schedules');
-      document.body.appendChild(panel);
+      host.appendChild(panel);
     }
     return panel;
   }
@@ -145,6 +148,7 @@
     try {
       const res = await a.schedules_list({ limit: 20 });
       const panel = panelEl();
+      if (!panel) return;
       ensureForm(panel);
       const listEl = document.createElement('div');
       listEl.id = 'schedules-list';
