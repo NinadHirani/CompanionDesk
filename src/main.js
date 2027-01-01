@@ -477,7 +477,7 @@ function restoreConnectorState() {
 // reach the workspace view (the memory panel's per-search consent governs
 // them; M4 defines any wider treatment).
 const workspaceRows = createWorkspaceRows({
-  conversations: () => chatHistory.listConversations(db),
+  conversations: () => chatHistory.listConversations(db).conversations,
   tasks: () => (agentReminders ? agentReminders.list() : []),
   memory: () => {
     const r = P.itemsMemory(ctx());

@@ -60,7 +60,7 @@ test('the shared view switcher knows the workspace view and survives a missing s
 test('main wires the rows provider with the six owning sources and never registers a second tool', () => {
   const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'utf8');
   assert.ok(mainSrc.includes('createWorkspaceRows('), 'rows provider wired');
-  assert.ok(mainSrc.includes("conversations: () => chatHistory.listConversations(db)"), 'conversations source');
+  assert.ok(mainSrc.includes("conversations: () => chatHistory.listConversations(db).conversations"), 'conversations source');
   assert.ok(mainSrc.includes("sensitive !== true"), 'sensitive memory rows filtered out');
   assert.ok(mainSrc.includes('CONNECTOR_CREDENTIAL_REFS'), 'credential refs map present');
 });
