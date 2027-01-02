@@ -3,6 +3,22 @@
 How CompanionDesk gets from this repository onto a person's machine, and how
 installed copies stay current.
 
+## Apple Silicon review and signing
+
+The Studio pull request runs a separate read-only [review workflow](../.github/workflows/character-preview.yml).
+It builds an ad hoc arm64 DMG without private credentials, mounts it read-only,
+checks the signature, then runs the packaged app against a staging profile.
+The review artifact expires in seven days. Ad hoc builds use manual updates.
+
+For a Developer ID build, configure the five Apple variables in the signing
+table and use `node scripts/build-dist.js --mac`. Complete credentials enable
+the hardened runtime, notarization, DMGs and updater ZIPs for both Mac
+architectures. A partial configuration fails. Set `REQUIRE_MAC_NOTARIZATION=true`
+to also fail if all credentials are missing. Verification checks the signature,
+stapled ticket and Gatekeeper assessment before distribution. Never provide
+production credentials to a pull request. The source package keeps its unsigned
+default. Only a signed distribution carries the Developer ID updater marker.
+
 ## Download UX
 
 Downloads live on GitHub Releases. Two doors:

@@ -1,6 +1,6 @@
 # CompanionDesk Privacy Policy (draft)
 
-Last updated: December 25, 2026.
+Last updated: January 2, 2027.
 
 CompanionDesk is a local-first personal AI companion.
 
@@ -18,6 +18,15 @@ CompanionDesk is a local-first personal AI companion.
 - **Voice.** If you use the Speak button, your voice is recorded in memory,
   converted to text by a program on your device (whisper.cpp), and the
   recording is deleted immediately. It is never sent anywhere.
+- **Quick conversations.** Keep this chat locally saves typed or transcribed
+  turns to local history. It starts unchecked on each new overlay session.
+  Screen questions stay separate. Earlier saved chats remain until you delete them.
+- **Desktop character.** The character uses cursor coordinates near its own
+  surface and system idle time. An optional macOS Accessibility helper can
+  check the focused window's bounds and fullscreen state for this session.
+  The helper reads no titles, document text or screenshots. Geometry stays
+  in memory. Hiding the character or quitting turns the option off. Check-in
+  badges store a type and local date, with no text or audio.
 - **Window questions.** If you click Screen and pick a window, one screenshot
   of only that window is taken, handed to a local model on your device, and
   discarded. You see a preview and the window's title while it is sent. It is

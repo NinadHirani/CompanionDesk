@@ -49,6 +49,9 @@ class Node {
 
 function mount(fake) {
   const body = new Node('body');
+  const ask = new Node('main');
+  ask.id = 'view-ask';
+  body.appendChild(ask);
   global.document = {
     readyState: 'complete', body,
     createElement: (t) => new Node(t),
@@ -83,6 +86,8 @@ test('plan flow: sends only { request }, shows steps as text, flags approval ste
   const sent = [];
   const m = mount({ planner_propose: async (p) => { sent.push(p); return PLAN; }, planner_requestRun: async () => ({ ok: true }) , planner_status: async () => ({ ok: true, status: { state: 'completed', output: [] } }) })
   assert.equal(m.panel.attrs['aria-label'], 'Command bar');
+  assert.equal(m.panel.parent.id, 'view-ask');
+  assert.equal(m.panel.className, 'card planner-panel');
   m.input.value = '  what is on my calendar  ';
   await m.plan.fire('click');
   assert.deepEqual(sent, [{ request: 'what is on my calendar' }]);

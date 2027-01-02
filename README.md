@@ -17,6 +17,25 @@ all running locally on your machine. Everything stays on your device.
 - **Your data is yours.** One SQLite file plus a markdown vault you can open
   in any editor. Delete the folder and it is gone.
 
+## CompanionDesk Studio
+
+Choose **Rin**, **Kai** or **Pip** at setup or under **About me → Character**.
+Rin and Kai move between the desktop and the app. Switching characters keeps
+your conversations, tasks, memory and permissions. Use the character menu
+to pause, hide or move to another display. Speech starts off.
+
+- Click the character for quick chat. Turn on **Keep this chat locally** to
+  continue the same conversation and open it in the dashboard.
+- The daily brief waits for a click by default. Spoken check-ins, private
+  details on speakers and macOS focused-window access have separate controls.
+- On Apple Silicon, open the [character review builds](https://github.com/NinadHirani/CompanionDesk/actions/workflows/character-preview.yml)
+  and choose the latest successful run for the Studio pull request. Download
+  the Apple Silicon preview, unzip it and open the DMG. These temporary test
+  builds use ad hoc signing. They lack Apple Developer ID notarization.
+  If Gatekeeper blocks the app, use the source build below.
+- For platform support, validation results and remaining device tests, see
+  [character delivery](docs/CHARACTER_DELIVERY.md) and the [Studio guide](docs/STUDIO_UI.md).
+
 ## Download / Install
 
 **Android, direct download (no sign-in needed):** [Download app-debug.apk](https://github.com/NinadHirani/CompanionDesk/releases/download/v0.1.0-android-preview.3/app-debug.apk)
@@ -116,8 +135,7 @@ network access.
 
 ## GitHub Releases (once publishing is enabled)
 
-Two **Android preview releases** (debug APKs for testing) have been
-published (preview 1 and preview 2); desktop installers have not. Release publishing stays otherwise switched off
+The earlier Android preview releases contain debug APKs for testing. Desktop previews are available through Actions. Release publishing stays otherwise switched off
 until it is approved (see [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md) for
 exactly how that works). Once it is on, installers live on the
 [GitHub Releases page](https://github.com/NinadHirani/CompanionDesk/releases);

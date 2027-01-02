@@ -128,7 +128,7 @@ test('a wired view renders shaper lines and reports shown/total/skipped', async 
     P.mount({ api: bridge, initialView: 'tasks' });
     assert.ok(await until(() => rowsOf().length === 1));
     assert.strictEqual(rowsOf()[0].textContent, '#rem-000003 Evening plan (due ' + new Date(1735312800000).toISOString() + ', active)');
-    assert.strictEqual(statusText(), 'workspace: showing 1 of 2, 1 skipped');
+    assert.strictEqual(statusText(), 'Showing 1 of 2, 1 skipped');
     assert.strictEqual(bridge.__calls.rows[0], 'tasks');
   } finally { uninstallDom(); }
 });
@@ -160,9 +160,9 @@ test('a wired row-store view with no rows shows its empty state, never invented 
     const bridge = bridgeStub({ rows: () => [] });
     const P = await loadPanel();
     P.mount({ api: bridge, initialView: 'files' });
-    assert.ok(await until(() => /showing 0 of 0/.test(statusText())));
+    assert.ok(await until(() => /Showing 0 of 0/.test(statusText())));
     assert.strictEqual(rowsOf().length, 1, 'the empty-state note is the only row');
-    assert.ok(/no rows yet/.test(rowsOf()[0].textContent));
+    assert.ok(/Nothing here yet.*only after you take an action/.test(rowsOf()[0].textContent));
     assert.strictEqual(bridge.__calls.rows[0], 'files');
   } finally { uninstallDom(); }
 });
@@ -229,8 +229,9 @@ test('the connector wait state states the activation rule up front: explicit pic
     const P = await loadPanel();
     P.mount({ api: bridge, initialView: 'conversations' });
     const box = global.document.getElementById('ws-connectors');
-    assert.ok(await until(() => box.children[0] && /connector catalog: 2 listed, 1 connected/.test(box.children[0].textContent)));
-    assert.ok(/explicit pick per connector/.test(box.children[0].textContent));
+    assert.ok(await until(() => box.children[1] && /2 listed · 1 connected/.test(box.children[1].textContent)));
+    assert.equal(box.children[0].textContent, 'Connectors');
+    assert.ok(/You choose which services to connect/.test(box.children[1].textContent));
   } finally { uninstallDom(); }
 });
 
@@ -375,7 +376,7 @@ test('a bridge without the optional request methods still renders the catalog', 
     const bridge = bridgeStub({ connectors: CATALOG_TWO });
     const P = await loadPanel();
     P.mount({ api: bridge, initialView: 'tasks' });
-    assert.ok(await until(() => connectorText().some((n) => /connector catalog: 2 listed, 0 connected/.test(n.textContent))));
+    assert.ok(await until(() => connectorText().some((n) => /2 listed · 0 connected/.test(n.textContent))));
     assert.equal(connectorText().some((n) => /AI request/.test(n.textContent)), false, 'no request rows invented');
   } finally { uninstallDom(); }
 });
@@ -500,7 +501,7 @@ test('the search filter and category select hide rows client-side', async () => 
     const search = findInput(box, /search connectors/);
     search.value = 'rss';
     search.handlers.input[0]();
-    const rowDivs = box.children.filter((c) => c.tagName === 'div' && c.children.length);
+    const rowDivs = box.children.filter((c) => c.tagName === 'details' && c.children.length);
     const rssRow = rowDivs.find((r) => allNodes(r).some((n) => /RSS feeds - discovered/.test(n.textContent || '')));
     const ghRow = rowDivs.find((r) => allNodes(r).some((n) => /GitHub - discovered/.test(n.textContent || '')));
     assert.ok(rssRow && ghRow, 'both rows rendered as wrapped rows');
@@ -917,3 +918,35 @@ test('workspace: sensitive rows are not offered for editing, with an honest line
   uninstallDom();
 });
 
+
+test('the Electron preload channel spellings load the catalog without activating a connector', async () => {
+  installDom();
+  try {
+    const bridge = bridgeStub({connectors: [{id:'local',name:'Local',state:'discovered'}]});
+    for (const suffix of ['connect', 'disconnect', 'readmit', 'revoke']) {
+      const legacy = 'workspace_connector_' + suffix;
+      bridge['workspace_connector' + suffix[0].toUpperCase() + suffix.slice(1)] = bridge[legacy];
+      delete bridge[legacy];
+    }
+    bridge.workspace_rows = async view => ({ ok:true, view, rows:[GOOD_ROW] });
+    const P = await loadPanel();
+    P.mount({api:Object.freeze(bridge),initialView:'tasks'});
+    assert.ok(await until(() => bridge.__calls.connectors === 1));
+    assert.deepEqual(bridge.__calls.connect, []);
+    assert.match(statusText(), /Showing 1 of 1/);
+    assert.match(rowsOf()[0].textContent, /Evening plan/);
+  } finally { uninstallDom(); }
+});
+
+test('a mismatched workspace response never shows a different view’s rows', async () => {
+  installDom();
+  try {
+    const bridge = bridgeStub({});
+    bridge.workspace_rows = async () => ({ ok: true, view: 'memory', rows: [GOOD_ROW] });
+    const panel = await loadPanel();
+    panel.mount({ api: bridge, initialView: 'tasks' });
+    assert.ok(await until(() => bridge.__calls.connectors === 1));
+    assert.equal(rowsOf().length, 0);
+    assert.match(statusText(), /unavailable/);
+  } finally { uninstallDom(); }
+});

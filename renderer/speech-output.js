@@ -68,16 +68,20 @@
     return { available: false, reason: 'no_synthesis_api', voicesKnown: false };
   }
 
-  // Adapter over the OS's own synthesizer. It deliberately sets no voice,
-  // rate, pitch, or volume: the OS defaults own output routing, level, and
-  // interruption, exactly as ordered. onEnd/onError are the machine's only
-  // windows into the engine.
-  function webSpeechEngine(globalObj) {
+  // Only trusted renderer code can supply a local voice preset.
+  function wordDuration(event,text,rate=1){
+    const start=Number.isInteger(event?.charIndex)?event.charIndex:0;
+    const length=event?.charLength||text.slice(start,start+16).match(/^\S+/u)?.[0].length||3;
+    return Math.round(Math.min(540,Math.max(100,(65+40*length)/(rate||1))));
+  }
+  function webSpeechEngine(globalObj, configure) {
     const g = globalObj;
     return {
       kind: 'web_speech',
       speak(text, handlers) {
         const u = new g.SpeechSynthesisUtterance(text);
+        if (configure) configure(u);
+        u.onboundary = event => { if (handlers.onBoundary) handlers.onBoundary(wordDuration(event,text,u.rate)); };
         u.onend = () => { if (handlers.onEnd) handlers.onEnd(); };
         u.onerror = (e) => { if (handlers.onError) handlers.onError(e && e.error ? e.error : 'synthesis-failed'); };
         g.speechSynthesis.speak(u);
@@ -87,11 +91,42 @@
     };
   }
 
+  // Native synthesis can deliver real phoneme timing. Only fall back before
+  // playback starts. Never replay a partially spoken answer after an error.
+  function localEngine({web,invoke,profile,language}){
+    let current=null;
+    return {
+      speak(text,handlers){
+        const state=profile();
+        if(!state.nativeVoice||!/^en([-_]|$)/i.test(language)||/[^\x00-\x7F\u2000-\u206F\u00A0-\u00FF]/u.test(text)){
+          current='web';return web.speak(text,handlers);
+        }
+        const token={};current=token;
+        invoke({command:'read',text,pack:state.pack}).then(result=>{
+          if(current!==token)return;
+          if(result?.reason==='unavailable'){
+            current='web';
+            try{web.speak(text,handlers);}catch{handlers.onError('synthesis-failed');}
+          }else{
+            current=null;
+            if(result?.ok||result?.reason==='stopped')handlers.onEnd();
+            else handlers.onError('synthesis-failed');
+          }
+        },()=>{if(current===token){current=null;handlers.onError('synthesis-failed');}});
+      },
+      cancel(){
+        const prior=current;current=null;
+        if(prior==='web')web.cancel();
+        else if(prior)invoke({command:'stopRead'}).catch(()=>{});
+      }
+    };
+  }
+
   // `onSettled(state)` is optional and fires exactly once when an utterance
 // reaches a terminal phase (done, cancelled, failed) so a caller can reset
 // its visible playback state without polling. Stop's own settle fires from
 // stop(); late engine callbacks are already ignored and never re-fire it.
-function createSpeechOutput({ engine, enabled, now, maxText, onSettled } = {}) {
+function createSpeechOutput({ engine, enabled, now, maxText, onSettled, onBoundary } = {}) {
     if (typeof enabled !== 'function') throw new TypeError('enabled getter required');
     const t = typeof now === 'function' ? now : () => 0;
     const cap = Number.isInteger(maxText) && maxText > 0 && maxText <= MAX_TEXT ? maxText : MAX_TEXT;
@@ -142,6 +177,7 @@ function createSpeechOutput({ engine, enabled, now, maxText, onSettled } = {}) {
       const alive = () => phase === 'speaking' && session === sessionSeq;
       try {
         engine.speak(text, {
+          onBoundary: ms => { if (alive() && typeof onBoundary === 'function') onBoundary(ms); },
           onEnd: () => { if (alive()) { phase = 'done'; endedAt = t(); if (settled) settled(state()); } },
           onError: (raw) => { if (alive()) { phase = 'failed'; failure = mapError(raw); endedAt = t(); if (settled) settled(state()); } },
         });
@@ -184,5 +220,5 @@ function createSpeechOutput({ engine, enabled, now, maxText, onSettled } = {}) {
     return { start, stop, state, isSpeaking: () => phase === 'speaking', mapError };
   }
 
-  return { detectSpeech, webSpeechEngine, createSpeechOutput, ERROR_MAP, MAX_TEXT };
+  return { localEngine, wordDuration, detectSpeech, webSpeechEngine, createSpeechOutput, ERROR_MAP, MAX_TEXT };
 });

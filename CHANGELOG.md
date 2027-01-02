@@ -1106,6 +1106,13 @@ preview-tag precedent. Nothing in this file claims a capability that is
 gated, disabled, or unmeasured; every line matches the roadmap evidence.
 
 ## [Unreleased]
+
+### CompanionDesk Studio
+- Choose Rin and Kai with shared memory and task history, animated front-facing rigs and desktop handoff. Existing saved characters remain available.
+- Added optional quick-chat history, stream cancellation, check-ins, a local task brief, click-through masks, and opt-in macOS window geometry.
+- Added adaptive scenery, appearance controls and keyboard search. Added Apple Silicon review builds and a local Whisper and Ollama integration test.
+- Mac distribution builds now validate signing credentials and the signed app when configured. Review builds remain separate from production.
+
 ### Fixed
 - Companion view switches now announce themselves to screen readers (29 Nov 2026). Lane 67aw. renderer/dom.js show() hid every section, flipped tab aria-current and recovered stranded focus, but the switch itself was silent, so a screen-reader user had no way to tell which view was now showing. Red-first behavioral test against the real dom.js (tests/dom-view-announce.test.js, red then green): a single polite live region (view-announcer) is created once on the first switch, appended to document.body, and rewritten on every switch to name the view now showing using the active tab's own label ("Ask view", "Workspace view"...); no duplicate regions. Guarded against environments without document.body. Suite 1856/1856, web bundle assembled, audit 0 vulnerabilities.
 

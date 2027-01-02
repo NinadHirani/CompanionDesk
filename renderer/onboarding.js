@@ -99,6 +99,7 @@
     // already done at that point.
     try {
       await api.onboarding_complete();
+      await globalThis.CompanionGallery?.finish();
     } catch (e) {
       msg.textContent = UI.friendlyError('bad_request');
       return;

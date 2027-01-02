@@ -197,7 +197,7 @@ async function ask({ db, ai, meFile }, payload, todayIso, { onToken, model, sign
   const question = payload && typeof payload.prompt === 'string' ? payload.prompt.trim() : '';
   if (!question) return { ok: false, error: 'empty_prompt' };
   // Conversation history is opt-in per call: the desktop ask view passes a
-  // conversation id, the overlay stays single-shot. Past turns go to the
+  // conversation id, the overlay defaults to single-shot. Past turns go to the
   // LOCAL model only; the cloud fallback never receives them.
   const conversationId = payload && Number.isInteger(payload.conversation_id) ? payload.conversation_id : null;
   let history;
@@ -224,17 +224,19 @@ async function ask({ db, ai, meFile }, payload, todayIso, { onToken, model, sign
       text: m.text.trim(),
     }))
   );
+  const castStyle = require('./cast-policy').style(db);
   const persona = buildPersona({
     settings,
     skills,
     task: 'chat',
-    character: loadCharacter(db),
+    character: castStyle ? null : loadCharacter(db),
     memories: mergedMemories,
     patterns: computePatterns(db.listEvents('assignment_done')),
     contextPack,
     calendarBlock: renderCalendarBlock(calendar.upcoming(db, { days: 7 }, todayIso).occurrences),
     question,
   });
+  if (castStyle) persona.system += ' ' + castStyle;
   // Per owner decision: approved cloud fallback asks always include relevant
   // non-sensitive Long-Term Memories when present, with accurate disclosure.
   if (persona.cloud && safeLtm.length > 0) {
@@ -305,6 +307,7 @@ async function ask({ db, ai, meFile }, payload, todayIso, { onToken, model, sign
   };
   try {
     const answer = await ai.completeRouted(routedArgs);
+    if (signal?.aborted) return {ok:false,error:'canceled'};
     if (answer && answer.needsCloudConsent) {
       // Per-request cloud gate. Nothing has been sent anywhere yet; the
       // renderer shows what Google would receive. A decline simply never

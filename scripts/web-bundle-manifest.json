@@ -1,5 +1,6 @@
 {
   "excluded": [
+    { "file": "cast-policy.js", "reason": "Desktop check-in scheduler and local persona preferences for the Electron host." },
     {
       "file": "agent-delivery.js",
       "reason": "Agent runtime / tool layer (desktop wiring over persistence, IPC and fs): desktop-only."
@@ -663,6 +664,26 @@
     {
       "file": "runtime-readiness.js",
       "reason": "Desktop-only local diagnostics file, installed macOS runtime recovery, and isolated Electron staging profile."
+    },
+    {
+      "file": "character-pack.js",
+      "reason": "Opt-in Electron desktop character engine V2; kept outside the mobile and web bundle."
+    },
+    {
+      "file": "character-pack-builtins.js",
+      "reason": "Opt-in Electron desktop character engine V2; kept outside the mobile and web bundle."
+    },
+    {
+      "file": "desktop-character.js",
+      "reason": "Electron desktop character controller; desktop-only."
+    },
+    {
+      "file": "desktop-character-preload.js",
+      "reason": "Sandboxed Electron desktop character bridge; desktop-only."
+    },
+    {
+      "file": "desktop-character-motion.js",
+      "reason": "Opt-in Electron desktop character engine V2; kept outside the mobile and web bundle."
     }
   ]
 }

@@ -61,6 +61,7 @@ const IPC_CHANNELS = [
   'calendar:import',
   'calendar:upcoming',
   'calendar:remove',
+  'character:desktop',
   'overlay:ask',
   'overlay:show',
   'overlay:hide',
@@ -203,7 +204,7 @@ const IPC_CHANNELS = [
 ];
 
 // Messages main may push to this window. Mirrors IPC_EVENTS in ipc-channels.js.
-const IPC_EVENTS = ['overlay:token', 'overlay:reset', 'update:state', 'ollama:pullProgress', 'ai:token'];
+const IPC_EVENTS = ['character:presence', 'overlay:token', 'overlay:reset', 'update:state', 'ollama:pullProgress', 'ai:token'];
 
 const api = {};
 for (const channel of IPC_CHANNELS) {

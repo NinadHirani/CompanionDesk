@@ -83,6 +83,7 @@
     const normPlatform = PLATFORM_LABELS[platform] ? platform : 'linux';
     const isDesktop = normPlatform === 'darwin' || normPlatform === 'win32' || normPlatform === 'linux';
     const profile = selectProfile(totalRamBytes);
+    const profileLabel = profile.maxContextTokens === 4096 ? 'Lightweight profile' : 'Standard profile';
     const recommendedModel = profile.defaultChat;
     const modelCheck = pickModelStatus(installedModels, recommendedModel);
     const modelEstimate = profile.defaultChat.includes('8b') ? '~4.7 GB · 2–4 min' : '~2.0 GB · 1–2 min';
@@ -132,11 +133,11 @@
         model: modelCheck.detectedModel || recommendedModel,
         recommendedModel,
         isRecommended: modelCheck.isRecommended,
-        profileLabel: profile.label,
+        profileLabel,
         title: modelTitle,
         why: modelReady && !modelCheck.isRecommended
           ? 'Using your installed chat model (' + modelCheck.detectedModel + '). You can optionally pull ' + recommendedModel + ' later.'
-          : 'Matched to your ' + profile.label + ' memory so replies stay fast and smooth.',
+          : 'Recommended for the memory available on this device.',
         estimate: modelReady ? 'Ready' : modelEstimate,
         required: true,
         satisfied: modelReady,
@@ -208,7 +209,7 @@
       ready: pending.length === 0,
       recommendedModel,
       detectedModel: modelCheck.detectedModel,
-      profileLabel: profile.label,
+      profileLabel,
       counts: { done, total: items.length },
       progressPercent: items.length > 0 ? Math.round((done / items.length) * 100) : 100,
       items,

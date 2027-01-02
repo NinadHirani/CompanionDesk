@@ -7,6 +7,7 @@ renderer/vendor/
 web/core/
 web/prompts/
 web/app.js
+web/theme.js
 web/styles.css
 web/bridge.js
 tests/fixtures/syllabus-sample.pdf
@@ -35,3 +36,12 @@ dist/
 __pycache__/
 
 helpers/macos/companion-helper
+
+web/readiness-ui.js
+web/cast/
+web/cast.js
+web/gallery.js
+
+/helpers/macos/window-geometry
+web/cast-rig.js
+/helpers/macos/character-speech

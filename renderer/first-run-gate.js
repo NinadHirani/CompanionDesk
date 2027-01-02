@@ -98,7 +98,10 @@
           return;
         }
       }
+    } catch {
+      statusEl.textContent = 'Setup did not finish. Check the installation and try again.';
     } finally {
+      if (activeProgressWrap) activeProgressWrap.hidden = true;
       busyAction = false;
       checkAndShowGate({ force: false, fromPoll: true });
     }
@@ -115,6 +118,10 @@
       overlay.setAttribute('aria-label', 'CompanionDesk setup requirements');
       document.body.appendChild(overlay);
     }
+    // Keep focus, scroll position and the close confirmation between polls.
+    const snapshot = JSON.stringify(state);
+    if (overlay.setupSnapshot === snapshot && overlay.firstChild) return;
+    overlay.setupSnapshot = snapshot;
     clear(overlay);
 
     const card = el('div', 'cd-approval-card cd-setup-card');
@@ -122,7 +129,7 @@
     const badge = el('span', 'cd-tier-badge', state.platformLabel + ' · ' + state.profileLabel);
     const title = el('h2', '', state.ready
       ? 'You are all set'
-      : 'Quick Setup (' + state.counts.done + ' of ' + state.counts.total + ' ready)');
+      : 'Set up CompanionDesk');
     head.appendChild(badge);
     head.appendChild(title);
     card.appendChild(head);
@@ -136,7 +143,7 @@
     card.appendChild(overall);
 
     card.appendChild(el('p', 'hint',
-      'Already-installed items are detected automatically and skipped. Updates live every 2 seconds while open.'));
+      'Setup checks this device automatically every two seconds.'));
 
     // Per-item checklist cards
     const list = el('div', 'cd-setup-list');
@@ -196,7 +203,7 @@
     recheckBtn.type = 'button';
     recheckBtn.addEventListener('click', () => checkAndShowGate({ force }));
 
-    const declineBtn = el('button', 'cd-btn-reject', state.ready ? 'Continue' : 'No, Decline');
+    const declineBtn = el('button', 'cd-btn-reject', state.ready ? 'Continue' : 'Exit setup');
     declineBtn.type = 'button';
     let confirmCloseArmed = false;
     declineBtn.addEventListener('click', async () => {
