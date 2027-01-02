@@ -224,17 +224,19 @@ async function ask({ db, ai, meFile }, payload, todayIso, { onToken, model, sign
       text: m.text.trim(),
     }))
   );
+  const castStyle = require('./cast-policy').style(db);
   const persona = buildPersona({
     settings,
     skills,
     task: 'chat',
-    character: loadCharacter(db),
+    character: castStyle ? null : loadCharacter(db),
     memories: mergedMemories,
     patterns: computePatterns(db.listEvents('assignment_done')),
     contextPack,
     calendarBlock: renderCalendarBlock(calendar.upcoming(db, { days: 7 }, todayIso).occurrences),
     question,
   });
+  if (castStyle) persona.system += ' ' + castStyle;
   // Per owner decision: approved cloud fallback asks always include relevant
   // non-sensitive Long-Term Memories when present, with accurate disclosure.
   if (persona.cloud && safeLtm.length > 0) {

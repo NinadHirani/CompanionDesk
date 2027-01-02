@@ -5,7 +5,7 @@
   const character=document.getElementById('character'),bubble=document.getElementById('bubble');
   if(!api||!rig||!ctx)return;
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-  let pack=null,frame={state:'idle',direction:1,gaze:0,active:false},current={...rig.neutral};
+  let sheet=null,selection=0,pack=null,frame={state:'idle',direction:1,gaze:0,active:false},current={...rig.neutral};
   let timer=0,raf=0,last=0,drag=null,dragPending=false;
   function stop(){clearTimeout(timer);timer=0;if(raf)cancelAnimationFrame(raf);raf=0;last=0;}
   function size(){
@@ -21,13 +21,24 @@
     const reduceMotion=reduced.matches||frame.reduced;
     const target=rig.pose(pack.clips[frame.state]||frame.state,now/1000,reduceMotion);
     current=rig.blend(current,target,reduceMotion||!last||!frame.active?1:.35);
-    rig.render(ctx,pack,current,frame);last=now;
+    if(sheet)window.CompanionCast.draw(ctx,sheet,pack.sheet,{...frame,reduced:reduceMotion},now/1000);
+    else rig.render(ctx,pack,current,frame);
+    last=now;
     if(frame.active&&!reduceMotion)timer=setTimeout(()=>{timer=0;schedule();},motion?30:65);
   }
   function command(name,data){return api.command(name,data).catch(()=>({ok:false}));}
-  const unsubs=[api.onPack(value=>{pack=value;stop();schedule();}),api.onFrame(value=>{
+  const unsubs=[api.onPack(async value=>{
+    const request=++selection;
+    let bitmap=null;
+    if(value.sheet){
+      try{bitmap=await window.CompanionCast.load(value.sheet);}
+      catch{bubble.textContent='Character unavailable';bubble.hidden=false;return;}
+    }
+    if(request!==selection)return;
+    pack=value;sheet=bitmap;stop();schedule();
+  }),api.onFrame(value=>{
     const changed=frame.active!==value.active;
-    frame=value;bubble.textContent=value.label||'';bubble.hidden=!value.label;
+    frame=value;document.getElementById('cast-dot').hidden=!value.badge;bubble.textContent=value.label||'';bubble.hidden=!value.label;
     if(changed)stop();
     schedule();
   })];

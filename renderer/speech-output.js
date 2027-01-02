@@ -68,16 +68,14 @@
     return { available: false, reason: 'no_synthesis_api', voicesKnown: false };
   }
 
-  // Adapter over the OS's own synthesizer. It deliberately sets no voice,
-  // rate, pitch, or volume: the OS defaults own output routing, level, and
-  // interruption, exactly as ordered. onEnd/onError are the machine's only
-  // windows into the engine.
-  function webSpeechEngine(globalObj) {
+  // Only trusted renderer code can supply a local voice preset.
+  function webSpeechEngine(globalObj, configure) {
     const g = globalObj;
     return {
       kind: 'web_speech',
       speak(text, handlers) {
         const u = new g.SpeechSynthesisUtterance(text);
+        if (configure) configure(u);
         u.onboundary = () => { if (handlers.onBoundary) handlers.onBoundary(); };
         u.onend = () => { if (handlers.onEnd) handlers.onEnd(); };
         u.onerror = (e) => { if (handlers.onError) handlers.onError(e && e.error ? e.error : 'synthesis-failed'); };

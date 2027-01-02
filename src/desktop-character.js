@@ -2,8 +2,8 @@
 
 // An opt-in, separate, sandboxed native surface. The existing overlay remains
 // the sole conversation and microphone UI; this surface consumes bounded states.
-const { BrowserWindow, Menu, Tray, nativeImage, screen, powerMonitor, dialog } = require('electron');
-const fs = require('node:fs');
+const { BrowserWindow, Menu, Tray, nativeImage, screen, powerMonitor } = require('electron');
+const Cast = require('./cast-policy');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const Pack = require('./character-pack');
@@ -17,31 +17,89 @@ const STATES = new Set(['idle', ...Object.keys(LABELS)]);
 const file = path.join(__dirname,'..','renderer','desktop-character.html');
 function preferences(raw){
   let v={};try{v=JSON.parse(raw)||{};}catch{}
-  return { startup:v.startup===true, enabled:v.enabled===true, roam:v.roam===true, paused:v.paused===true,
+  return { daily:Cast.time(v.daily),lastBrief:typeof v.lastBrief==='string'?v.lastBrief:'',social:v.social!==false, spoken:v.spoken===true, details:v.details===true, startup:v.startup===true, enabled:v.enabled===true, roam:v.roam===true, paused:v.paused===true,
     focus:v.focus===true, reduced:v.reduced===true, float:v.float!==false,
-    pack:typeof v.pack==='string'&&(['custom',...Object.keys(Builtins)].includes(v.pack))?v.pack:'pip',
+    pack:typeof v.pack==='string'&&(['custom',...Object.keys(Cast.styles),...Object.keys(Builtins)].includes(v.pack))?v.pack:'pip',
     size:Object.hasOwn(SIZES,v.size)?v.size:'medium',
     ratio:Number.isFinite(v.ratio)?Math.max(0,Math.min(1,v.ratio)):.84,
     display:Number.isInteger(v.display)?v.display:null,
     sleepAfter:[60000,180000,300000].includes(v.sleepAfter)?v.sleepAfter:180000 };
 }
-function createDesktopCharacter({db,overlay,dashboard,iconPath}){
+function createDesktopCharacter({db,overlay,dashboard,iconPath,push,settings,taskState,brief,day}){
   const stored=db.getSetting(SETTINGS,'');
   const pref=preferences(stored);
   if(!stored){try{const key=Legacy.loadCharacter(db)?.name?.toLowerCase();if(Object.hasOwn(Builtins,key))pref.pack=key;}catch{}}
   let win=null,tray=null,timer=null,ready=false,wanted=false,dragging=false,dragAt=0,disposed=false;
   let reducedOS=false,display=null,motion=null,perched=false,signal='idle',until=0,boundaryAt=0,lastFrame='',ignore=null;
-  let custom=null;
+  let custom=null,prevPose='idle';
+  let home=false, firstDesktop=false, locked=false, badge=false, prompt='', lastStatus='', lastTask='', output=settings().voice_output_enabled===true;
+  const social=Cast.socialClock(Date.now());
+  const official=()=>Object.hasOwn(Cast.styles,pref.pack);
+  const inApp=()=>official() && home && !firstDesktop && !perched && !dragging &&
+    dashboard()?.isFocused() && !dashboard().isMinimized() && !overlay.isVisible();
+  function status(){
+    return {ok:true,daily:pref.daily,lastBrief:pref.lastBrief,pack:pref.pack,enabled:pref.enabled,wanted,roam:pref.roam,focus:pref.focus,
+      paused:pref.paused||pref.reduced,social:pref.social,spoken:pref.spoken,details:pref.details,
+      owner:locked||pref.focus?'none':wanted&&!inApp()?'desktop':'dashboard',
+      signal:taskState()||signal,badge,output};
+  }
+  function notify(extra){
+    const data=status(), key=JSON.stringify(data);
+    if (key!==lastStatus||extra) {lastStatus=key;push({...data,...extra});}
+  }
+  function sync(){
+    if(disposed)return;
+    output=settings().voice_output_enabled===true;
+    if(wanted&&ready)tick();
+    notify();
+  }
+  function checkIn(config){
+    const now=Date.now(), today=day();
+    const daily=Cast.briefingDue(pref.daily,pref.lastBrief,today,new Date(now));
+    const blocked=!official()||!wanted||locked||pref.focus||pref.paused||signal!=='idle'||
+      taskState()||(!daily&&!pref.social)||overlay.isVisible()||powerMonitor.getSystemIdleTime()>150||
+      ownWindows().some(w=>w.isFullScreen())||Cast.quiet(config,new Date(now));
+    if(blocked||(!daily&&!social.due(now,false)))return;
+    prompt=brief(pref.pack,daily);
+    if(daily){
+      pref.lastBrief=today;
+      save();
+      social.reset(now);
+    }
+    badge=true;
+    applySignal('notification');
+    const speak=pref.spoken&&config.voice_output_enabled===true;
+    notify(speak?{speak:pref.details?prompt:'Have a moment for a quick check-in?'}:null);
+  }
+  function openChat(){
+    const greeting=badge?prompt:'';
+    badge=false;prompt='';social.reset(Date.now());
+    overlay.show({reset:!overlay.isVisible()});
+    if(greeting)notify({greeting});else notify();
+  }
+  function lock(){locked=true;badge=false;prompt='';sync();}
+  function unlock(){locked=false;social.reset(Date.now());sync();}
+  function focusChanged(){firstDesktop=false;sync();}
+  function watchDashboard(w){
+    for(const name of ['focus','blur','minimize','restore','hide','closed'])w.on(name,focusChanged);
+  }
+  powerMonitor.on('lock-screen',lock);
+  powerMonitor.on('unlock-screen',unlock);
+  powerMonitor.on('suspend',lock);
+  powerMonitor.on('resume',unlock);
+
+  if(dashboard())watchDashboard(dashboard());
   try{custom=Pack.parse(db.getSetting(IMPORT,''));}catch{}
   if(pref.pack==='custom'&&!custom)pref.pack='pip';
   const pack=()=>{
+    if(official())return {sheet:pref.pack,clips:{}};
     if(pref.pack==='custom')return custom;
     const data=Pack.validate(Builtins[pref.pack]);
     return pref.pack==='pip'?{...data,finish:'porcelain'}:data;
   };
   const dimensions=()=>({width:Math.round(Motion.WIDTH*SIZES[pref.size]),height:Math.round(Motion.HEIGHT*SIZES[pref.size])});
   const alive=w=>w&&!w.isDestroyed();
-  const save=()=>{try{db.setSetting(SETTINGS,JSON.stringify(pref));}catch{}};
+  const save=()=>{db.setSetting(SETTINGS,JSON.stringify(pref));notify();};
   function send(channel,value){if(ready&&alive(win)&&!win.webContents.isDestroyed())win.webContents.send(channel,value);}
   function selectDisplay(point){
     const displays=screen.getAllDisplays();
@@ -91,25 +149,28 @@ function createDesktopCharacter({db,overlay,dashboard,iconPath}){
   const ownWindows=()=>[dashboard(),overlay.getWindow()].filter(w=>alive(w)&&w.isVisible()&&!w.isMinimized());
   function later(ms){stopTimer();if(wanted&&!disposed)timer=setTimeout(tick,ms);}
   function tick(){
-    timer=null;
+    stopTimer();
     if(!wanted||disposed||!ready||!alive(win))return;
     // Never inspect other applications or capture the screen. A focus mode
     // is also available for fullscreen applications we cannot detect.
     const windows=ownWindows();
-    if(pref.focus||windows.some(w=>w.isFullScreen())){if(win.isVisible())stop();later(500);return;}
+    const task=taskState();
+    if(task!==lastTask){lastTask=task;notify();}
+    if(locked||inApp()||pref.focus||windows.some(w=>w.isFullScreen())){if(win.isVisible())stop();notify();later(500);return;}
     if(!win.isVisible())win.showInactive();
     const now=Date.now(),cursor=screen.getCursorScreenPoint(),b=win.getBounds();
     if(dragging&&now-dragAt>1500){dragging=false;finishDrag();}
     const near=cursor.x>=b.x-12&&cursor.x<=b.x+b.width+12&&cursor.y>=b.y-12&&cursor.y<=b.y+b.height+12;
-    const hit=cursor.x>=b.x+b.width*.08&&cursor.x<=b.x+b.width*.92&&cursor.y>=b.y+b.height*.03&&cursor.y<=b.y+b.height;
+    const hit=official()?Cast.hit((cursor.x-b.x)/b.width,(cursor.y-b.y)/b.height,pref.pack,prevPose,badge):cursor.x>=b.x+b.width*.08&&cursor.x<=b.x+b.width*.92&&cursor.y>=b.y+b.height*.03&&cursor.y<=b.y+b.height;
     setIgnored(!dragging&&!hit);
     let idleMs=0;try{idleMs=powerMonitor.getSystemIdleTime()*1000;}catch{}
-    if(until&&now>=until){signal='idle';until=0;}
+    expire(now);
     const reduced=pref.reduced||reducedOS||pref.paused;
-    let state=signal,direction=1;
+    let state=task==='awaiting_approval'?task:signal==='idle'&&task?task:signal,direction=1;
+    const activity=state;
     if(!dragging&&motion&&display){
       const old=motion.snapshot();
-      let p=motion.step(now,{active:!reduced&&signal==='idle'&&!overlay.isVisible(),roam:pref.roam&&!perched,
+      let p=motion.step(now,{active:!reduced&&activity==='idle'&&!overlay.isVisible(),roam:pref.roam&&!perched,
         near,obstacles:windows.map(w=>w.getBounds()),idleMs,sleepAfter:pref.sleepAfter});
       if(perched){
         const dw=dashboard();
@@ -118,40 +179,34 @@ function createDesktopCharacter({db,overlay,dashboard,iconPath}){
       }
       if(p){direction=p.direction||old?.direction||1;if(state==='idle')state=p.motion;if(p.x!==b.x||p.y!==b.y)win.setPosition(p.x,p.y);}
     }else if(dragging)state='sit';
+    prevPose=state;
     const gaze=near?Math.max(-1,Math.min(1,(cursor.x-b.x-b.width/2)/(b.width/2))):0;
-    const next={active:!reduced,state,direction,gaze:Math.round(gaze*4)/4,label:LABELS[signal]||'',reduced,
+    const next={active:!reduced,state,direction,gaze:Math.round(gaze*4)/4,label:badge&&['notification','idle'].includes(activity)?'':LABELS[activity]||'',badge,reduced,
       ...(signal==='speaking'&&boundaryAt?{speechPulse:Math.max(0,1-(now-boundaryAt)/180)}:{})};
     const json=JSON.stringify(next);if(json!==lastFrame){send('character:frame',next);lastFrame=json;}
     later(dragging||['walk','run','jump','speaking'].includes(state)?35:near?65:160);
   }
   function show(){
     if(disposed)return {ok:false,error:'disposed'};
+    firstDesktop=true;
     pref.enabled=true;pref.focus=false;wanted=true;save();
-    if(!ensure()){wanted=false;return {ok:false,error:'display_too_small'};}
+    if(!ensure()){wanted=false;notify();return {ok:false,error:'display_too_small'};}
     makeTray();if(ready){send('character:pack',pack());tick();}
     return {ok:true};
   }
-  function hide(){wanted=false;signal='idle';until=0;stop();return {ok:true};}
+  function hide(){wanted=false;signal='idle';until=0;badge=false;prompt='';stop();notify();return {ok:true};}
   function disable(){hide();pref.enabled=false;pref.startup=false;save();if(alive(win))win.destroy();if(tray&&!tray.isDestroyed())tray.destroy();tray=null;}
-  function choose(key){pref.pack=key;save();send('character:pack',pack());lastFrame='';}
+  function choose(key){pref.pack=key;badge=false;prompt='';social.reset(Date.now());save();send('character:pack',pack());lastFrame='';sync();}
   function resize(size){pref.size=size;save();if(alive(win)){if(!position())hide();else if(wanted&&ready)tick();}}
-  async function importPack(){
-    const result=await dialog.showOpenDialog({title:'Import character package',properties:['openFile'],filters:[{name:'Character JSON',extensions:['json']}]});
-    if(result.canceled||!result.filePaths.length)return;
-    try{
-      const f=await fs.promises.open(result.filePaths[0],'r');
-      let data;try{const stat=await f.stat();if(!stat.isFile()||stat.size>Pack.MAX_BYTES)throw Error('size');const b=Buffer.alloc(Pack.MAX_BYTES+1);const r=await f.read(b,0,b.length,0);data=Pack.parse(b.subarray(0,r.bytesRead).toString('utf8'));}finally{await f.close();}
-      if(disposed)return;db.setSetting(IMPORT,JSON.stringify(data));custom=data;choose('custom');
-    }catch{if(!disposed)dialog.showErrorBox('Character import failed','Choose a valid version 1 character JSON file under 128 KB.');}
-  }
   function menu(){
     return Menu.buildFromTemplate([
       {label:wanted?'Hide character':'Show character',click:()=>wanted?hide():show()},
-      {label:'Open conversation',click:()=>overlay.show()},
+      {label:'Open conversation',click:openChat},
       {label:'Character',submenu:[
+        ...Object.keys(Cast.styles).map(k=>({label:k==='rin'?'Rin':'Kai',type:'radio',checked:pref.pack===k,click:()=>choose(k)})),
         ...Object.keys(Builtins).map(k=>({label:Builtins[k].name+(k==='byte'?' (2D preview)':''),type:'radio',checked:pref.pack===k,click:()=>choose(k)})),
         ...(custom?[{label:custom.name,type:'radio',checked:pref.pack==='custom',click:()=>choose('custom')}]:[]),
-        {label:'Import character JSON…',click:()=>void importPack()}
+
       ]},
       {label:'Size',submenu:Object.keys(SIZES).map(k=>({label:k,type:'radio',checked:pref.size===k,click:()=>resize(k)}))},
       {label:'Roam desktop',type:'checkbox',checked:pref.roam,click:i=>{pref.roam=i.checked;perched=false;save();}},
@@ -188,26 +243,61 @@ function createDesktopCharacter({db,overlay,dashboard,iconPath}){
   function fromWindow(e,w,url){
     return alive(w)&&e.sender===w.webContents&&e.senderFrame===w.webContents.mainFrame&&e.senderFrame.url===url;
   }
+  let expiry;
+  function expire(now){
+    if(until&&now>=until){signal='idle';until=0;notify();}
+  }
   function applySignal(state){
     if(state==='boundary'){if(signal==='speaking')boundaryAt=Date.now();return;}
     if(!STATES.has(state))return;
     if(state==='notification'&&['listening','thinking','working','speaking','awaiting_approval'].includes(signal))return;
-    signal=state;boundaryAt=0;
-    until=state==='idle'?0:['happy','error','notification','awaiting_approval'].includes(state)?Date.now()+4500:Date.now()+120000;
+    signal=state;boundaryAt=0;clearTimeout(expiry);
+    const duration=state==='idle'||state==='awaiting_approval'?0:['happy','error','notification'].includes(state)?2800:120000;
+    until=duration?Date.now()+duration:0;
+    if(duration)expiry=setTimeout(()=>expire(Date.now()),duration+1);
+    notify();
   }
   function handle(e,p){
     if(disposed||!p||typeof p.command!=='string')return {ok:false};
     const source=overlay.getWindow();
+    if(fromWindow(e,dashboard(),pathToFileURL(path.join(__dirname,'..','renderer','index.html')).href)){
+      switch(p.command){
+        case 'status':return status();
+        case 'home':home=p.visible===true;sync();return status();
+        case 'chat':openChat();return status();
+        case 'select':
+          if(!Object.hasOwn(Cast.styles,p.pack)&&!Object.hasOwn(Builtins,p.pack))return {ok:false};
+          if(p.setup===true){
+            pref.roam=true;pref.startup=true;pref.focus=false;
+            choose(p.pack);return show();
+          }
+          choose(p.pack);return status();
+        case 'enable':return show();
+        case 'hide':return hide();
+        case 'daily':
+          if(p.time!==''&&!Cast.time(p.time))return {ok:false};
+          pref.daily=p.time;
+          if(!p.time){badge=false;prompt='';}
+          save();return status();
+        case 'option':
+          if(!['roam','focus','social','spoken','details','startup'].includes(p.key)||typeof p.value!=='boolean')return {ok:false};
+          pref[p.key]=p.value;
+          if(!pref.social||pref.focus){badge=false;prompt='';}
+          save();sync();return status();
+        default:return {ok:false};
+      }
+    }
     if(fromWindow(e,source,pathToFileURL(path.join(__dirname,'..','renderer','overlay.html')).href)){
+      if(p.command==='status')return status();
       if(p.command==='enable')return show();
-      if(p.command==='signal'){applySignal(p.state);return {ok:true};}
+      if(p.command==='signal'&&p.state!=='awaiting_approval'){applySignal(p.state);return {ok:true};}
       return {ok:false};
     }
     if(!fromWindow(e,win,pathToFileURL(file).href))return {ok:false,error:'forbidden'};
     if(p.command==='ready'){ready=true;reducedOS=p.reducedMotion===true;send('character:pack',pack());if(wanted)tick();return {ok:true};}
     if(!ready||!wanted)return {ok:false};
     switch(p.command){
-      case 'ask': overlay.show();break;
+      case 'ask': openChat();break;
       case 'menu': menu().popup({window:win});break;
       case 'hide': return hide();
       case 'reduceMotion': reducedOS=true;break;
@@ -228,7 +318,9 @@ function createDesktopCharacter({db,overlay,dashboard,iconPath}){
   function displayChanged(){if(alive(win)&&!position()){hide();}}
   for(const event of ['display-added','display-removed','display-metrics-changed'])screen.on(event,displayChanged);
   function restore(){if(pref.enabled){makeTray();if(pref.startup&&!pref.focus)show();}}
-  function destroy(){disposed=true;stop();for(const event of ['display-added','display-removed','display-metrics-changed'])screen.removeListener(event,displayChanged);if(alive(win))win.destroy();if(tray&&!tray.isDestroyed())tray.destroy();}
-  return {handle,restore,destroy,signal:applySignal};
+  function destroy(){disposed=true;clearTimeout(expiry);
+    powerMonitor.off('lock-screen',lock);powerMonitor.off('unlock-screen',unlock);
+    powerMonitor.off('suspend',lock);powerMonitor.off('resume',unlock);stop();for(const event of ['display-added','display-removed','display-metrics-changed'])screen.removeListener(event,displayChanged);if(alive(win))win.destroy();if(tray&&!tray.isDestroyed())tray.destroy();}
+  return {handle,restore,destroy,signal:applySignal,sync,watchDashboard,checkIn};
 }
 module.exports={createDesktopCharacter,preferences};

@@ -1,8 +1,21 @@
-// One seeded illustration per colour scheme. No image requests or frame loop.
+// Paint the expensive ridges and grain once. Retain only the lake band,
+// near pines and a shoreline mask for the moving layer.
 export function paintLandscape(canvas, night, aspect) {
   const w = canvas.width = 1800, h = canvas.height = 1250;
   const ratio = Math.max(.28, Math.min(2.4, aspect*h/w || 1));
-  const c = canvas.getContext('2d');
+  const base = canvas.getContext('2d');
+  let c = base;
+  const surface = (width, height) => {
+    const layer = document.createElement('canvas');
+    layer.width = width;
+    layer.height = height;
+    return layer;
+  };
+  const shore = 1082;
+  const water = surface(w, h-shore);
+  const near = surface(w, h-770);
+  const trees = [];
+  const stars = [];
   let seed = 7263;
   const rand = () => ((seed = Math.imul(1664525, seed) + 1013904223 >>> 0) / 4294967296);
   const wash = (a,b,y,end) => {
@@ -31,7 +44,10 @@ export function paintLandscape(canvas, night, aspect) {
     for(let n=0;n<310;n++) {
       const x=rand()*w, y=rand()*660;
       disk(x,y,rand()*1.7,'#f5ffffae');
-      if (n%14===0) haze(x,y,9,'#c9f9ff87');
+      if (n%14===0) {
+        haze(x,y,9,'#c9f9ff87');
+        stars.push({x,y});
+      }
     }
     // A faint arc of stars.
     for(let i=0;i<1400;i++) {
@@ -112,7 +128,7 @@ export function paintLandscape(canvas, night, aspect) {
     if (i === 5) {
       // Reflect the hills in a sheltered alpine lake. Sample only the
       // visible band, then break up the reflection with wind ripples.
-      const shore=1082;
+
       c.save();
       c.translate(0,shore*2);
       c.scale(1,-1);
@@ -142,6 +158,9 @@ export function paintLandscape(canvas, night, aspect) {
         }
       }
       c.fillStyle=layers[5];c.fillRect(x-88,y,196,5); c.restore();
+      water.getContext('2d').drawImage(canvas,0,-shore);
+      c = near.getContext('2d');
+      c.translate(0,-770);
     }
     const values=Array(w+1);
     function ridge(a,b,amp) {
@@ -159,19 +178,24 @@ export function paintLandscape(canvas, night, aspect) {
     if(i>0) for(let x=0;x<w;x+=1+Math.floor(rand()*(i+2))){
       pine(x,values[x]+2,2+Math.pow(rand(),2)*[0,4,11,30,59,114][i],layers[i]);
     }
-    if(i===5) for(const x of [11,42,126,1630,1700,1757,1793]) pine(x,values[x]+10,110+rand()*157,layers[i]);
+    if (i === 5) {
+      base.drawImage(near,0,770);
+      // A separate sprite pivots at each trunk, never at the horizon.
+      for (const x of [11,42,126,1630,1700,1757,1793]) {
+        const size=110+rand()*157;
+        const tree=surface(240,300);
+        c=tree.getContext('2d');
+        pine(120,270,size,layers[i]);
+        trees.push({tree,x,y:values[x]+10,size});
+      }
+      c=base;
+    }
   });
-  // A small flock at the horizon.
-  c.strokeStyle=night?'#aecaca':'#52716e';c.lineWidth=2.6;c.lineCap='round';
-  for(const [x,y,r] of [[335,351,15],[278,384,10],[379,322,8],[408,353,6],[1302,462,10],[1334,441,7]]){
-    c.save(); c.translate(x,y); c.scale(1,ratio); c.translate(-x,-y);
-    c.beginPath();c.moveTo(x-r,y-r*.35);c.quadraticCurveTo(x-r*.55,y-r*.44,x,y+r*.2);
-    c.quadraticCurveTo(x+r*.43,y-r*.66,x+r,y-r*.62);c.stroke();c.restore();
-  }
   const dots=c.getImageData(0,0,w,h), data=dots.data;
   for(let i=0;i<data.length;i+=4){
     const v=(rand()-.5)*9;
     data[i]+=v;data[i+1]+=v;data[i+2]+=v;
   }
   c.putImageData(dots,0,0);
+  return { night, ratio, trees, water, stars, near, shore };
 }

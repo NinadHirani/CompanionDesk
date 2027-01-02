@@ -29,8 +29,9 @@
   const speechCap = speechApi.detectSpeech(window);
   let outputEnabled = false;
   const READING_HINT = 'Reading aloud. Press Read aloud or Esc to stop.';
+  let profile = {};
   const speech = speechApi.createSpeechOutput({
-    engine: speechCap.available ? speechApi.webSpeechEngine(window) : null,
+    engine: speechCap.available ? speechApi.webSpeechEngine(window, u=>window.CompanionCast?.voice(window,u,profile.pack)) : null,
     enabled: () => outputEnabled,
     onBoundary: () => characterSignal('boundary'),
     onSettled: (st) => {
@@ -61,6 +62,7 @@
   })();
 
   function cancelRecording() {
+    silence();
     characterSignal('idle');
     if (starting) startCancelled = true;
     if (recording) { recording.cancel(); recording = null; }
@@ -326,6 +328,44 @@
     else hint.textContent = window.friendlyError(r.reason);
   });
 
+  // Social output is a separate, explicit opt-in. It never starts a recorder.
+  let cue=null;
+  function silence(){
+    if(!cue)return;
+    cue=null;
+    window.speechSynthesis.cancel();
+    characterSignal('idle');
+  }
+  function present(next){
+    if(!next?.ok)return;
+    if(next.pack!==profile.pack||!next.output||next.focus||next.owner==='none'){
+      silence();
+      if(speech.isSpeaking())speech.stop();
+    }
+    if(!next.spoken||!next.social||(profile.details&&!next.details)||!next.wanted)silence();
+    profile=next;
+    outputEnabled=next.output;
+    if(!outputEnabled)readBtn.hidden=true;
+    const legacy=document.getElementById('cd-character');
+    if(legacy)legacy.hidden=next.pack==='rin'||next.pack==='kai';
+    if(next.greeting&&!busy&&!recording)hint.textContent=next.greeting;
+    if(!next.speak||!next.output||!next.spoken||!next.social||next.focus||busy||
+       recording||starting||processing||speech.isSpeaking()||!speechCap.available)return;
+    const u=new window.SpeechSynthesisUtterance(next.speak);
+    window.CompanionCast.voice(window,u,next.pack);
+    if(!u.voice?.localService)return;
+    cue=u;
+    u.onstart=()=>{if(cue===u)characterSignal('speaking');};
+    u.onboundary=()=>{if(cue===u)characterSignal('boundary');};
+    u.onend=u.onerror=()=>{if(cue===u){cue=null;characterSignal('idle');}};
+    window.speechSynthesis.speak(u);
+  }
+  if(api.character_desktop&&window.CompanionCast){
+    api.on('character:presence',present);
+    api.character_desktop({command:'status'}).then(present).catch(()=>{});
+    window.addEventListener('pagehide',silence);
+    navigator.mediaDevices?.addEventListener?.('devicechange',silence);
+  }
   api.on('overlay:reset', reset);
   api.on('overlay:token', (piece) => { if (busy) answer.textContent += piece; });
 

@@ -1,6 +1,8 @@
 /* CompanionDesk — Studio. Mist, deep pine and
    a restrained brand-teal accent. The existing token contract is retained. */
 :root {
+  --cast-shadow: #232c3215;
+  --cast-badge: #087763;
   color-scheme: light;
   --send: linear-gradient(145deg,#1f6558,#0e3533);
   --rail-deep: #021417;
@@ -53,6 +55,8 @@
 
 :root[data-color="dark"] {
     color-scheme: dark;
+    --cast-shadow: #00000033;
+    --cast-badge: #087763;
     --send: linear-gradient(145deg,#dbf9ef,#91ddc7);
     --rail-deep: #021417;
     --rail-gloss: #a5ffdb10;
@@ -877,12 +881,20 @@ main .field.inline select, main select { max-width: 100%; }
 .cd-setup-overall::-webkit-progress-bar { background: var(--line); border-radius: 10px; }
 .cd-setup-overall::-webkit-progress-value { background: var(--accent); border-radius: 10px; }
 body:not(.overlay) { position: relative; isolation: isolate; }
-#landscape {
+#scenery canvas { position:absolute; inset:0; width:100%; height:100%; }
+#view-ask #scene-toggle {
+  padding:0; flex:none; width:34px; height:34px; background:var(--frost);
+  border-radius:50%; color:var(--sky-ink);
+}
+#scene-toggle .glyph { width:15px; height:15px; }
+#view-ask #scene-toggle:hover { background:var(--surface); }
+#view-ask:has(#ask-log:not(:empty)) #scene-toggle { display:none; }
+#scenery {
   display: none; position: fixed; inset: 0 0 0 auto; width: 100%; height: 100%;
   z-index: -1; pointer-events: none; object-fit: fill;
 }
-body:has(#view-ask:not([hidden]) #ask-log:empty) #landscape,
-body:has(#view-onboarding:not([hidden])) #landscape { display: block; }
+body:has(#view-ask:not([hidden]) #ask-log:empty) #scenery,
+body:has(#view-onboarding:not([hidden])) #scenery { display: block; }
 body:has(#view-onboarding:not([hidden])) .topbar :is(.rail-actions,.recents,#ai-status,#import-btn) { display: none; }
 .topbar { gap: 0; }
 #staging-profile { margin: 2px 0 0 10px; font-size: 10px; }
@@ -895,7 +907,7 @@ body:has(#view-onboarding:not([hidden])) .topbar :is(.rail-actions,.recents,#ai-
 }
 @media (min-width: 821px) {
   body:not(.overlay) { grid-template-columns: 224px minmax(0,1fr); }
-  #landscape { width: calc(100% - 224px); }
+  #scenery { width: calc(100% - 224px); }
   .topbar { padding: 24px 15px 17px; background: var(--rail); color: var(--rail-text); border: 0; overflow-y: auto; }
   .topbar h1 { color: var(--rail-text); font-size: 16px; font-weight: 620; letter-spacing: -.048em; }
   .brand { padding: 0 5px; }
@@ -927,7 +939,7 @@ body:has(#view-onboarding:not([hidden])) .topbar :is(.rail-actions,.recents,#ai-
   #import-btn { margin-top: 10px; }
   body.compact-rail:not(.overlay) { grid-template-columns: 0 minmax(0,1fr); }
   .compact-rail .topbar { visibility: hidden; padding: 0; }
-  .compact-rail #landscape { width: 100%; }
+  .compact-rail #scenery { width: 100%; }
   #mobile-new { display: none; }
 }
 #view-ask {
@@ -1241,3 +1253,25 @@ body.overlay:has(#ov-input:not(:placeholder-shown)) .ov-starters { display:none;
 #ov-hint { text-align:center; }
 #ov-desktop { border:0; background:transparent; color:var(--accent); }
 #ov-desktop:hover { background:var(--blush); }
+
+/* One shared character choice across setup, chat and appearance. */
+.cast-options {display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}
+.cast-options .cast-choice {flex:1 1 142px;display:flex;align-items:center;justify-content:center;gap:6px;text-align:left;min-height:88px;padding:8px 12px;border-radius:18px;background:var(--frost);color:var(--ink);border:1px solid var(--line)}
+.cast-options button[aria-pressed=true] {background:color-mix(in srgb,var(--accent) 12%,var(--surface));border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.cast-options canvas {width:58px;height:68px;flex:none}
+.cast-options strong,.cast-options small {display:block}
+.cast-options strong {font-size:16px;letter-spacing:-.03em}
+.cast-options small {font-size:11px;margin-top:4px;opacity:.76;line-height:1.3}
+.cast-initial {margin:0 0 18px;border-bottom:1px solid var(--line);padding-bottom:12px}
+#view-onboarding .cast-initial h2 {font-size:21px;margin:0}
+.cast-gallery .check {margin:12px 0}
+.cast-gallery {scroll-margin-top:66px}
+.presence-visual[data-cast] :is(.presence-fallback,#presence-stage), .presence-visual.away::before {display:none}
+#view-ask .cast-hero,#view-ask .cast-hero:hover {position:absolute;inset:0;width:100%;height:100%;background:none;box-shadow:none;padding:0;border:none}
+.cast-hero canvas {height:100%;width:100%;object-fit:contain;filter:drop-shadow(0 5px 4px var(--cast-shadow))}
+.cast-badge {position:absolute;right:23%;top:14%;width:24px;height:24px;border-radius:50%;border:2px solid white;background:var(--cast-badge);color:white;line-height:18px;font-size:24px}
+@media(max-width:540px) {
+ .cast-options .cast-choice {padding:4px;min-height:60px;flex-basis:95px;flex-direction:column;text-align:center}
+ .cast-options canvas {height:55px;width:48px}
+ .cast-options small {display:none}
+}

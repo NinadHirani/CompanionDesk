@@ -10,7 +10,10 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <canvas id="landscape" aria-hidden="true"></canvas>
+  <div id="scenery" aria-hidden="true">
+    <canvas id="landscape"></canvas>
+    <canvas id="weather"></canvas>
+  </div>
   <header class="topbar">
     <div class="brand"><img src="vendor/companion-icon.png" alt="" width="38" height="38" /><h1 id="app-title">CompanionDesk</h1></div>
     <p id="staging-profile" class="hint" hidden>Staging — isolated test profile</p>
@@ -128,6 +131,7 @@
       <input id="ask-rename-input" class="ask-sub" hidden maxlength="80" autocomplete="off" aria-label="Rename conversation">
       <div class="spacer"></div>
 
+      <button id="scene-toggle" type="button" aria-label="Pause background" title="Pause background" hidden></button>
       <button id="mobile-new" aria-label="New chat"><i data-glyph="SquarePen"></i></button>
     </div>
     <div class="field" id="ask-conv-bar" hidden>
@@ -388,6 +392,8 @@
   <script src="app.js"></script>
   <script src="ask.js"></script>
   <script src="about.js"></script>
+  <script src="cast.js"></script>
+  <script src="gallery.js"></script>
   <script src="onboarding.js"></script>
   <script src="vendor/studio.js"></script>
   <script src="boot.js"></script>

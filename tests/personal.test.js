@@ -238,3 +238,22 @@ test('hand-added deadlines: exact duplicates are refused, and "this is an exam" 
   assert.equal(brief.crunch.length, 1);
   assert.deepEqual(brief.crunch[0].triggers, ['exams']);
 });
+
+test('switching Rin and Kai changes local style and preserves memory, deletion and minimal cloud isolation',async()=>{
+  const c=await ctx();
+  const fact={section:'Constraints',text:'No studying on Sundays'};
+  P.addMemory(c,fact);
+  const requests=[];
+  const ai={completeRouted:async args=>{requests.push(args);return 'Ready.';}};
+  for(const pack of ['rin','kai','rin']){
+    c.db.setSetting('desktop_character_v2',JSON.stringify({pack}));
+    if(requests.length===2)P.forgetMemory(c,fact);
+    await P.ask({...c,ai},{prompt:'How should I plan my work?'},'2027-01-02');
+  }
+  assert.match(requests[0].system,/Rin is lively/);
+  assert.match(requests[1].system,/Kai is calm/);
+  assert.equal(requests[0].prompt,requests[1].prompt);
+  assert.match(requests[1].prompt,/Sundays/);
+  assert.doesNotMatch(requests[2].prompt,/Sundays/);
+  for(const request of requests)assert.doesNotMatch(JSON.stringify(request.cloudArgs),/Sundays|Rin is|Kai is/);
+});

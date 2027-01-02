@@ -2,14 +2,15 @@
 // conversation controls; no new privileged API surface or second chat store.
 import { animate } from 'motion/mini';
 import {
-  createElement, Search, SquarePen, Sun, Moon, Monitor, ArrowUpRight, CalendarPlus, RefreshCw, Settings, Shield, BookOpen, Cpu, CalendarRange, ChartNoAxesColumn, MessageCircle, CalendarDays,
+  createElement, Search, SquarePen, Pause, Play, Sun, Moon, Monitor, ArrowUpRight, CalendarPlus, RefreshCw, Settings, Shield, BookOpen, Cpu, CalendarRange, ChartNoAxesColumn, MessageCircle, CalendarDays,
   PanelsTopLeft, Workflow, Settings2, ChevronDown, PanelLeft, PictureInPicture2,
   Plus, ListChecks, ShieldCheck, ArrowUp, Mail, Lightbulb, MessageSquare, CornerDownLeft
 } from 'lucide';
+import { clock, cadence, renderWeather } from './alpine-motion.mjs';
 import { paintLandscape } from './landscape';
 import rig from '../renderer/character-rig';
 
-const glyphs = { Search, SquarePen, Sun, Moon, Monitor, ArrowUpRight, CalendarPlus, RefreshCw, Settings, Shield, BookOpen, Cpu, CalendarRange, ChartNoAxesColumn, MessageCircle, CalendarDays,
+const glyphs = { Search, SquarePen, Pause, Play, Sun, Moon, Monitor, ArrowUpRight, CalendarPlus, RefreshCw, Settings, Shield, BookOpen, Cpu, CalendarRange, ChartNoAxesColumn, MessageCircle, CalendarDays,
   PanelsTopLeft, Workflow, Settings2, ChevronDown, PanelLeft, PictureInPicture2,
   Plus, ListChecks, ShieldCheck, ArrowUp, Mail, Lightbulb, MessageSquare, CornerDownLeft };
 const byId = id => document.getElementById(id);
@@ -38,6 +39,62 @@ const vistas = Array.from(document.querySelectorAll('.vista'), header => {
   header.prepend(art);
   return art;
 });
+const toggleMotion = byId('scene-toggle');
+const weather = byId('weather');
+const motionKey = 'companiondesk.landscape.motion';
+let paused = false, visible = false, idle = false, idleTimer;
+let terrain, ctx;
+try { paused = localStorage.getItem(motionKey) === 'off'; } catch {}
+const skyClock = clock(window, t => {
+  if (terrain && ctx) renderWeather(ctx,terrain,t);
+});
+function scheduleMotion() {
+  const rate = cadence({hidden:document.hidden, visible, reduced:reduced.matches, paused,
+    idle:idle || !document.hasFocus(), compact:small.matches});
+  skyClock.set(rate);
+}
+function refreshMotion() {
+  const label = paused ? 'Play background' : 'Pause background';
+  toggleMotion.hidden = reduced.matches;
+  toggleMotion.title = label;
+  toggleMotion.setAttribute('aria-label',label);
+  toggleMotion.replaceChildren(icon(paused ? 'Play' : 'Pause'));
+  scheduleMotion();
+}
+function activity() {
+  if (idle) { idle = false; scheduleMotion(); }
+  clearTimeout(idleTimer);
+  if (visible && !document.hidden && !paused && !reduced.matches) {
+    idleTimer = setTimeout(() => { idle = true; scheduleMotion(); }, 12000);
+  }
+}
+toggleMotion.addEventListener('click', () => {
+  paused = !paused;
+  try { localStorage.setItem(motionKey,paused ? 'off' : 'on'); } catch {}
+  refreshMotion();
+  activity();
+});
+const watchScene = new IntersectionObserver(entries => {
+  visible = entries.at(-1).isIntersecting;
+  scheduleMotion();
+  activity();
+});
+watchScene.observe(weather);
+reduced.addEventListener('change', refreshMotion);
+document.addEventListener('visibilitychange', scheduleMotion);
+window.addEventListener('focus', scheduleMotion);
+window.addEventListener('blur', scheduleMotion);
+window.addEventListener('pointerdown', activity);
+window.addEventListener('keydown', activity);
+window.addEventListener('pagehide', () => {
+  clearTimeout(idleTimer);
+  watchScene.disconnect();
+  visible = false;
+  skyClock.set(0);
+});
+window.addEventListener('pageshow', () => watchScene.observe(weather));
+refreshMotion();
+
 let palette;
 function draw() {
   const { theme, color } = document.documentElement.dataset;
@@ -49,7 +106,12 @@ function draw() {
   if (palette === color + aspect) return;
   palette = color + aspect;
   const scene = byId('landscape');
-  paintLandscape(scene, color === 'dark', aspect);
+  terrain = paintLandscape(scene, color === 'dark', aspect);
+  weather.width = small.matches ? 864 : 1296;
+  weather.height = small.matches ? 600 : 900;
+  ctx = weather.getContext('2d');
+  ctx.scale(weather.width/1800,weather.height/1250);
+  skyClock.repaint();
   for (const art of vistas) {
     art.getContext('2d').drawImage(scene, 650, 548, 1150, 702, 0, 0, art.width, art.height);
   }
@@ -69,6 +131,8 @@ for (const [selector, glyph] of [['#dl-add','CalendarPlus'], ['#ws-refresh','Ref
   if (el) el.prepend(icon(glyph));
 }
 rig.drawPipPreview(document.querySelector('.presence-fallback canvas'));
+const galleryPip = document.querySelector('.cast-gallery [data-pack=pip] canvas');
+if (galleryPip) rig.drawPipPreview(galleryPip);
 const enter = el => {
   if (!reduced.matches && !document.hidden) {
     animate(el, { opacity: [.45, 1], transform: ['translateY(5px)', 'translateY(0px)'] },
@@ -162,13 +226,13 @@ new MutationObserver(recent).observe(picker, {childList:true});
 picker.addEventListener('change', recent);
 recent();
 const settings = byId('settings-nav');
-for (const [label, id] of [['Setup','health-body'], ['Memory','about-items'], ['Profile','s-user'],
+for (const [label, id] of [['Setup','health-body'], ['Character','cast-gallery'], ['Memory','about-items'], ['Profile','s-user'],
   ['Voice','s-voice'], ['Privacy','s-screen-mode'], ['Providers','provider-list']]) {
   const field = byId(id);
   if (!field) continue;
   const target = field.closest('section');
   const b = document.createElement('button');
-  const symbol = {Setup:'Settings', Memory:'BookOpen', Profile:'SquarePen', Voice:'MessageCircle', Privacy:'Shield', Providers:'Cpu'};
+  const symbol = {Character:'MessageSquare', Setup:'Settings', Memory:'BookOpen', Profile:'SquarePen', Voice:'MessageCircle', Privacy:'Shield', Providers:'Cpu'};
   b.append(icon(symbol[label]), document.createTextNode(label));
   b.onclick = () => {
     const section = field.closest('.field,.check') || target;

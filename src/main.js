@@ -834,7 +834,7 @@ async function init() {
         // agentApprovalSurface is created just below; the closure reads it
         // at fire time, so the order is safe. The hook is fire-and-forget
         // inside the driver and never changes a run outcome.
-        onAwaitingApproval: (info) => { desktopCharacter?.signal('awaiting_approval'); return agentApprovalSurface ? agentApprovalSurface.offer(info.runId) : null; },
+        onAwaitingApproval: (info) => { desktopCharacter?.sync(); return agentApprovalSurface ? agentApprovalSurface.offer(info.runId) : null; },
       });
       // Gate 2 3j.12, decision D1 (option a, 25 Nov 2026): the ONLY run
       // entry point. A run reaches driver.run() exclusively through
@@ -1004,6 +1004,7 @@ function createWindow() {
       sandbox: true,
     },
   });
+  desktopCharacter?.watchDashboard(win);
   win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
   win.on('closed', () => {
     win = null;
@@ -1092,6 +1093,7 @@ function runProactiveTick() {
   if (!agentRuntime.isActive() || !agentScheduler || !agentPersistence) return;
   let s;
   try { s = P.getSettings(db); } catch (e) { return; }
+  try { desktopCharacter?.checkIn(s); } catch { /* keep scheduler independent of character delivery */ }
   const result = agentScheduler.tick(Date.now(), { quietHours: proactiveQuietHours(s) });
   if (!result.due.length && !result.deferred.length) return;
   for (const r of result.due) {
@@ -1295,7 +1297,7 @@ function registerIpc() {
     const res = await P.saveSettings(db, payload);
     // M8 customization: a float-toggle change applies to the open companion
     // window immediately, no restart needed.
-    if (res && res.ok) syncRuntimeFlags(res.settings);
+    if (res && res.ok) { syncRuntimeFlags(res.settings); desktopCharacter?.sync(); }
     if (res && res.ok && overlay) overlay.setAlwaysOnTop(res.settings.companion_always_on_top !== false);
     return res;
   });
@@ -2182,7 +2184,30 @@ app.whenReady().then(async () => {
   overlay.ensure();
   overlay.register(savedHotkey());
   createWindow();
-  desktopCharacter = createDesktopCharacter({ db, overlay, dashboard: () => win, iconPath: path.join(__dirname, '..', 'build', 'icon.png') });
+  desktopCharacter = createDesktopCharacter({
+    db, overlay, dashboard: () => win,
+    settings: () => P.getSettings(db),
+    taskState: () => {
+      const state = agentOrchestrator?.activeRun()?.state;
+      return state === 'awaiting_approval' ? state : state === 'running' ? 'working' : '';
+    },
+    day: todayIso,
+    brief: (id,daily) => {
+      const day = todayIso();
+      const count = db.listDue(day,day).length;
+      if(daily)return count?'Today’s brief · '+count+' open item'+(count===1?'':'s')+' on your list for today. Want help prioritizing?':'Today’s brief · No open items dated today. Want to plan your day?';
+      if(count) return 'You have '+count+' item'+(count===1?'':'s')+' on today’s list. Want to look together?';
+      const options = id === 'rin'
+        ? ['What are we making next?', 'Got time for a little brainstorming?', 'Want to take a stretch break?']
+        : ['What’s the next small step?', 'Want a second opinion on anything?', 'Shall we review today’s plan?'];
+      return options[Math.floor(Date.now()/1800000)%options.length];
+    },
+    push: (state) => {
+      const {speak,greeting,...publicState}=state;
+      if (win && !win.isDestroyed()) win.webContents.send('character:presence', publicState);
+      overlay.send('character:presence', state);
+    },
+    iconPath: path.join(__dirname, '..', 'build', 'icon.png') });
   if (!SMOKE) desktopCharacter.restore();
   if (SMOKE) {
     console.log('smoke-ok');

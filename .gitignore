@@ -38,3 +38,6 @@ __pycache__/
 helpers/macos/companion-helper
 
 web/readiness-ui.js
+web/cast/
+web/cast.js
+web/gallery.js

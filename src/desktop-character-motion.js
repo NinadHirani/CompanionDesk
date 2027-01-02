@@ -39,8 +39,9 @@ function createMotion({area,now=0,ratio=.84,width=WIDTH,height=HEIGHT}={}){
     if(mode==='stretch'){if(t<due)return snapshot();mode='idle';due=t+4000;}
     if(!roam){park(t);return snapshot();}
     if(t>=due&&!['walk','run'].includes(mode)){
-      const stops=[.18,.55,ratio,.36,ratio];
-      target=rest(area,stops[index++%stops.length],width,height).x;
+      // Spread visits across the work area, returning home every fourth trip.
+      const destination=++index%4===0?ratio:.08+.84*((.52+index*.61803398875)%1);
+      target=rest(area,destination,width,height).x;
       mode=Math.abs(target-pos.x)>360?'run':'walk';
     }
     if(['walk','run'].includes(mode)){
@@ -50,7 +51,7 @@ function createMotion({area,now=0,ratio=.84,width=WIDTH,height=HEIGHT}={}){
       // If already overlapping a window, permit escaping, not moving deeper
       // into a new obstacle.
       if(obstacles.some(b=>overlaps(next,b,width,height)&&!overlaps(pos,b,width,height))){park(t);mode='sit';due=t+9000;}
-      else{pos=next;if(Math.abs(target-pos.x)<1){mode='sit';due=t+6500;}}
+      else{pos=next;if(Math.abs(target-pos.x)<1){mode='sit';due=t+5500+(index*3571)%8200;}}
     }
     return snapshot();
   }
