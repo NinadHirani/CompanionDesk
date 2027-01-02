@@ -70,7 +70,7 @@ jobs:
         run: npx cap sync android
 
       - name: Prepare phone build tools
-        run: sdkmanager 'ndk;28.2.13676358' 'cmake;3.22.1' 'platforms;android-35'
+        run: $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager 'ndk;28.2.13676358' 'cmake;3.22.1' 'platforms;android-35'
       - name: Cache pinned Android runtime
         id: runtime
         uses: actions/cache@v4
