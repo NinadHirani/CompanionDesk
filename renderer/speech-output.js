@@ -91,6 +91,37 @@
     };
   }
 
+  // Native synthesis can deliver real phoneme timing. Only fall back before
+  // playback starts. Never replay a partially spoken answer after an error.
+  function localEngine({web,invoke,profile,language}){
+    let current=null;
+    return {
+      speak(text,handlers){
+        const state=profile();
+        if(!state.nativeVoice||!/^en([-_]|$)/i.test(language)||/[^\x00-\x7F\u2000-\u206F\u00A0-\u00FF]/u.test(text)){
+          current='web';return web.speak(text,handlers);
+        }
+        const token={};current=token;
+        invoke({command:'read',text,pack:state.pack}).then(result=>{
+          if(current!==token)return;
+          if(result?.reason==='unavailable'){
+            current='web';
+            try{web.speak(text,handlers);}catch{handlers.onError('synthesis-failed');}
+          }else{
+            current=null;
+            if(result?.ok||result?.reason==='stopped')handlers.onEnd();
+            else handlers.onError('synthesis-failed');
+          }
+        },()=>{if(current===token){current=null;handlers.onError('synthesis-failed');}});
+      },
+      cancel(){
+        const prior=current;current=null;
+        if(prior==='web')web.cancel();
+        else if(prior)invoke({command:'stopRead'}).catch(()=>{});
+      }
+    };
+  }
+
   // `onSettled(state)` is optional and fires exactly once when an utterance
 // reaches a terminal phase (done, cancelled, failed) so a caller can reset
 // its visible playback state without polling. Stop's own settle fires from
@@ -189,5 +220,5 @@ function createSpeechOutput({ engine, enabled, now, maxText, onSettled, onBounda
     return { start, stop, state, isSpeaking: () => phase === 'speaking', mapError };
   }
 
-  return { wordDuration, detectSpeech, webSpeechEngine, createSpeechOutput, ERROR_MAP, MAX_TEXT };
+  return { localEngine, wordDuration, detectSpeech, webSpeechEngine, createSpeechOutput, ERROR_MAP, MAX_TEXT };
 });

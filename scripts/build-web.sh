@@ -17,7 +17,7 @@ cp prompts/syllabus-extract.md web/prompts/
 # Shared brand artwork; mobile uses the lightweight static companion mark.
 mkdir -p web/cast
 cp renderer/cast/*.webp web/cast/
-cp renderer/cast.js renderer/gallery.js web/
+cp renderer/cast.js renderer/cast-rig.js renderer/gallery.js web/
 cp build/icon.png web/vendor/companion-icon.png
 # Pure logic modules, wrapped dual-mode by scripts/web-wrap.js.
 node scripts/web-wrap.js

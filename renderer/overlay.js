@@ -31,7 +31,10 @@
   const READING_HINT = 'Reading aloud. Press Read aloud or Esc to stop.';
   let profile = {};
   const speech = speechApi.createSpeechOutput({
-    engine: speechCap.available ? speechApi.webSpeechEngine(window, u=>window.CompanionCast?.voice(window,u,profile.pack)) : null,
+    engine: speechCap.available ? speechApi.localEngine({
+      web:speechApi.webSpeechEngine(window,u=>window.CompanionCast?.voice(window,u,profile.pack)),
+      invoke:message=>api.character_desktop(message),profile:()=>profile,language:navigator.language
+    }) : null,
     enabled: () => outputEnabled,
     onBoundary: duration => characterSignal('boundary',duration),
     onSettled: (st) => {

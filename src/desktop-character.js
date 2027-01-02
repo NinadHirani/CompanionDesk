@@ -3,6 +3,7 @@
 // An opt-in, separate, sandboxed native surface. The existing overlay remains
 // the sole conversation and microphone UI; this surface consumes bounded states.
 const { BrowserWindow, Menu, Tray, nativeImage, screen, powerMonitor } = require('electron');
+const {createNarrator}=require('./character/narrator');
 const {createGeometry}=require('./character/geometry');
 const Cast = require('./cast-policy');
 const path = require('node:path');
@@ -38,6 +39,16 @@ function createDesktopCharacter({db,overlay,dashboard,iconPath,push,settings,tas
   let reducedOS=false,display=null,motion=null,perched=false,signal='idle',until=0,boundaryAt=0,wordMs=180,lastFrame='',ignore=null;
   let custom=null,mask=null;
   let home=false, firstDesktop=false, locked=false, badge=false, prompt='', lastStatus='', lastTask='', output=settings().voice_output_enabled===true;
+  let mouth='',mouthAt=0;
+  const narrator=createNarrator({
+    onShape:value=>{
+      if(signal!=='speaking')return;
+      mouth=value;mouthAt=Date.now();
+      if(inApp())notify();
+      else if(wanted&&ready)tick();
+    },
+    onWord:duration=>applySignal('boundary',duration)
+  });
   const geometry=createGeometry({onChange:sync});
   const social=Cast.socialClock(Date.now());
   const official=()=>Object.hasOwn(Cast.styles,pref.pack);
@@ -53,7 +64,7 @@ function createDesktopCharacter({db,overlay,dashboard,iconPath,push,settings,tas
   const inApp=()=>official() && home && !firstDesktop && !perched && !dragging &&
     alive(dashboard()) && dashboard().isFocused() && !dashboard().isMinimized() && !overlay.isVisible();
   function status(){
-    return {ok:true,fallback,canObserve:geometry.supported,geometry:geometry.enabled,geometryError:geometry.error,startup:pref.startup&&!pref.hidden,daily:pref.daily,lastBrief:pref.lastBrief,pack:pref.pack,enabled:pref.enabled,wanted,roam:pref.roam,focus:pref.focus,
+    return {ok:true,mouth:signal==='speaking'?mouth:'',nativeVoice:narrator.available()&&official(),fallback,canObserve:geometry.supported,geometry:geometry.enabled,geometryError:geometry.error,startup:pref.startup&&!pref.hidden,daily:pref.daily,lastBrief:pref.lastBrief,pack:pref.pack,enabled:pref.enabled,wanted,roam:pref.roam,focus:pref.focus,
       paused:pref.paused||pref.reduced,social:pref.social,spoken:pref.spoken,details:pref.details,
       owner:locked||pref.focus||geometry.value.fullscreen?'none':wanted&&!inApp()?'desktop':'dashboard',
       signal:taskState()||signal,badge,briefPending:badge&&pref.pending==='daily',output};
@@ -65,6 +76,7 @@ function createDesktopCharacter({db,overlay,dashboard,iconPath,push,settings,tas
   function sync(){
     if(disposed)return;
     output=settings().voice_output_enabled===true;
+    if(!output||pref.focus||locked)narrator.stop();
     if(wanted&&ready)tick();
     notify();
   }
@@ -99,7 +111,7 @@ function createDesktopCharacter({db,overlay,dashboard,iconPath,push,settings,tas
     overlay.show({reset:!overlay.isVisible()});
     if(greeting)notify({greeting});else notify();
   }
-  function lock(){locked=true;prompt='';geometry.reset();sync();}
+  function lock(){narrator.stop();locked=true;prompt='';geometry.reset();sync();}
   function unlock(){locked=false;social.reset(Date.now());sync();}
   function focusChanged(){firstDesktop=false;sync();}
   function watchDashboard(w){
@@ -208,7 +220,7 @@ function createDesktopCharacter({db,overlay,dashboard,iconPath,push,settings,tas
 
     const gaze=near?Math.max(-1,Math.min(1,(cursor.x-b.x-b.width/2)/(b.width/2))):0;
     const gazeY=near?Math.max(-1,Math.min(1,(cursor.y-b.y-b.height*.4)/(b.height*.5))):0;
-    const next={near,gazeY:Math.round(gazeY*4)/4,active:!reduced,state,direction,gaze:Math.round(gaze*4)/4,label:badge&&['notification','idle'].includes(activity)?'':LABELS[activity]||'',badge,reduced,
+    const next={near,mouth:signal==='speaking'&&mouth?(now-mouthAt<240?mouth:'closed'):'',gazeY:Math.round(gazeY*4)/4,active:!reduced,state,direction,gaze:Math.round(gaze*4)/4,label:badge&&['notification','idle'].includes(activity)?'':LABELS[activity]||'',badge,reduced,
       ...(signal==='speaking'&&boundaryAt?{speechPulse:Cast.speechPulse(now-boundaryAt,wordMs)}:{})};
     const json=JSON.stringify(next);if(json!==lastFrame){send('character:frame',next);lastFrame=json;}
     later(dragging||['walk','run','jump','speaking'].includes(state)?35:near?65:160);
@@ -221,9 +233,9 @@ function createDesktopCharacter({db,overlay,dashboard,iconPath,push,settings,tas
     makeTray();if(ready){send('character:pack',pack());tick();}
     return {ok:true};
   }
-  function hide(){geometry.enable(false);perched=false;wanted=false;pref.hidden=true;clearTimeout(expiry);signal='idle';until=0;prompt='';stop();save();return {ok:true};}
+  function hide(){narrator.stop();geometry.enable(false);perched=false;wanted=false;pref.hidden=true;clearTimeout(expiry);signal='idle';until=0;prompt='';stop();save();return {ok:true};}
   function disable(){hide();pref.enabled=false;pref.startup=false;clearBadge();save();if(alive(win))win.destroy();if(tray&&!tray.isDestroyed())tray.destroy();tray=null;}
-  function choose(key){fallback=unavailable.has(key);pref.pack=fallback?'pip':key;mask=null;prompt='';restoreBadge();social.reset(Date.now());save();send('character:pack',pack());lastFrame='';sync();}
+  function choose(key){narrator.stop();fallback=unavailable.has(key);pref.pack=fallback?'pip':key;mask=null;prompt='';restoreBadge();social.reset(Date.now());save();send('character:pack',pack());lastFrame='';sync();}
   function resize(size){pref.size=size;save();if(alive(win)){if(!position())hide();else if(wanted&&ready)tick();}}
   function menu(){
     return Menu.buildFromTemplate([
@@ -246,7 +258,7 @@ function createDesktopCharacter({db,overlay,dashboard,iconPath,push,settings,tas
       {label:'Pause animation',type:'checkbox',checked:pref.paused,click:i=>{pref.paused=i.checked;save();}},
       {label:'Reduced motion',type:'checkbox',checked:pref.reduced,click:i=>{pref.reduced=i.checked;save();}},
       {label:'Always on top',type:'checkbox',checked:pref.float,click:i=>{pref.float=i.checked;save();if(alive(win))win.setAlwaysOnTop(pref.float,'floating');}},
-      {label:'Focus mode (hide)',type:'checkbox',checked:pref.focus,click:i=>{pref.focus=i.checked;save();if(wanted&&ready)tick();}},
+      {label:'Focus mode (hide)',type:'checkbox',checked:pref.focus,click:i=>{pref.focus=i.checked;save();sync();}},
       {label:'Show when CompanionDesk starts',type:'checkbox',checked:pref.startup&&!pref.hidden,click:i=>{pref.startup=i.checked;if(i.checked)pref.hidden=false;save();}},
       {type:'separator'},{label:'Disable desktop character',click:disable}
     ]);
@@ -273,13 +285,13 @@ function createDesktopCharacter({db,overlay,dashboard,iconPath,push,settings,tas
   }
   let expiry;
   function expire(now){
-    if(until&&now>=until){signal='idle';until=0;notify();}
+    if(until&&now>=until&&!narrator.active){signal='idle';until=0;notify();}
   }
   function applySignal(state,durationMs){
     if(state==='boundary'){if(signal==='speaking'){boundaryAt=Date.now();wordMs=Number.isFinite(durationMs)?Math.min(540,Math.max(100,durationMs)):180;}return;}
     if(!STATES.has(state))return;
     if(state==='notification'&&['listening','thinking','working','speaking','awaiting_approval'].includes(signal))return;
-    signal=state;boundaryAt=0;clearTimeout(expiry);
+    signal=state;mouth='';boundaryAt=0;clearTimeout(expiry);
     const duration=state==='idle'||state==='awaiting_approval'?0:['happy','error','notification'].includes(state)?2800:120000;
     until=duration?Date.now()+duration:0;
     if(duration)expiry=setTimeout(()=>expire(Date.now()),duration+1);
@@ -321,6 +333,19 @@ function createDesktopCharacter({db,overlay,dashboard,iconPath,push,settings,tas
     }
     if(fromWindow(e,source,pathToFileURL(path.join(__dirname,'..','renderer','overlay.html')).href)){
       if(p.command==='status')return status();
+      if(p.command==='stopRead'){narrator.stop();return {ok:true};}
+      if(p.command==='read'){
+        if(!overlay.isVisible()||!official()||p.pack!==pref.pack||locked||pref.focus||
+           settings().voice_output_enabled!==true)return {ok:false,reason:'refused'};
+        if(narrator.active)return {ok:false,reason:'busy'};
+        const stop=()=>narrator.stop();
+        source.once('hide',stop);source.once('closed',stop);source.webContents.once('render-process-gone',stop);
+        return narrator.speak(p.text,pref.pack).finally(()=>{
+          source.off('hide',stop);source.off('closed',stop);
+          if(alive(source))source.webContents.off('render-process-gone',stop);
+          if(signal==='speaking'&&!narrator.active)applySignal('idle');
+        });
+      }
       if(p.command==='expand')return {ok:openThread(p.thread)};
       if(p.command==='enable')return show();
       if(p.command==='signal'&&p.state!=='awaiting_approval'){applySignal(p.state,p.duration);return {ok:true};}
@@ -354,7 +379,7 @@ function createDesktopCharacter({db,overlay,dashboard,iconPath,push,settings,tas
   function displayChanged(){if(alive(win)&&!position()){hide();}}
   for(const event of ['display-added','display-removed','display-metrics-changed'])screen.on(event,displayChanged);
   function restore(){if(pref.enabled){makeTray();if(pref.startup&&!pref.hidden&&!pref.focus)show();}}
-  function destroy(){geometry.enable(false);disposed=true;clearTimeout(expiry);
+  function destroy(){narrator.stop();geometry.enable(false);disposed=true;clearTimeout(expiry);
     powerMonitor.off('lock-screen',lock);powerMonitor.off('unlock-screen',unlock);
     powerMonitor.off('suspend',lock);powerMonitor.off('resume',unlock);stop();for(const event of ['display-added','display-removed','display-metrics-changed'])screen.removeListener(event,displayChanged);if(alive(win))win.destroy();if(tray&&!tray.isDestroyed())tray.destroy();}
   return {handle,restore,destroy,signal:applySignal,sync,watchDashboard,checkIn};

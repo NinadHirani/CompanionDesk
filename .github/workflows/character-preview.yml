@@ -28,7 +28,9 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Build Apple Silicon review DMG
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'feature/studio-redesign'
+        env:
+          CSC_FOR_PULL_REQUEST: 'true'
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
         run: npx --no-install electron-builder --mac dmg --arm64 --publish never --config.mac.identity=-
       - name: Probe installed macOS phoneme support with a synthetic phrase
         run: |
@@ -37,8 +39,21 @@ jobs:
           result=$?
           sort "$RUNNER_TEMP/phonemes" | uniq -c
           if [ "$result" = 3 ]; then echo 'No compatible installed voice, using Web Speech'; else exit "$result"; fi
+      - name: Verify ad hoc signature and boot the mounted preview
+        run: |
+          set -euo pipefail
+          img=(dist/*arm64.dmg)
+          mount="$RUNNER_TEMP/review"
+          mkdir -p "$mount"
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount" "${img[0]}"
+          trap 'hdiutil detach "$mount" || true' EXIT
+          app="$mount/CompanionDesk.app"
+          codesign --verify --strict --deep "$app"
+          codesign -dv "$app" 2>&1 | grep 'Signature=adhoc'
+          test -x "$app/Contents/Resources/app.asar.unpacked/helpers/macos/character-speech"
+          npm install --prefix "$RUNNER_TEMP/playwright" --ignore-scripts --no-audit --no-fund playwright-core@1.57.0
+          NODE_PATH="$RUNNER_TEMP/playwright/node_modules" node scripts/check-mac-preview.cjs "$app/Contents/MacOS/CompanionDesk"
       - name: Save review image for the owner
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'feature/studio-redesign'
         uses: actions/upload-artifact@v4
         with:
           name: CompanionDesk-Apple-Silicon-preview

@@ -42,7 +42,10 @@
     const stride = phase*(f.state==='run'?10:6);
     let cell = blink ? 1 : 0;
     if (walk && !still) cell = 4+Math.floor(stride)%4;
-    else if (f.state==='speaking') cell = !still && (f.speechPulse ?? (.5+.5*Math.sin(t*18)))>.4 ? 2 : 0;
+    else if (f.state==='speaking') {
+      const open=f.mouth?f.mouth!=='closed':(f.speechPulse??(.5+.5*Math.sin(t*18)))>.4;
+      cell=!still&&open?2:0;
+    }
     else if (f.state==='sleep') cell = 9;
     else if (f.state==='sit') cell = 8;
     else if (['error','thinking','working','awaiting_approval'].includes(f.state)) cell = 10;
@@ -62,28 +65,51 @@
     ctx.clearRect(0,0,width,height);
     ctx.save();
     ctx.imageSmoothingQuality='high';
-    ctx.translate(width/2,height-(lift+3)*k);
-    ctx.rotate(lean);
+    const bones=cell<=2&&!f.reduced&&f.active!==false&&root.CompanionBones;
+    ctx.translate(width/2,height-(bones?3:lift+3)*k);
+    if(!bones)ctx.rotate(lean);
     ctx.scale(flip?-k:k,k);
-    ctx.drawImage(sheet,x,y,w,h,-w/2,-h,w,h);
+    if(!bones)ctx.drawImage(sheet,x,y,w,h,-w/2,-h,w,h);
     if(cell<=2){
       ctx.translate(-w/2-x,-h-y);
-      function layer([sx,sy,sw,sh,dx,dy]){
-        ctx.drawImage(sheet,sx,sy,sw,sh,dx,dy,sw,sh);
-      }
-      if(cell===2)layer(meta.mouth);
-      if(cell===1)layer(meta.blink);
-      else if(!f.reduced&&f.active!==false){
-        const dx=2.6*Math.max(-1,Math.min(1,f.gaze||0));
-        const dy=1.8*Math.max(-1,Math.min(1,f.gazeY||0));
-        if(dx||dy)for(const [cx,cy] of meta.eyes){
-          ctx.save();
-          ctx.beginPath();ctx.ellipse(cx,cy,12,12,0,0,2*Math.PI);ctx.clip();
-          ctx.fillStyle='#fffbf2';ctx.fillRect(cx-12,cy-12,24,24);
-          ctx.drawImage(sheet,cx-15,cy-15,30,30,cx-15+dx,cy-15+dy,30,30);
-          ctx.restore();
+      function face(){
+        function layer([sx,sy,sw,sh,dx,dy]){
+          ctx.drawImage(sheet,sx,sy,sw,sh,dx,dy,sw,sh);
+        }
+        if(cell===2){
+          const shape={round:[6,7],narrow:[7,3],teeth:[9,2.8],wide:[11,4]}[f.mouth];
+          if(!shape)layer(meta.mouth);
+          else {
+            const cx=id==='rin'?199:160,cy=id==='rin'?168:154;
+            ctx.save();
+            ctx.translate(cx,cy);
+            ctx.beginPath();ctx.ellipse(0,0,11,4,0,0,2*Math.PI);
+            ctx.fillStyle=id==='rin'?'#ffe9d6':'#e3ad7e';ctx.fill();
+            ctx.beginPath();ctx.ellipse(0,0,...shape,0,0,2*Math.PI);
+            ctx.fillStyle=f.mouth==='teeth'?'#fff5ee':'#802f35';ctx.fill();
+            ctx.strokeStyle='#552329';ctx.lineWidth=1.3;ctx.stroke();ctx.clip();
+            if(f.mouth!=='teeth'){
+              ctx.fillStyle='#ec8879';ctx.beginPath();
+              ctx.ellipse(0,shape[1],shape[0]*.87,shape[1]*.75,0,0,2*Math.PI);ctx.fill();
+            }
+            if(f.mouth==='wide'){ctx.fillStyle='#fff7e5';ctx.fillRect(-11,-5,22,3);}
+            ctx.restore();
+          }
+        }
+        if(cell===1)layer(meta.blink);
+        else if(!f.reduced&&f.active!==false){
+          const dx=2.6*Math.max(-1,Math.min(1,f.gaze||0));
+          const dy=1.8*Math.max(-1,Math.min(1,f.gazeY||0));
+          if(dx||dy)for(const [cx,cy] of meta.eyes){
+            ctx.save();
+            ctx.beginPath();ctx.ellipse(cx,cy,12,12,0,0,2*Math.PI);ctx.clip();
+            ctx.fillStyle='#fffbf2';ctx.fillRect(cx-12,cy-12,24,24);
+            ctx.drawImage(sheet,cx-15,cy-15,30,30,cx-15+dx,cy-15+dy,30,30);
+            ctx.restore();
+          }
         }
       }
+      if(bones)bones.draw(ctx,sheet,id,f,t,face);else face();
     }
     ctx.restore();
   }

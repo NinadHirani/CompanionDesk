@@ -29,7 +29,7 @@ static void collect(id object, NSMutableDictionary *table) {
         for (id key in object) {
             id value = object[key];
             NSString *name = [[key description] lowercaseString];
-            if ([name containsString:@"opcode"] && [value isKindOfClass:NSNumber.class]) code = value;
+            if (([name containsString:@"opcode"] || [name hasSuffix:@"code"]) && [value respondsToSelector:@selector(intValue)]) code = @([value intValue]);
             if ([name containsString:@"symbol"] && [value isKindOfClass:NSString.class]) symbol = value;
             if ([value isKindOfClass:NSArray.class] || [value isKindOfClass:NSDictionary.class]) collect(value,table);
         }
@@ -78,17 +78,25 @@ int main(int argc, const char *argv[]) {
         NSMutableArray *candidates = [NSMutableArray array];
         for (NSString *voice in voices) {
             NSDictionary *info = [NSSpeechSynthesizer attributesForVoice:voice];
-            if (![[info[NSVoiceLocaleIdentifier] lowercaseString] hasPrefix:@"en"]) continue;
+            NSString *locale = [info[NSVoiceLocaleIdentifier] lowercaseString];
+            if (![locale hasPrefix:@"en"] && ![[info[NSVoiceLanguage] lowercaseString] hasPrefix:@"en"]) continue;
             if ([preferred containsObject:info[NSVoiceName]]) [candidates insertObject:voice atIndex:0];
             else [candidates addObject:voice];
         }
+        if (probe) fprintf(stderr,"Installed voices %lu, English %lu\n",(unsigned long)voices.count,(unsigned long)candidates.count);
         Listener *listener = [Listener new];
         NSSpeechSynthesizer *synth = nil;
         for (NSString *voice in candidates) {
             NSSpeechSynthesizer *candidate = [[NSSpeechSynthesizer alloc] initWithVoice:voice];
             if (!candidate) continue;
             NSMutableDictionary *table = [NSMutableDictionary dictionary];
-            collect([candidate objectForProperty:NSSpeechPhonemeSymbolsProperty error:NULL], table);
+            id data = [candidate objectForProperty:NSSpeechPhonemeSymbolsProperty error:NULL];
+            if (probe && data) {
+                NSLog(@"Phoneme keys %@",[data isKindOfClass:NSDictionary.class] ? [data allKeys] : [data class]);
+                if ([data isKindOfClass:NSArray.class] && [[data firstObject] isKindOfClass:NSDictionary.class])
+                    NSLog(@"Phoneme field keys %@",[[data firstObject] allKeys]);
+            }
+            collect(data,table);
             if (table.count>=8) { synth=candidate;listener.shapes=table;break; }
         }
         if (!synth) { emit(@"unavailable");return 3; }

@@ -43,7 +43,7 @@
     const t=performance.now()/1000;
     const reduced=motion.matches||state.paused;
     const pose=state.signal && state.signal!=='idle'?state.signal:t<wave?'wave':'idle';
-    cast.draw(stage.getContext('2d'),image,loaded,{state:pose,reduced,gaze,gazeY},t);
+    cast.draw(stage.getContext('2d'),image,loaded,{state:pose,mouth:state.mouth,reduced,gaze,gazeY},t);
     if(!reduced)timer=setTimeout(paint,pose==='idle'?95:46);
   }
   function render(){
