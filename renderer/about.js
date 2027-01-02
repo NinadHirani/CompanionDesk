@@ -81,7 +81,7 @@
   }
 
   function renderItems(res) {
-    document.getElementById('about-file').textContent = `Stored in a plain file you can open and edit: ${res.file}`;
+    document.getElementById('about-file').textContent = window.Phone ? 'Saved locally on this phone across character switches.' : `Stored in a plain file you can open and edit: ${res.file}`;
     const box = document.getElementById('about-items');
     box.replaceChildren();
 

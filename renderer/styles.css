@@ -1278,3 +1278,15 @@ body.overlay:has(#ov-input:not(:placeholder-shown)) .ov-starters { display:none;
 .ov-thread {display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 12px;font-size:12px}
 .ov-thread label {display:flex;align-items:center;gap:5px}
 .ov-thread button {padding:5px 10px;border-radius:14px;font-size:12px}
+
+/* Android settings and touch targets use the same Studio palette as chat. */
+.phone #phone-settings h3 { margin: 1.4rem 0 .35rem; font-size: 1rem; }
+.phone #phone-settings .hint { line-height: 1.55; margin-block: .45rem .8rem; }
+.phone #phone-settings button, .phone #phone-settings input[type=time] { min-height: 46px; }
+.phone #phone-settings button { white-space: normal; }
+.phone #phone-settings .actions { flex-wrap: wrap; }
+.phone #phone-message:not(:empty) { position: sticky; bottom: 4.8rem; padding: 12px; background: Canvas; color: CanvasText; border-radius: 12px; }
+.phone #phone-dictate, .phone #phone-stop { width:auto; padding-inline:10px; font-size:13px; }
+.phone #phone-stop { color:var(--bad); }
+.phone .composer-actions:has(#phone-stop:not([hidden])) #phone-dictate { display:none; }
+.phone #local-info, .phone #local-reliability { display:none; }

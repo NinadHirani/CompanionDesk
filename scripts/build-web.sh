@@ -24,6 +24,7 @@ node scripts/web-wrap.js
 # Already dual-mode modules plus the web bridge.
 cp src/extraction-core.js src/import-errors.js src/ai.js src/model-selection.js src/chat-history.js src/ollama-setup.js src/db.js src/provider-registry.js src/task-router.js src/hardware.js src/provider-faults.js src/provider-status.js src/long-term-memory.js web/core/
 cp src/web/bridge.js web/bridge.js
+cp src/web/phone.js src/web/phone-ui.js web/
 cp node_modules/sql.js/dist/sql-wasm.js node_modules/sql.js/dist/sql-wasm.wasm web/vendor/
 cp node_modules/pdfjs-dist/build/pdf.min.mjs web/vendor/
 # The worker runs in its own realm; prepend the Uint8Array shim directly.

@@ -3,6 +3,10 @@
 // One place for user-facing error wording, shared by the dashboard and the overlay.
 (function () {
   const MESSAGES = {
+    phone_setup: 'Open About me → Phone AI to download the offline model first.',
+    phone_context: 'This exceeds the phone model’s context. Shorten your message or start a new chat.',
+    phone_unsupported: 'Local chat requires a supported 64-bit phone.',
+    phone_failed: 'The phone model could not answer. Close other apps or try a shorter question.',
     ask_busy: 'Another question is currently being answered. Wait for it to finish or cancel it, then try again.',
     window_gone: 'That window was closed. Click Screen and pick again.',
   screen_windows_failed: 'The window list could not be read. Click Screen and try again.',

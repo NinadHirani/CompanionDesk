@@ -57,11 +57,25 @@ async function attach(){
 let client;
 try{
   adb('install',process.argv[2]);
+  const sha='74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db';
+  // Only the throwaway staging UID can read this copy. Never touch a real device.
+  adb('push',process.env.RUNNER_TEMP+'/phone.gguf','/data/local/tmp/phone.gguf');
+  adb('shell','run-as',pkg,'mkdir','-p','no_backup');
+  adb('shell','cat /data/local/tmp/phone.gguf | run-as '+pkg+' sh -c "cat > no_backup/qwen-'+sha+'.gguf"');
+  adb('shell','rm','/data/local/tmp/phone.gguf');
   adb('shell','svc','wifi','disable');adb('shell','svc','data','disable');
   adb('shell','am','start','-W','-n',activity);
   client=await attach();
   const visibleAsk="document.title === 'CompanionDesk' && !!window.companiondesk && !document.querySelector('#view-ask').hidden && document.querySelector('#ask-input').getBoundingClientRect().height > 0";
   await until(()=>client.evaluate(visibleAsk),'mobile Ask screen did not render');
+  const run=expression=>client.evaluate(expression);
+  assert.equal(await run("typeof window.Phone"),"object","native bridge did not start");
+  assert.equal(await run("Phone.model.status().then(s=>s.ready)"),true,"offline model not loaded");
+  assert.equal(await run("Phone.controls.state().then(s=>s.floating)"),false);
+  assert.equal(await run("document.getElementById('phone-speak').checked"),false);
+  assert.equal(await run("window.companiondesk.memory_add({text:'Prefer indigo windows',section:'Preferences'}).then(r=>r.ok)"),true);
+  await run("document.querySelector('.cast-gallery [data-pack=kai]').click()");
+  assert.equal(await run("Phone.selected()"),"kai");
   console.log('PASS real Android WebView opened the offline Ask screen; desktop-only onboarding is skipped');
   await client.evaluate("document.querySelector('[data-view=today]').click()");
   await until(()=>client.evaluate("!document.querySelector('#view-today').hidden && document.querySelector('#dl-title').getBoundingClientRect().height > 0"),'Today view did not appear');
@@ -75,6 +89,39 @@ try{
   await client.evaluate("document.querySelector('[data-view=today]').click()");
   await until(()=>client.evaluate("document.querySelector('#due-list').textContent.includes('Synthetic Android deadline')"),'deadline not recovered after restart');
   console.log('PASS synthetic deadline survived Android force-stop and relaunch');
+  assert.equal(await run("Phone.selected()"),"kai");
+  await run("document.querySelector('.cast-gallery [data-pack=rin]').click()");
+  assert.equal(await run("window.companiondesk.memory_list().then(r=>r.items.some(i=>i.text==='Prefer indigo windows'))"),true);
+  await run("document.querySelector('[data-view=ask]').click()");
+  await run(`(()=>{
+    window.parts=0; window.companiondesk.on('ai:token',()=>window.parts++);
+    window.reply=null;
+    window.companiondesk.ai_ask({prompt:'What is the capital of France? Answer with just the city.',request_id:'check'}).then(r=>window.reply=r);
+  })()`);
+  const reply=await until(()=>run('window.reply'),'local generation timeout',180000);
+  console.log('Offline answer',JSON.stringify(reply).slice(0,180));
+  assert.equal(reply.ok,true); assert.match(reply.answer,/Paris/i); assert.ok(await run("window.parts > 0"));
+  console.log('PASS CPU inference and streamed tokens without network');
+  await run(`(()=>{window.reply=null;window.companiondesk.ai_ask({prompt:'List the numbers from one to one hundred',request_id:'stop'}).then(r=>window.reply=r)})()`);
+  await until(()=>run("Phone.model.status().then(s=>s.busy)"),'inference never started');
+  await run("window.companiondesk.ai_cancel({request_id:'stop'})");
+  assert.equal((await until(()=>run('window.reply'),'cancel did not settle')).error,'canceled');
+  console.log('PASS interrupted reply');
+  await run("Phone.model.remove()");
+  assert.equal(await run("Phone.model.status().then(s=>s.ready)"),false);
+  assert.equal(await run("Phone.controls.floating({pack:'rin',enabled:true}).then(()=>false,()=>true)"),true);
+  adb('shell','appops','set',pkg,'SYSTEM_ALERT_WINDOW','allow');
+  adb('shell','pm','grant',pkg,'android.permission.POST_NOTIFICATIONS');
+  await run("Phone.controls.floating({pack:'rin',enabled:true})");
+  await until(()=>run("Phone.controls.state().then(s=>s.floating)"),'service not started');
+  adb('shell','input','keyevent','KEYCODE_HOME');
+  const floating=()=>adb('shell','dumpsys','window','windows').includes('CompanionDesk character');
+  await until(floating,'overlay not found');
+  adb('shell','am','start','-W','-n',activity);
+  await until(()=>!floating(),'duplicate overlay when in app');
+  await run("Phone.controls.floating({enabled:false})");
+  await until(()=>run("Phone.controls.state().then(s=>!s.floating)"),'service not stopped');
+  console.log('PASS overlay denied by default, granted, shown, hidden in app and stopped');
 }catch(e){
   if(client){try{console.error('Synthetic screen diagnostics:',await client.evaluate("JSON.stringify({title:document.title,visibleViews:[...document.querySelectorAll('.view:not([hidden])')].map(x=>x.id),status:document.querySelector('#dl-msg')?.textContent,bridge:typeof window.companiondesk})"));}catch{}}
   throw e;

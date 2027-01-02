@@ -8,6 +8,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(CompanionNativePlugin.class);
         registerPlugin(PhoneAI.class);
+        registerPlugin(PhoneControls.class);
         super.onCreate(savedInstanceState);
     }
 }

@@ -18,6 +18,12 @@
   function renderStatus(ai) {
     const chip = document.getElementById('ai-status');
     chip.dataset.modelState = ai.ollama && ai.modelLoaded ? 'ready' : 'unavailable';
+    if (ai.phone) {
+      chip.textContent = ai.modelLoaded ? 'On device' : 'Set up AI';
+      chip.className = ai.modelLoaded ? 'status ok' : 'status warn';
+      chip.dataset.modelState = ai.modelLoaded ? 'ready' : 'unavailable';
+      return;
+    }
     if (ai.ollama) {
       chip.textContent = ai.modelLoaded
         ? `Local · ${ai.model}`
@@ -594,7 +600,7 @@
     const card = document.getElementById('oll-setup');
     const body = document.getElementById('oll-body');
     if (!card || !body) return;
-    if (!OSU) { card.hidden = true; return; }
+    if (aiState?.phone || !OSU) { card.hidden = true; return; }
 
     const ollamaRunning = Boolean(aiState && aiState.ollama);
     const modelPresent = Boolean(aiState && aiState.modelLoaded);

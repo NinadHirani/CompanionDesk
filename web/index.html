@@ -159,6 +159,8 @@
         <button id="toolbox" aria-label="Open shortcuts" title="Search chats and actions"><i data-glyph="Plus"></i></button>
 
         <div class="spacer"></div>
+        <button type="button" id="phone-dictate" hidden>Dictate</button>
+        <button type="button" id="phone-stop" hidden>Stop voice</button>
         <button id="local-info" title="Review privacy and local setup"><i data-glyph="ShieldCheck"></i>Privacy</button>
         <button id="ask-btn" class="primary" aria-label="Send message" title="Send message (Enter)"><i data-glyph="ArrowUp"></i></button>
       </div>
@@ -188,6 +190,25 @@
       <p id="about-version" class="meta"></p>
     </section>
 
+    <section id="phone-settings" class="card" hidden>
+      <h2>Phone AI</h2>
+      <p id="phone-status" class="hint"></p>
+      <div class="actions"><button type="button" id="phone-install" disabled>Checking…</button></div>
+      <h3>Floating companion</h3>
+      <p class="hint">Drag to move, tap to chat or hold to stop. Android needs display access and a notification while floating. Your companion never reads other apps.</p>
+      <button type="button" id="phone-float" disabled>Check permissions</button>
+      <h3>Voice</h3>
+      <label class="check"><input type="checkbox" id="phone-speak" /> Read replies aloud on this phone</label>
+      <p class="hint" id="phone-dictation-note"></p>
+      <h3>Daily check-in</h3>
+      <p class="hint">A quiet reminder with no personal details. Android may delay it to save power.</p>
+      <label class="field">Local time<input type="time" id="phone-time" /></label>
+      <div class="actions">
+        <button type="button" id="phone-daily">Enable reminder</button>
+        <button type="button" id="phone-off" hidden>Turn off</button>
+      </div>
+      <p class="hint" role="status" id="phone-message"></p>
+    </section>
     <section id="local-reliability" class="card" aria-labelledby="runtime-h">
       <h2 id="runtime-h">Local reliability</h2>
       <label class="check"><input type="checkbox" id="runtime-diagnostics" /> Record content-free local error and crash events</label>
@@ -384,6 +405,7 @@
   <script src="core/provider-registry.js"></script>
   <script src="core/task-router.js"></script>
   <script src="core/long-term-memory.js"></script>
+  <script src="phone.js"></script>
   <script src="bridge.js"></script>
   <script src="format.js"></script>
   <script src="errors.js"></script>
@@ -397,6 +419,7 @@
   <script src="gallery.js"></script>
   <script src="onboarding.js"></script>
   <script src="vendor/studio.js"></script>
+  <script src="phone-ui.js"></script>
   <script src="boot.js"></script>
 </body>
 </html>
