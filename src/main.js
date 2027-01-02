@@ -1224,8 +1224,7 @@ function registerIpc() {
     return { ok: true, canceled: Boolean(controller) };
   });
 
-  // Conversation history: local only, created when the ask view asks for
-  // one; the overlay keeps its single-shot behavior.
+  // Default one-off overlay asks persist only on explicit opt-in.
   ipcMain.handle('chat:list', async () => chatHistory.listConversations(db));
   ipcMain.handle('chat:messages', async (_e, payload) => chatHistory.readMessages(db, payload));
   ipcMain.handle('chat:new', async () => chatHistory.createConversation(db, { now: localNowIso() }));
@@ -1383,12 +1382,21 @@ function registerIpc() {
     try {
       desktopCharacter?.signal('thinking');
       const sel = await modelSelection();
-      return await P.ask(ctx(), payload, todayIso(), {
+      if(controller.signal.aborted)return {ok:false,error:'canceled'};
+      const keep=payload?.keep===true;
+      let id=keep && Number.isSafeInteger(payload.conversation_id)?payload.conversation_id:null;
+      if(keep&&!id){
+        const created=chatHistory.createConversation(db,{now:localNowIso()});
+        if(!created.ok)return {ok:false,error:'chat_create_failed'};
+        id=created.conversation.id;
+      }
+      const result=await P.ask(ctx(), {...payload,conversation_id:id}, todayIso(), {
         model: sel.chat.model,
-        onToken: (t) => overlay.send('overlay:token', t),
+        onToken: (t) => { if(!controller.signal.aborted)overlay.send('overlay:token', {id:requestId,piece:String(t)}); },
         signal: controller.signal,
         ltmMemories: chatLtm && payload && typeof payload.prompt === 'string' ? chatLtm.search(payload.prompt.slice(0, 20000), { limit: 4 }) : [],
       });
+      return result;
     } finally {
       releaseAsk(requestId);
       desktopCharacter?.signal('idle');
@@ -1533,7 +1541,7 @@ function registerIpc() {
       return await askAboutScreen(ctx(), payload, todayIso(), {
         visionModel: (await modelSelection()).vision.model,
         capture: (windowId) => captureWindow({ desktopCapturer, systemPreferences, windowId }),
-        onToken: (t) => overlay.send('overlay:token', t),
+        onToken: (t) => { if(!controller.signal.aborted)overlay.send('overlay:token', {id:requestId,piece:String(t)}); },
         signal: controller.signal,
       });
     } finally {
@@ -2201,6 +2209,15 @@ app.whenReady().then(async () => {
         ? ['What are we making next?', 'Got time for a little brainstorming?', 'Want to take a stretch break?']
         : ['What’s the next small step?', 'Want a second opinion on anything?', 'Shall we review today’s plan?'];
       return options[Math.floor(Date.now()/1800000)%options.length];
+    },
+    openThread: id => {
+      if(!win||win.isDestroyed()||askControllers.size||!Number.isSafeInteger(id)||
+         !chatHistory.readMessages(db,{id,pageSize:1}).ok)return false;
+      overlay.hide();
+      if(win.isMinimized())win.restore();
+      win.show();win.focus();
+      win.webContents.send('character:presence',{openThread:id});
+      return true;
     },
     push: (state) => {
       const {speak,greeting,...publicState}=state;

@@ -13,13 +13,18 @@
     return node;
   };
   const motion=matchMedia('(prefers-reduced-motion: reduce)');
-  let state={pack:'pip',owner:'dashboard'}, chosen='rin', timer, visible=false, wave=0, image=null, loaded='', gaze=0;
+  let state={pack:'pip',owner:'dashboard'}, chosen='rin', timer, visible=false, wave=0, image=null, loaded='', gaze=0, gazeY=0;
   const localKey='companiondesk.appearance';
   const choices={rin:['Rin','Playful & curious'],kai:['Kai','Calm & candid'],pip:['Pip','Classic companion']};
   const gallery=create('section','card cast-gallery');
   const initial=create('div','cast-initial');
   gallery.id='cast-gallery';
   const time=create('input',''),dailyInfo=create('p','hint');
+  const observe=create('input',''),geometrySetting=create('label','check'),geometryHelp=create('p','hint');
+  geometrySetting.hidden=geometryHelp.hidden=true;
+  observe.type='checkbox';
+  observe.addEventListener('change',()=>send('geometry',{value:observe.checked}));
+  geometrySetting.append(observe,' Use focused window edges for this session');
   const message=create('p','hint');
   message.setAttribute('role','status');
   gallery.append(create('h2','','Your companion'),create('p','hint','Switch styles anytime. Your conversations, memories and tasks stay with you.'));
@@ -38,7 +43,7 @@
     const t=performance.now()/1000;
     const reduced=motion.matches||state.paused;
     const pose=state.signal && state.signal!=='idle'?state.signal:t<wave?'wave':'idle';
-    cast.draw(stage.getContext('2d'),image,loaded,{state:pose,reduced,gaze},t);
+    cast.draw(stage.getContext('2d'),image,loaded,{state:pose,reduced,gaze,gazeY},t);
     if(!reduced)timer=setTimeout(paint,pose==='idle'?95:46);
   }
   function render(){
@@ -69,8 +74,15 @@
     if(desktop){
       if(document.activeElement!==time)time.value=state.daily||time.value||'09:00';
       dailyInfo.textContent=state.daily?'Daily at '+state.daily+' local time · '+(state.lastBrief?'Last prepared '+state.lastBrief:'Waiting for first run'):'Daily brief is off.';
+      geometrySetting.hidden=geometryHelp.hidden=!state.canObserve;
+      observe.checked=!!state.geometry;
+      observe.disabled=!state.geometry&&(!state.wanted||state.focus||state.paused);
+      geometryHelp.textContent=state.geometryError==='permission'?
+        'Off. macOS Accessibility permission is missing. Enable it in Privacy & Security and retry if you want window detection.':
+        state.geometryError?'Window detection stopped. You can still use Focus mode.':
+        'Optional macOS Accessibility access reads only focused window bounds and fullscreen status. Hiding the character or quitting turns it off.';
       showButton.textContent=state.wanted?'Hide desktop character':'Show desktop character';
-      message.textContent=state.output?'Character voice follows the selected style.':'Speech is off. Enable Read answers aloud in voice settings to allow spoken check-ins.';
+      message.textContent=state.fallback?'Character artwork failed verification. Using Pip until a valid pack is available.':state.output?'Character voice follows the selected style.':'Speech is off. Enable Read answers aloud in voice settings to allow spoken check-ins.';
     }
     if(anime)queueMicrotask(()=>host.removeAttribute('aria-hidden'));
     paint();
@@ -98,7 +110,7 @@
       const c=create('canvas','');c.width=140;c.height=164;
       if(id!=='pip'){
         cast.load(id).then(sheet=>cast.draw(c.getContext('2d'),sheet,id,{state:first?'idle':id==='rin'?'wave':'thinking',reduced:true},0))
-          .catch(()=>{b.disabled=true;});
+          .catch(()=>{b.disabled=true;if(first&&chosen===id){chosen='pip';row.querySelector('[data-pack=pip]')?.click();}});
         b.append(c);
       }else {b.append(c);}
       const label=create('span','');
@@ -142,7 +154,7 @@
     cancel.onclick=()=>send('daily',{time:''});
     const actions=create('div','actions');
     actions.append(approve,cancel);
-    gallery.append(message,clock,create('p','hint','Once a day while the companion is active, count today’s open tasks on this device. A badge waits for you after quiet hours. No messages are sent.'),actions,dailyInfo);
+    gallery.append(message,geometrySetting,geometryHelp,clock,create('p','hint','Once a day while the companion is active, count today’s open tasks on this device. A badge waits for you after quiet hours. No messages are sent.'),actions,dailyInfo);
     api.on('character:presence',accept);
     send('status');
   }else{
@@ -151,8 +163,8 @@
   }
   window.CompanionGallery={finish:()=>skip.checked?Promise.resolve():send('select',{pack:chosen,setup:true})};
   button.addEventListener('pointerenter',()=>{wave=performance.now()/1000+1.2;paint();});
-  button.addEventListener('pointermove',e=>{gaze=(e.clientX-button.getBoundingClientRect().left)/button.clientWidth*2-1;});
-  button.addEventListener('pointerleave',()=>{gaze=0;});
+  button.addEventListener('pointermove',e=>{gaze=(e.clientX-button.getBoundingClientRect().left)/button.clientWidth*2-1;gazeY=(e.clientY-button.getBoundingClientRect().top)/button.clientHeight*2-1;});
+  button.addEventListener('pointerleave',()=>{gaze=gazeY=0;});
   button.addEventListener('click',()=>desktop?send('chat'):document.getElementById('ask-input').focus());
   const observer=new IntersectionObserver(entries=>{
     visible=entries.at(-1).isIntersecting;

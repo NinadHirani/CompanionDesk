@@ -37,12 +37,14 @@ function briefingDue(at,last,day,now){
   return Boolean(time(at)) && (!last || last<day) &&
     now.getHours()*60+now.getMinutes()>=Number(at.slice(0,2))*60+Number(at.slice(3));
 }
-function hit(x,y,id,state,badge){
-  if(y>.86)return x>=.15 && x<=.85;
-  if(badge&&x>.68&&x<.84&&y>.13&&y<.28)return true;
-  if(y<.18)return false;
-  const wide=['jump','happy','wave','notification','stretch','walk','run','sleep','sit'].includes(state);
-  const halfWidth=wide?.32:y<.55?(id==='rin'?.27:.22):.17;
-  return Math.abs(x-.5)<=halfWidth;
+function maskHit(bits,x,y){
+  if(!(bits instanceof Uint8Array)||bits.length!==1392||!(x>=0&&x<1&&y>=0&&y<1))return false;
+  const index=Math.floor(y*116)*96+Math.floor(x*96);
+  return Boolean(bits[index>>3]&(1<<(index&7)));
 }
-Object.assign(module.exports,{time,briefingDue,hit});
+function speechPulse(elapsed,duration){
+  if(elapsed<0||elapsed>=duration)return 0;
+  const beats=Math.max(1,Math.round(duration/180));
+  return Math.sin(Math.PI*(elapsed/duration*beats%1));
+}
+Object.assign(module.exports,{time,briefingDue,maskHit,speechPulse});

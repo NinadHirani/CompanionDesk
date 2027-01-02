@@ -52,6 +52,7 @@
       "renderer/**/*",
       "prompts/**/*",
       "build/icon.png",
+      "helpers/macos/window-geometry",
       "helpers/macos/companion-helper",
       "PRIVACY_POLICY.md",
       "TERMS.md",
@@ -59,6 +60,7 @@
       "package.json"
     ],
     "asarUnpack": [
+      "helpers/macos/window-geometry",
       "helpers/macos/companion-helper"
     ],
     "mac": {

@@ -71,11 +71,17 @@ test('briefing opt-in, time validation, missed time and restart deduplication',(
   assert.equal(due('09:00','2027-01-02'),false);assert.equal(due('09:00','2027-01-01',14),true);
   assert.equal(due('09:00','2027-01-03'),false);
 });
-test('hit regions permit transparent edge clicks but keep controls accessible',()=>{
-  assert.equal(policy.hit(.1,.59,'kai','idle'),false);
-  assert.equal(policy.hit(.5,.4,'rin','idle'),true);
-  assert.equal(policy.hit(.72,.16,'rin','idle',true),true);
-  assert.equal(policy.hit(.7,.95,'kai','sleep'),true);
+test('only painted pixels and active controls intercept a pointer',()=>{
+  const data=new Uint8ClampedArray(96*116*4);
+  const alpha=(x,y,a)=>data[(96*y+x)*4+3]=a;
+  alpha(48,58,255);alpha(16,110,180);alpha(54,38,20);
+  const bits=cast.silhouette(data);
+  assert.equal(policy.maskHit(bits,.5,.5),true);
+  assert.equal(policy.maskHit(bits,16/96,110/116),true);
+  assert.equal(policy.maskHit(bits,54/96,38/116),false);
+  assert.equal(policy.maskHit(bits,47/96,.5),false);
+  for(const n of [-1,1,NaN,Infinity])assert.equal(policy.maskHit(bits,n,.5),false);
+  for(const bad of [[],null,new Uint8Array(4)])assert.equal(policy.maskHit(bad,.5,.5),false);
 });
 test('roaming visits multiple destinations, sleeps and stays in bounds across mixed displays',()=>{
   const area={x:-1600,y:-800,width:1500,height:960};
@@ -102,4 +108,31 @@ test('landscape pauses and reduces cadence without accumulating hidden time',asy
   c.set(20);const first=frame;c.set(20);assert.equal(frame,first);
   frame(50);c.set(0);assert.equal(timer,null);now=999000;c.set(20);frame(now+50);
   assert.deepEqual(out,[.05,.1]);timer();c.set(0);assert.equal(frame,null);
+});
+test('a damaged team asset fails verification independently and missing assets fail closed',()=>{
+  const {invalidPacks}=require('../src/character/verify');
+  assert.deepEqual([...invalidPacks()],[]);
+  assert.deepEqual([...invalidPacks(file=>file.endsWith('rin.webp')?Buffer.from('damaged'):fs.readFileSync(file))],['rin']);
+  assert.equal(invalidPacks(()=>{throw Error('missing');}).size,2);
+});
+test('word timings vary with rate, stay bounded, and close the mouth in pauses',()=>{
+  const {wordDuration}=require('../renderer/speech-output');
+  const t=wordDuration({charIndex:3},'Hi companion',1);
+  assert.equal(t,425);
+  assert.ok(t>wordDuration({charLength:9},'companion',1.25));
+  assert.equal(wordDuration({charLength:500},'a'),540);
+  assert.ok(policy.speechPulse(60,180)>.5);
+  assert.equal(policy.speechPulse(180,180),0);assert.equal(policy.speechPulse(700,180),0);
+});
+test('focused edges must intersect the selected display',()=>{
+  const area={x:-1680,y:0,width:1680,height:960};
+  assert.equal(Motion.perch(area,{x:5,y:300,width:300,height:180}),null);
+  assert.ok(Motion.perch(area,{x:-720,y:310,width:300,height:180}));
+});
+test('a pre-existing overlap permits escape but prevents walking deeper into a window',()=>{
+  const area={x:0,y:0,width:1400,height:900};
+  const motion=Motion.createMotion({area});
+  const {x,y}=motion.snapshot();
+  const result=motion.step(8100,{roam:true,obstacles:[{x:x-400,y,width:415,height:220}]});
+  assert.equal(result.x,x);assert.equal(result.motion,'sit');
 });

@@ -69,6 +69,11 @@
   }
 
   // Only trusted renderer code can supply a local voice preset.
+  function wordDuration(event,text,rate=1){
+    const start=Number.isInteger(event?.charIndex)?event.charIndex:0;
+    const length=event?.charLength||text.slice(start,start+16).match(/^\S+/u)?.[0].length||3;
+    return Math.round(Math.min(540,Math.max(100,(65+40*length)/(rate||1))));
+  }
   function webSpeechEngine(globalObj, configure) {
     const g = globalObj;
     return {
@@ -76,7 +81,7 @@
       speak(text, handlers) {
         const u = new g.SpeechSynthesisUtterance(text);
         if (configure) configure(u);
-        u.onboundary = () => { if (handlers.onBoundary) handlers.onBoundary(); };
+        u.onboundary = event => { if (handlers.onBoundary) handlers.onBoundary(wordDuration(event,text,u.rate)); };
         u.onend = () => { if (handlers.onEnd) handlers.onEnd(); };
         u.onerror = (e) => { if (handlers.onError) handlers.onError(e && e.error ? e.error : 'synthesis-failed'); };
         g.speechSynthesis.speak(u);
@@ -141,7 +146,7 @@ function createSpeechOutput({ engine, enabled, now, maxText, onSettled, onBounda
       const alive = () => phase === 'speaking' && session === sessionSeq;
       try {
         engine.speak(text, {
-          onBoundary: () => { if (alive() && typeof onBoundary === 'function') onBoundary(); },
+          onBoundary: ms => { if (alive() && typeof onBoundary === 'function') onBoundary(ms); },
           onEnd: () => { if (alive()) { phase = 'done'; endedAt = t(); if (settled) settled(state()); } },
           onError: (raw) => { if (alive()) { phase = 'failed'; failure = mapError(raw); endedAt = t(); if (settled) settled(state()); } },
         });
@@ -184,5 +189,5 @@ function createSpeechOutput({ engine, enabled, now, maxText, onSettled, onBounda
     return { start, stop, state, isSpeaking: () => phase === 'speaking', mapError };
   }
 
-  return { detectSpeech, webSpeechEngine, createSpeechOutput, ERROR_MAP, MAX_TEXT };
+  return { wordDuration, detectSpeech, webSpeechEngine, createSpeechOutput, ERROR_MAP, MAX_TEXT };
 });

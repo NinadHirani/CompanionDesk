@@ -7,6 +7,7 @@ const esbuild = require('esbuild');
 const root = path.resolve(__dirname, '..');
 
 async function buildPresence() {
+  require("./build-geometry")();
   require("./build-studio")();
   const dir = path.join(root, 'renderer', 'vendor');
   fs.mkdirSync(dir, { recursive: true });

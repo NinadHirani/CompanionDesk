@@ -41,3 +41,5 @@ web/readiness-ui.js
 web/cast/
 web/cast.js
 web/gallery.js
+
+/helpers/macos/window-geometry

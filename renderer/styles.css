@@ -1275,3 +1275,6 @@ body.overlay:has(#ov-input:not(:placeholder-shown)) .ov-starters { display:none;
  .cast-options canvas {height:55px;width:48px}
  .cast-options small {display:none}
 }
+.ov-thread {display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 12px;font-size:12px}
+.ov-thread label {display:flex;align-items:center;gap:5px}
+.ov-thread button {padding:5px 10px;border-radius:14px;font-size:12px}

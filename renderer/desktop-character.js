@@ -14,6 +14,27 @@
     if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
   }
   function schedule(){if(!timer&&!raf&&!document.hidden&&pack)raf=requestAnimationFrame(draw);}
+  const sample=document.createElement('canvas');
+  sample.width=96;sample.height=116;
+  const sampler=sample.getContext('2d',{willReadFrequently:true});
+  const targets=Array.from(document.querySelectorAll('#controls button,#cast-dot'));
+  let lastMask=null, sampledAt=0;
+  function updateHitArea(now){
+    if(lastMask&&(!frame.near||now-sampledAt<75))return;
+    sampledAt=now;
+    const scaleX=96/innerWidth,scaleY=116/innerHeight;
+    const r=canvas.getBoundingClientRect();
+    sampler.clearRect(0,0,96,116);
+    sampler.drawImage(canvas,r.left*scaleX,r.top*scaleY,r.width*scaleX,r.height*scaleY);
+    for(const el of targets){
+      if(el.hidden||(!frame.near&&el.id!=='cast-dot'))continue;
+      const b=el.getBoundingClientRect();
+      sampler.fillRect(b.left*scaleX,b.top*scaleY,b.width*scaleX,b.height*scaleY);
+    }
+    const bits=window.CompanionCast.silhouette(sampler.getImageData(0,0,96,116).data);
+    if(!lastMask||bits.some((v,i)=>v!==lastMask[i]))command('mask',{bits});
+    lastMask=bits;
+  }
   function draw(now){
     raf=0;if(document.hidden||!pack)return;
     size();
@@ -23,6 +44,7 @@
     current=rig.blend(current,target,reduceMotion||!last||!frame.active?1:.35);
     if(sheet)window.CompanionCast.draw(ctx,sheet,pack.sheet,{...frame,reduced:reduceMotion},now/1000);
     else rig.render(ctx,pack,current,frame);
+    updateHitArea(now);
     last=now;
     if(frame.active&&!reduceMotion)timer=setTimeout(()=>{timer=0;schedule();},motion?30:65);
   }
@@ -35,9 +57,11 @@
       catch{bubble.textContent='Character unavailable';bubble.hidden=false;return;}
     }
     if(request!==selection)return;
-    pack=value;sheet=bitmap;stop();schedule();
+    lastMask=null;pack=value;sheet=bitmap;stop();schedule();
   }),api.onFrame(value=>{
     const changed=frame.active!==value.active;
+    if(frame.near!==value.near||frame.badge!==value.badge||changed)lastMask=null;
+    document.body.classList.toggle('near',!!value.near);
     frame=value;document.getElementById('cast-dot').hidden=!value.badge;bubble.textContent=value.label||'';bubble.hidden=!value.label;
     if(changed)stop();
     schedule();
@@ -65,7 +89,7 @@
   }
   for(const name of ['pointerup','pointercancel','lostpointercapture'])character.addEventListener(name,end);
   document.addEventListener('visibilitychange',()=>document.hidden?stop():schedule());
-  window.addEventListener('resize',()=>{stop();schedule();});
+  window.addEventListener('resize',()=>{lastMask=null;stop();schedule();});
   reduced.addEventListener('change',()=>{command(reduced.matches?'reduceMotion':'normalMotion');stop();schedule();});
   window.addEventListener('pagehide',()=>{stop();unsubs.forEach(off=>off());});
   command('ready',{reducedMotion:reduced.matches});

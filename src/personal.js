@@ -197,7 +197,7 @@ async function ask({ db, ai, meFile }, payload, todayIso, { onToken, model, sign
   const question = payload && typeof payload.prompt === 'string' ? payload.prompt.trim() : '';
   if (!question) return { ok: false, error: 'empty_prompt' };
   // Conversation history is opt-in per call: the desktop ask view passes a
-  // conversation id, the overlay stays single-shot. Past turns go to the
+  // conversation id, the overlay defaults to single-shot. Past turns go to the
   // LOCAL model only; the cloud fallback never receives them.
   const conversationId = payload && Number.isInteger(payload.conversation_id) ? payload.conversation_id : null;
   let history;
@@ -307,6 +307,7 @@ async function ask({ db, ai, meFile }, payload, todayIso, { onToken, model, sign
   };
   try {
     const answer = await ai.completeRouted(routedArgs);
+    if (signal?.aborted) return {ok:false,error:'canceled'};
     if (answer && answer.needsCloudConsent) {
       // Per-request cloud gate. Nothing has been sent anywhere yet; the
       // renderer shows what Google would receive. A decline simply never
