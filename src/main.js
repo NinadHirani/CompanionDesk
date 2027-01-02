@@ -1035,7 +1035,8 @@ function registerUpdates() {
       platform: process.platform,
       appVersion: app.getVersion(),
       isPackaged: app.isPackaged && !STAGING,
-      macSigning: policy.macSigningFromBuildConfig(identity),
+      macSigning: app.isPackaged && require('../package.json').companiondeskSigning==='developer-id'
+        ? 'developer-id' : policy.macSigningFromBuildConfig(identity),
     });
   } catch (err) {
     console.warn('updates unavailable:', err && err.message);

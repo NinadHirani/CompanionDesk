@@ -140,7 +140,15 @@
           cap(ex,ey,11,rig.fabric);paint(side+'Sleeve');
           joint([ex,ey],q[side+'Elbow'],()=>{
             cap(wx,wy,7,rig.pant);
-            joint([wx,wy],q[side+'Wrist'],()=>paint(side+'Hand'));
+            joint([wx,wy],q[side+'Wrist'],()=>{
+              // The source mittens touched the jacket. Give each an inner
+              // outline as it moves away, behind the painted fingers.
+              const rin=id==='rin';
+              const handX=wx+(rin?(i?1:-1):(i?2:-1));
+              cap(handX,wy+9,10,rin?'#321e24':'#261f24');
+              cap(handX,wy+9,8.4,rin?'#ffe0cd':'#dfa578');
+              paint(side+'Hand');
+            });
             paint(side+'Cuff');
           });
         });

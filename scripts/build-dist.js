@@ -108,11 +108,13 @@ async function main() {
   // null means "use the targets configured in package.json for this platform".
   // electron-builder's programmatic API wants Map<Platform, Map<Arch, string[]>>;
   // architectures mirror the platform blocks in package.json.
+  const signed=platform===Platform.MAC&&require('./mac-distribution').configureMac(config);
   const archTargetsFor = {
     [Platform.MAC]: new Map([[Arch.arm64, ['dmg']], [Arch.x64, ['dmg']]]),
     [Platform.WINDOWS]: new Map([[Arch.x64, ['nsis']]]),
     [Platform.LINUX]: new Map([[Arch.x64, ['AppImage']]]),
   };
+  if(signed)for(const formats of archTargetsFor[Platform.MAC].values())formats.push('zip');
   await build({ targets: new Map([[platform, archTargetsFor[platform]]]), publish, config });
 }
 
