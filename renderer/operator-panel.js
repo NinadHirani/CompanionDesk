@@ -40,9 +40,9 @@
 
     // 1. Ollama Hardware Profile
     const ollCard = el('section', 'card');
-    ollCard.appendChild(el('h3', '', 'Local AI Profile (' + data.ollama.profile.label + ')'));
+    ollCard.appendChild(el('h3', '', 'Local AI · ' + data.ollama.profile.maxContextTokens + ' token context'));
     ollCard.appendChild(el('p', 'hint',
-      'State: ' + data.ollama.state +
+      'State: ' + data.ollama.state.replaceAll('_', ' ') +
       ' · Recommended chat: ' + data.ollama.profile.defaultChat +
       ' · JSON planner: ' + data.ollama.profile.jsonPlanner +
       ' · Vision: ' + data.ollama.profile.vision));
@@ -53,7 +53,7 @@
 
     // 2. Desktop Control & Kill Switch (live macOS Swift helper)
     const deskCard = el('section', 'card');
-    deskCard.appendChild(el('h3', '', 'macOS Desktop Control'));
+    deskCard.appendChild(el('h3', '', 'Desktop controls'));
     const deskControls = el('div', 'actions');
     const listBtn = el('button', 'primary', 'Discover running apps');
     const killBtn = el('button', '', data.safety && data.safety.killed ? 'Reset kill switch' : 'Trigger kill switch');
@@ -75,7 +75,8 @@
       await window.companiondesk.operator_killSwitch({ action: data.safety && data.safety.killed ? 'reset' : 'trigger' });
       refresh();
     });
-    deskControls.appendChild(listBtn);
+    if (data.platform === 'darwin') deskControls.appendChild(listBtn);
+    else deskCard.appendChild(el('p', 'hint', 'App discovery requires the macOS helper.'));
     deskControls.appendChild(killBtn);
     deskCard.appendChild(deskControls);
     deskCard.appendChild(appsList);

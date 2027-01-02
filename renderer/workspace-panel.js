@@ -26,10 +26,32 @@
     let a = preferred;
     if (a === undefined) a = typeof window !== 'undefined' ? window.companiondesk : null;
     if (!a || typeof a !== 'object') return null;
+    // Electron maps only the colon in e.g. workspace:connectorConnect.
+    // Normalize the older panel spellings without mutating the frozen preload.
+    a = {
+      ...a,
+      workspace_connector_connect: a.workspace_connectorConnect || a.workspace_connector_connect,
+      workspace_connector_disconnect: a.workspace_connectorDisconnect || a.workspace_connector_disconnect,
+      workspace_connector_revoke: a.workspace_connectorRevoke || a.workspace_connector_revoke,
+      workspace_connector_readmit: a.workspace_connectorReadmit || a.workspace_connector_readmit,
+      memoryPaused: a.memory_paused || a.memoryPaused,
+      memoryPause: a.memory_pause || a.memoryPause,
+      memoryClear: a.memory_clear || a.memoryClear,
+      memoryEdit: a.memory_edit || a.memoryEdit,
+    };
     for (const m of METHODS) {
       if (typeof a[m] !== 'function') return null;
     }
     return a;
+  }
+
+  // Current IPC replies include the view with the records. Older web
+  // bridges returned a bare array. Never display another view's data.
+  async function readRows(a, name) {
+    const reply = await a.workspace_rows(name);
+    if (Array.isArray(reply)) return reply;
+    if (reply?.ok === true && reply.view === name && Array.isArray(reply.rows)) return reply.rows;
+    throw new Error('Workspace records unavailable');
   }
 
   function shaper() {
@@ -116,6 +138,7 @@
     b.type = 'button';
     b.textContent = label;
     if (ariaLabel) b.setAttribute('aria-label', ariaLabel);
+    if (!onClick) return b;
     b.addEventListener('click', () => {
       if (b.disabled) return;
       b.disabled = true;
@@ -159,6 +182,7 @@
 
     let busy = false;
 
+    const connFilter = { q: '', cat: 'all' };
     async function renderConnectors(a) {
       clear(connEl);
       let list;
@@ -173,7 +197,10 @@
         return;
       }
       const connectedCount = list.filter((e) => e && e.state === 'connected').length;
-      connEl.appendChild(line('connector catalog: ' + list.length + ' listed, ' + connectedCount + ' connected; connecting is always your explicit pick per connector'));
+      const title = el('h2');
+      title.textContent = 'Connectors';
+      connEl.appendChild(title);
+      connEl.appendChild(line(list.length + ' listed · ' + connectedCount + ' connected. You choose which services to connect.'));
       // Gate 2 AI-access connector flow (27 Nov 2026): the AI's connect
       // requests render here. Approving is an explicit user click and it
       // runs the SAME connect gate as the user's own pick; dismissing just
@@ -218,17 +245,18 @@
       // Catalog search + category filter (27 Nov 2026 marketplace slice):
       // purely client-side. Filters hide rows; they never change a
       // connector's state and they never activate anything.
-      const connFilter = { q: '', cat: 'all' };
+
       const searchInput = el('input');
       searchInput.type = 'search';
-      searchInput.setAttribute('placeholder', 'search connectors');
+      searchInput.value = connFilter.q;
+      searchInput.setAttribute('placeholder', 'Search connectors…');
       searchInput.setAttribute('aria-label', 'search connectors');
       connEl.appendChild(searchInput);
       const catSel = el('select');
       catSel.setAttribute('aria-label', 'filter connectors by category');
       const allOpt = el('option');
       allOpt.value = 'all';
-      allOpt.textContent = 'all categories';
+      allOpt.textContent = 'All categories';
       catSel.appendChild(allOpt);
       for (const c of Array.from(new Set(list.map((x) => x && x.category).filter(Boolean))).sort()) {
         const o = el('option');
@@ -236,13 +264,23 @@
         o.textContent = c;
         catSel.appendChild(o);
       }
+      if (!list.some(e => e && e.category === connFilter.cat)) connFilter.cat = 'all';
+      catSel.value = connFilter.cat;
       connEl.appendChild(catSel);
+      const matches = line('');
+      matches.className = 'catalog-match';
+      matches.setAttribute('role','status');
+      connEl.appendChild(matches);
       const rowWrappers = [];
       function applyConnFilter() {
         const q = connFilter.q.trim().toLowerCase();
+        let count = 0;
         for (const w of rowWrappers) {
           w.rowEl.hidden = Boolean((q && w.hay.indexOf(q) === -1) || (connFilter.cat !== 'all' && w.category !== connFilter.cat));
+          if (!w.rowEl.hidden) count++;
         }
+        matches.textContent = count === 0 ? 'No matches. Try another name or category.' :
+          (count === rowWrappers.length ? '' : count + ' of ' + rowWrappers.length + ' connectors');
       }
       // Local-only filter: debounce expensive DOM updates, not explicit
       // sensitive-memory searches or any connector activation.
@@ -264,7 +302,23 @@
       });
       for (const e of list) {
         if (!e || typeof e !== 'object') continue;
-        const rowEl = el('div');
+        const rowEl = el('details');
+        rowEl.className = 'connector';
+        const summary = el('summary');
+        const name = e.name || e.id;
+        const mark = el('span');
+        mark.className = 'monogram';
+        mark.textContent = name.slice(0,1).toUpperCase();
+        mark.setAttribute('aria-hidden','true');
+        const label = el('span');
+        label.textContent = name;
+        const category = el('small');
+        category.textContent = (e.category || '').replaceAll('_', ' ');
+        const badge = el('span');
+        badge.className = e.state === 'connected' ? 'linked' : 'link-state';
+        badge.textContent = e.state || 'discovered';
+        for (const field of [mark,label,category,badge]) summary.appendChild(field);
+        rowEl.appendChild(summary);
         connEl.appendChild(rowEl);
         rowWrappers.push({ rowEl, category: e.category, hay: ((e.name || '') + ' ' + (e.id || '') + ' ' + (e.category || '')).toLowerCase() });
         rowEl.appendChild(line((e.name || e.id) + ' - ' + (e.state || 'discovered') + ' - ' + (e.costNote || '') + ' - ' + (e.limits || '')));
@@ -633,7 +687,7 @@
       // entries and the refusal surfaces verbatim. Cancel never sends.
       if (typeof a.memoryEdit === 'function') {
         let rows = null;
-        try { rows = await a.workspace_rows('memory'); } catch (err) { rows = null; }
+        try { rows = await readRows(a, 'memory'); } catch (err) { rows = null; }
         const known = Array.isArray(rows);
         const editable = known ? rows.filter((r) => r && typeof r.id === 'string' && !r.sensitive) : [];
         const sensitiveCount = known ? rows.filter((r) => r && typeof r.id === 'string' && r.sensitive).length : 0;
@@ -695,7 +749,7 @@
         }
         let rows;
         try {
-          rows = await a.workspace_rows(name);
+          rows = await readRows(a, name);
         } catch {
           say('workspace: unavailable right now');
           await renderConnectors(a);
@@ -708,8 +762,12 @@
           return;
         }
         for (const l of sh.lines) rowsEl.appendChild(line(l));
-        if (sh.total === 0) rowsEl.appendChild(line('no rows yet: rows appear only through explicit app actions, never a scan'));
-        say('workspace: showing ' + sh.shown + ' of ' + sh.total + (sh.skipped ? ', ' + sh.skipped + ' skipped' : ''));
+        if (sh.total === 0) {
+          const empty = line('Nothing here yet. Records appear only after you take an action in the app.');
+          empty.className = 'empty';
+          rowsEl.appendChild(empty);
+        }
+        say('Showing ' + sh.shown + ' of ' + sh.total + (sh.skipped ? ', ' + sh.skipped + ' skipped' : ''));
         if (name === 'index') rowsEl.appendChild(buildIndexSearch(a, v));
         if (name === 'memory') rowsEl.appendChild(await buildMemoryControls(a, refresh));
         await renderConnectors(a);

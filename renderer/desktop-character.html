@@ -3,18 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; img-src 'self'; style-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-src 'none'">
 <title>CompanionDesk desktop character</title>
 <link rel="stylesheet" href="desktop-character.css">
 </head>
 <body>
 <div id="bubble" role="status" aria-live="polite" hidden></div>
 <button id="character" aria-label="Ask CompanionDesk. Drag to reposition. Right click for options."><canvas id="rig" width="180" height="210" aria-hidden="true"></canvas></button>
+<span id="cast-dot" role="status" hidden>•</span>
 <div id="controls">
 <button id="ask" aria-label="Open chat">Chat</button>
 <button id="menu" aria-label="Character options">•••</button>
 <button id="hide" aria-label="Hide character">×</button>
 </div>
+  <script src="cast-rig.js"></script>
+<script src="cast.js"></script>
 <script src="character-rig.js"></script>
 <script src="desktop-character.js"></script>
 </body>

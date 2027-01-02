@@ -671,6 +671,12 @@
     e.preventDefault();
     submit();
   });
+  let requestedThread=null;
+  if(api.character_desktop && typeof api.on==='function')api.on('character:presence',data=>{
+    if(!Number.isSafeInteger(data?.openThread)||activeAsk)return;
+    requestedThread=data.openThread;
+    UI.show('ask');
+  });
   UI.onShow('ask', async () => {
     input.focus();
     UI.about.refreshProposals();
@@ -682,6 +688,15 @@
     // a returning user lands back inside their conversation. The list is
     // ordered most-recent first, and only this first show auto-selects:
     // afterwards the picker's explicit choice, New chat included, wins.
+    if(requestedThread){
+      const id=requestedThread;requestedThread=null;
+      if(titles.has(String(id))){
+        convSel.value=String(id);
+        restoredOnBoot=true;
+        await loadSelected();
+      }
+      return;
+    }
     const firstShow = !restoredOnBoot;
     restoredOnBoot = true;
     if (firstShow && !currentId && convSel.options.length > 1) {

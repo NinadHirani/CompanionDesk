@@ -299,12 +299,17 @@ function checkBuildConfig({ build, root }) {
   }
   for (const entry of Array.isArray(build.files) ? build.files : []) {
     if (isPlainFile(entry) && !exists(entry)) {
-      // This one artifact is deliberately generated and gitignored. Clean
+      // The native helpers are generated from checked-in sources. Clean
       // checkouts (especially Linux) cannot be expected to contain a compiled
-      // macOS binary. Verify its exact Swift source instead; runtime already
+      // macOS binary. Verify its exact source instead. The runtime already
       // treats an absent helper as unavailable. All other missing files fail.
-      if (entry === 'helpers/macos/companion-helper') {
-        const source = path.join(root, 'helpers/macos/CompanionHelper.swift');
+      const nativeSources={
+        'helpers/macos/companion-helper':'CompanionHelper.swift',
+        'helpers/macos/window-geometry':'WindowGeometry.swift',
+        'helpers/macos/character-speech':'CharacterSpeech.m',
+      };
+      if (Object.hasOwn(nativeSources,entry)) {
+        const source = path.join(root, 'helpers/macos',nativeSources[entry]);
         try { if (fs.statSync(source).isFile()) continue; } catch (_) { /* report missing artifact below */ }
       }
       problems.push('packaged file "' + entry + '" does not exist');

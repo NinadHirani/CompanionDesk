@@ -477,7 +477,7 @@ function restoreConnectorState() {
 // reach the workspace view (the memory panel's per-search consent governs
 // them; M4 defines any wider treatment).
 const workspaceRows = createWorkspaceRows({
-  conversations: () => chatHistory.listConversations(db),
+  conversations: () => chatHistory.listConversations(db).conversations,
   tasks: () => (agentReminders ? agentReminders.list() : []),
   memory: () => {
     const r = P.itemsMemory(ctx());
@@ -834,7 +834,7 @@ async function init() {
         // agentApprovalSurface is created just below; the closure reads it
         // at fire time, so the order is safe. The hook is fire-and-forget
         // inside the driver and never changes a run outcome.
-        onAwaitingApproval: (info) => { desktopCharacter?.signal('awaiting_approval'); return agentApprovalSurface ? agentApprovalSurface.offer(info.runId) : null; },
+        onAwaitingApproval: (info) => { desktopCharacter?.sync(); return agentApprovalSurface ? agentApprovalSurface.offer(info.runId) : null; },
       });
       // Gate 2 3j.12, decision D1 (option a, 25 Nov 2026): the ONLY run
       // entry point. A run reaches driver.run() exclusively through
@@ -1004,6 +1004,7 @@ function createWindow() {
       sandbox: true,
     },
   });
+  desktopCharacter?.watchDashboard(win);
   win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
   win.on('closed', () => {
     win = null;
@@ -1034,7 +1035,8 @@ function registerUpdates() {
       platform: process.platform,
       appVersion: app.getVersion(),
       isPackaged: app.isPackaged && !STAGING,
-      macSigning: policy.macSigningFromBuildConfig(identity),
+      macSigning: app.isPackaged && require('../package.json').companiondeskSigning==='developer-id'
+        ? 'developer-id' : policy.macSigningFromBuildConfig(identity),
     });
   } catch (err) {
     console.warn('updates unavailable:', err && err.message);
@@ -1092,6 +1094,7 @@ function runProactiveTick() {
   if (!agentRuntime.isActive() || !agentScheduler || !agentPersistence) return;
   let s;
   try { s = P.getSettings(db); } catch (e) { return; }
+  try { desktopCharacter?.checkIn(s); } catch { /* keep scheduler independent of character delivery */ }
   const result = agentScheduler.tick(Date.now(), { quietHours: proactiveQuietHours(s) });
   if (!result.due.length && !result.deferred.length) return;
   for (const r of result.due) {
@@ -1222,8 +1225,7 @@ function registerIpc() {
     return { ok: true, canceled: Boolean(controller) };
   });
 
-  // Conversation history: local only, created when the ask view asks for
-  // one; the overlay keeps its single-shot behavior.
+  // Default one-off overlay asks persist only on explicit opt-in.
   ipcMain.handle('chat:list', async () => chatHistory.listConversations(db));
   ipcMain.handle('chat:messages', async (_e, payload) => chatHistory.readMessages(db, payload));
   ipcMain.handle('chat:new', async () => chatHistory.createConversation(db, { now: localNowIso() }));
@@ -1295,7 +1297,7 @@ function registerIpc() {
     const res = await P.saveSettings(db, payload);
     // M8 customization: a float-toggle change applies to the open companion
     // window immediately, no restart needed.
-    if (res && res.ok) syncRuntimeFlags(res.settings);
+    if (res && res.ok) { syncRuntimeFlags(res.settings); desktopCharacter?.sync(); }
     if (res && res.ok && overlay) overlay.setAlwaysOnTop(res.settings.companion_always_on_top !== false);
     return res;
   });
@@ -1381,12 +1383,21 @@ function registerIpc() {
     try {
       desktopCharacter?.signal('thinking');
       const sel = await modelSelection();
-      return await P.ask(ctx(), payload, todayIso(), {
+      if(controller.signal.aborted)return {ok:false,error:'canceled'};
+      const keep=payload?.keep===true;
+      let id=keep && Number.isSafeInteger(payload.conversation_id)?payload.conversation_id:null;
+      if(keep&&!id){
+        const created=chatHistory.createConversation(db,{now:localNowIso()});
+        if(!created.ok)return {ok:false,error:'chat_create_failed'};
+        id=created.conversation.id;
+      }
+      const result=await P.ask(ctx(), {...payload,conversation_id:id}, todayIso(), {
         model: sel.chat.model,
-        onToken: (t) => overlay.send('overlay:token', t),
+        onToken: (t) => { if(!controller.signal.aborted)overlay.send('overlay:token', {id:requestId,piece:String(t)}); },
         signal: controller.signal,
         ltmMemories: chatLtm && payload && typeof payload.prompt === 'string' ? chatLtm.search(payload.prompt.slice(0, 20000), { limit: 4 }) : [],
       });
+      return result;
     } finally {
       releaseAsk(requestId);
       desktopCharacter?.signal('idle');
@@ -1531,7 +1542,7 @@ function registerIpc() {
       return await askAboutScreen(ctx(), payload, todayIso(), {
         visionModel: (await modelSelection()).vision.model,
         capture: (windowId) => captureWindow({ desktopCapturer, systemPreferences, windowId }),
-        onToken: (t) => overlay.send('overlay:token', t),
+        onToken: (t) => { if(!controller.signal.aborted)overlay.send('overlay:token', {id:requestId,piece:String(t)}); },
         signal: controller.signal,
       });
     } finally {
@@ -2182,7 +2193,39 @@ app.whenReady().then(async () => {
   overlay.ensure();
   overlay.register(savedHotkey());
   createWindow();
-  desktopCharacter = createDesktopCharacter({ db, overlay, dashboard: () => win, iconPath: path.join(__dirname, '..', 'build', 'icon.png') });
+  desktopCharacter = createDesktopCharacter({
+    db, overlay, dashboard: () => win,
+    settings: () => P.getSettings(db),
+    taskState: () => {
+      const state = agentOrchestrator?.activeRun()?.state;
+      return state === 'awaiting_approval' ? state : state === 'running' ? 'working' : '';
+    },
+    day: todayIso,
+    brief: (id,daily) => {
+      const day = todayIso();
+      const count = db.listDue(day,day).length;
+      if(daily)return count?'Today’s brief · '+count+' open item'+(count===1?'':'s')+' on your list for today. Want help prioritizing?':'Today’s brief · No open items dated today. Want to plan your day?';
+      if(count) return 'You have '+count+' item'+(count===1?'':'s')+' on today’s list. Want to look together?';
+      const options = id === 'rin'
+        ? ['What are we making next?', 'Got time for a little brainstorming?', 'Want to take a stretch break?']
+        : ['What’s the next small step?', 'Want a second opinion on anything?', 'Shall we review today’s plan?'];
+      return options[Math.floor(Date.now()/1800000)%options.length];
+    },
+    openThread: id => {
+      if(!win||win.isDestroyed()||askControllers.size||!Number.isSafeInteger(id)||
+         !chatHistory.readMessages(db,{id,pageSize:1}).ok)return false;
+      overlay.hide();
+      if(win.isMinimized())win.restore();
+      win.show();win.focus();
+      win.webContents.send('character:presence',{openThread:id});
+      return true;
+    },
+    push: (state) => {
+      const {speak,greeting,...publicState}=state;
+      if (win && !win.isDestroyed()) win.webContents.send('character:presence', publicState);
+      overlay.send('character:presence', state);
+    },
+    iconPath: path.join(__dirname, '..', 'build', 'icon.png') });
   if (!SMOKE) desktopCharacter.restore();
   if (SMOKE) {
     console.log('smoke-ok');

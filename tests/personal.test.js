@@ -238,3 +238,42 @@ test('hand-added deadlines: exact duplicates are refused, and "this is an exam" 
   assert.equal(brief.crunch.length, 1);
   assert.deepEqual(brief.crunch[0].triggers, ['exams']);
 });
+
+test('switching Rin and Kai changes local style and preserves memory, deletion and minimal cloud isolation',async()=>{
+  const c=await ctx();
+  const fact={section:'Constraints',text:'No studying on Sundays'};
+  P.addMemory(c,fact);
+  const requests=[];
+  const ai={completeRouted:async args=>{requests.push(args);return 'Ready.';}};
+  for(const pack of ['rin','kai','rin']){
+    c.db.setSetting('desktop_character_v2',JSON.stringify({pack}));
+    if(requests.length===2)P.forgetMemory(c,fact);
+    await P.ask({...c,ai},{prompt:'How should I plan my work?'},'2027-01-02');
+  }
+  assert.match(requests[0].system,/Rin is lively/);
+  assert.match(requests[1].system,/Kai is calm/);
+  assert.equal(requests[0].prompt,requests[1].prompt);
+  assert.match(requests[1].prompt,/Sundays/);
+  assert.doesNotMatch(requests[2].prompt,/Sundays/);
+  for(const request of requests)assert.doesNotMatch(JSON.stringify(request.cloudArgs),/Sundays|Rin is|Kai is/);
+});
+
+test('saved follow-ups survive a pack switch and a canceled late completion cannot append an answer',async()=>{
+  const c=await ctx();
+  const history=require('../src/chat-history');
+  const conversation_id=history.createConversation(c.db,{now:'2027-01-02'}).conversation.id;
+  const requests=[];
+  const ai={completeRouted:async args=>{requests.push(args);return 'A local answer';}};
+  const ask=(prompt,signal)=>P.ask({...c,ai},{conversation_id,prompt},'2027-01-02',{signal});
+  c.db.setSetting('desktop_character_v2',JSON.stringify({pack:'rin'}));
+  assert.equal((await ask('local question')).saved,true);
+  c.db.setSetting('desktop_character_v2',JSON.stringify({pack:'kai'}));
+  assert.equal((await ask('next question')).saved,true);
+  assert.deepEqual(requests[1].history,[{role:'user',content:'local question'},{role:'assistant',content:'A local answer'}]);
+  assert.doesNotMatch(JSON.stringify(requests[1].cloudArgs),/local question|A local answer/);
+  const controller=new AbortController();
+  const result=ask('canceled question',controller.signal);
+  controller.abort();
+  assert.equal((await result).error,'canceled');
+  assert.equal(history.getMessages(c.db,conversation_id).messages.length,4);
+});

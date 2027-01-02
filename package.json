@@ -11,6 +11,7 @@
   "scripts": {
     "start": "electron .",
     "smoke": "electron . --smoke",
+    "pretest": "node scripts/build-studio.js",
     "test": "node --test tests/*.test.js && npm run test:benchmark",
     "dist:mac": "electron-builder --mac --publish never",
     "pack": "electron-builder --dir --publish never",
@@ -31,10 +32,14 @@
     "@capacitor/android": "^6.2.2",
     "@capacitor/cli": "^6.2.2",
     "@capacitor/core": "^6.2.2",
+    "@fontsource-variable/inter": "6.0.3",
+    "@fontsource-variable/newsreader": "6.0.3",
     "@react-three/fiber": "9.8.2",
     "electron": "^43.4.0",
     "electron-builder": "^26.15.3",
     "esbuild": "0.28.2",
+    "lucide": "1.98.0",
+    "motion": "15.1.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "three": "0.188.0"
@@ -47,6 +52,8 @@
       "renderer/**/*",
       "prompts/**/*",
       "build/icon.png",
+      "helpers/macos/character-speech",
+      "helpers/macos/window-geometry",
       "helpers/macos/companion-helper",
       "PRIVACY_POLICY.md",
       "TERMS.md",
@@ -54,6 +61,8 @@
       "package.json"
     ],
     "asarUnpack": [
+      "helpers/macos/character-speech",
+      "helpers/macos/window-geometry",
       "helpers/macos/companion-helper"
     ],
     "mac": {

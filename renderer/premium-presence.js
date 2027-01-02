@@ -50,7 +50,7 @@
     return pending;
   }
   function shouldRender() {
-    return !closed && enabled && visible && !failed && !view.hidden && !document.hidden && !reduced.matches && !compact.matches;
+    return !host.dataset.cast && !closed && enabled && visible && !failed && !view.hidden && !document.hidden && !reduced.matches && !compact.matches;
   }
   function refresh() {
     host.dataset.tone = tone();
@@ -63,6 +63,7 @@
     }, fallback);
   }
   const changes = new MutationObserver(refresh);
+  changes.observe(host, { attributes:true, attributeFilter:['data-cast'] });
   changes.observe(view, { attributes: true, attributeFilter: ['hidden'] });
   changes.observe(ask, { attributes: true, attributeFilter: ['disabled'] });
   changes.observe(status, { attributes: true, attributeFilter: ['data-model-state'] });

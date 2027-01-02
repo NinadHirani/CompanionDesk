@@ -61,6 +61,20 @@
       node('circle', { cx: 50, cy: 50, r: 36, fill: p, opacity: 0.95 }, 'cd-body-main');
       node('circle', { cx: 40, cy: 42, r: 5, fill: '#0b1220' }, 'cd-eye cd-eye-l');
       node('circle', { cx: 60, cy: 42, r: 5, fill: '#0b1220' }, 'cd-eye cd-eye-r');
+    } else if (def.name === 'Pip' && p.toLowerCase() === '#2dd4bf' && a.toLowerCase() === '#0f766e') {
+      // Reuse the existing CSS animation targets and mouth synchronization.
+      node('path', { d:'M50 6V19', stroke:'#234744', 'stroke-width':3 });
+      node('circle',{cx:50,cy:6,r:4.5,fill:'#ffb24d'});
+      for(const x of [34,54]) node('rect',{x,y:79,width:14,height:15,rx:7,fill:'#e1eeee',stroke:'#aac7c6'});
+      for(const x of [23,65]) node('rect',{x,y:59,width:12,height:22,rx:6,fill:p});
+      node('rect',{x:32,y:50,width:36,height:35,rx:15,fill:'#e6f2f0',stroke:'#b2cfcb'});
+      node('rect',{x:43,y:70,width:14,height:6,rx:3,fill:a});
+      node('rect',{x:9,y:27,width:82,height:26,rx:11,fill:p});
+      node('rect',{x:15,y:13,width:70,height:52,rx:23,fill:'#f8fffe',stroke:'#b2cfcb'},'cd-body-main');
+      node('rect',{x:21,y:19,width:58,height:40,rx:18,fill:'#102b32'});
+      for(const x of [35,59]) node('rect',{x,y:32,width:6,height:12,rx:3,fill:'#94ffe0'},'cd-eye');
+      node('path',{d:'M46 44 Q50 49 54 44',stroke:'#94ffe0','stroke-width':2,fill:'none'},'cd-mouth');
+      for(const x of [33,67]) node('ellipse',{cx:x,cy:46,rx:3,ry:1.3,fill:'#ffaf99'});
     } else {
       // blob (default)
       node('ellipse', { cx: 50, cy: 56, rx: 34, ry: 30, fill: p }, 'cd-body-main');

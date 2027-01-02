@@ -14,7 +14,7 @@ function overlaps(a,b,w=WIDTH,h=HEIGHT){return a.x<b.x+b.width&&a.x+w>b.x&&a.y<b
 function perch(area,window,w=WIDTH,h=HEIGHT){
   const l=limits(area,w,h);if(!l||!window||![window.x,window.y,window.width,window.height].every(Number.isFinite))return null;
   const y=window.y-h+12;
-  if(y<l.top||y>l.floor||window.width<40)return null;
+  if(y<l.top||y>l.floor||window.width<40||window.height<=0||window.x>=area.x+area.width||window.x+window.width<=area.x)return null;
   return {x:Math.round(clamp(window.x+window.width*.75-w/2,l.left,l.right)),y:Math.round(y)};
 }
 function createMotion({area,now=0,ratio=.84,width=WIDTH,height=HEIGHT}={}){
@@ -39,8 +39,9 @@ function createMotion({area,now=0,ratio=.84,width=WIDTH,height=HEIGHT}={}){
     if(mode==='stretch'){if(t<due)return snapshot();mode='idle';due=t+4000;}
     if(!roam){park(t);return snapshot();}
     if(t>=due&&!['walk','run'].includes(mode)){
-      const stops=[.18,.55,ratio,.36,ratio];
-      target=rest(area,stops[index++%stops.length],width,height).x;
+      // Spread visits across the work area, returning home every fourth trip.
+      const destination=++index%4===0?ratio:.08+.84*((.52+index*.61803398875)%1);
+      target=rest(area,destination,width,height).x;
       mode=Math.abs(target-pos.x)>360?'run':'walk';
     }
     if(['walk','run'].includes(mode)){
@@ -49,8 +50,9 @@ function createMotion({area,now=0,ratio=.84,width=WIDTH,height=HEIGHT}={}){
       const next={x:clamp(pos.x+direction*Math.min(Math.abs(target-pos.x),speed*dt),l.left,l.right),y:l.floor};
       // If already overlapping a window, permit escaping, not moving deeper
       // into a new obstacle.
-      if(obstacles.some(b=>overlaps(next,b,width,height)&&!overlaps(pos,b,width,height))){park(t);mode='sit';due=t+9000;}
-      else{pos=next;if(Math.abs(target-pos.x)<1){mode='sit';due=t+6500;}}
+      const depth=(p,b)=>Math.min(p.x+width-b.x,b.x+b.width-p.x);
+      if(obstacles.some(b=>overlaps(next,b,width,height)&&depth(next,b)>depth(pos,b))){park(t);mode='sit';due=t+9000;}
+      else{pos=next;if(Math.abs(target-pos.x)<1){mode='sit';due=t+5500+(index*3571)%8200;}}
     }
     return snapshot();
   }

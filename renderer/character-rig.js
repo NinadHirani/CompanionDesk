@@ -50,6 +50,63 @@
     else ctx.translate(x,y);
     ctx.rotate((q[id]||0)*rad);
   }
+  // Pip's porcelain finish is reserved for the built-in preset. Custom
+  // packages, including ones with the same id, keep their own geometry.
+  function pip(ctx,q,frame){
+    function paint(x,y,w,h,r,colors){
+      const g=ctx.createLinearGradient(x-w*.25,y-h*.5,x+w*.12,y+h*.55);
+      colors.forEach((color,i)=>g.addColorStop(i/(colors.length-1),color));
+      ctx.beginPath();ctx.roundRect(x-w/2,y-h/2,w,h,r);ctx.fillStyle=g;ctx.fill();
+    }
+    const pearl=['#ffffff','#edf6f4','#b7cecf','#769499'];
+    const jade=['#92ffe2','#32d4b5','#197c79','#164d50'];
+    const ink=['#44616b','#11252c','#081721','#122b33'];
+    function joint(name,draw){ctx.save();enterJoint(ctx,name,q);draw();ctx.restore();}
+    for(const side of [-1,1]){
+      joint(side<0?'legL':'legR',()=>{
+        paint(0,11,23,32,11,ink);paint(side*3,23,30,24,12,pearl);
+        paint(side*3,31,21,5,3,jade);
+      });
+      joint(side<0?'armL':'armR',()=>{
+        ctx.rotate(-side*.39);paint(side*3,12,21,40,11,jade);paint(side*3,29,23,23,12,pearl);
+      });
+    }
+    joint('torso',()=>{
+      paint(0,13,70,69,30,pearl);
+      paint(0,-5,49,10,5,jade);
+      paint(14,-5,8,8,4,['#fff4bf','#ffbc52','#ce672c']);
+      paint(0,10,43,27,14,ink);paint(0,10,20,6,3,jade);
+    });
+    joint('antenna',()=>{
+      paint(0,-6,6,23,3,ink);paint(0,-16,17,17,9,['#fff4bf','#ffbc52','#ce672c']);
+    });
+    joint('head',()=>{
+      for(const side of [-1,1]) {
+        paint(61*side,6,26,45,13,jade);
+        paint(70*side,6,12,29,6,pearl);
+      }
+      paint(0,2,129,94,44,pearl);
+      paint(0,3,112,77,36,['#698386','#eefaf8']);
+      paint(0,3,108,73,35,ink);
+      const x=(frame.gaze||0)*6;
+      for(const side of [-1,1]){
+        paint(side*23+x,2,11,Math.max(2,q.eye*22),6,['#f2ffff','#69ffe0']);
+        paint(side*32+x,15,10,4,2,['#ffb591','#de8769']);
+      }
+      ctx.beginPath();ctx.moveTo(-7+x,10);ctx.quadraticCurveTo(x,16,7+x,10);
+      ctx.lineCap='round';ctx.lineWidth=3;ctx.strokeStyle='#aaffed';ctx.stroke();
+      const pulse=Number.isFinite(frame.speechPulse)?frame.speechPulse:q.mouth;
+      if(pulse>.3)paint(x,13,12,10*pulse,6,['#aaffed','#5feac8']);
+      paint(-14,-23,48,4,2,['#ffffff24','#ffffff05']);
+    });
+  }
+  function drawPipPreview(canvas){
+    const ctx=canvas.getContext('2d');
+    ctx.save();ctx.translate(canvas.width/2,canvas.height/2);
+    const scale=canvas.height/210;ctx.scale(scale,scale);ctx.translate(-90,-98);
+    pip(ctx,{...neutral,head:-6},{});
+    ctx.restore();
+  }
   function render(ctx,pack,q,frame={}){
     const {width,height}=ctx.canvas;
     ctx.clearRect(0,0,width,height);ctx.save();ctx.scale(width/180,height/210);
@@ -57,6 +114,7 @@
     // Byte's asymmetric face marker stays viewer-left. Rotate joints for
     // gait without mirroring the character's approved front-facing artwork.
     ctx.translate(90,194+q.bob);ctx.scale(1,q.squash);ctx.rotate(q.lean*(frame.direction===-1?-1:1)*rad);ctx.translate(-90,-194);
+    if(pack.finish==='porcelain'){pip(ctx,q,frame);ctx.restore();return;}
     for(const p of pack.parts){ctx.save();enterJoint(ctx,p.joint,q);shape(ctx,p,pack.palette);ctx.restore();}
     if(pack.face!=='none'){
       ctx.save();enterJoint(ctx,'head',q);
@@ -73,5 +131,5 @@
     }
     ctx.restore();
   }
-  return {pose,blend,render,neutral};
+  return {pose,blend,render,neutral,drawPipPreview};
 });

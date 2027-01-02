@@ -9,8 +9,8 @@
   const hint = document.getElementById('ov-hint');
   const micBtn = document.getElementById('ov-mic');
   // Only bounded presentation states cross this bridge, never audio or text.
-  function characterSignal(state) {
-    if (typeof api.character_desktop === 'function') api.character_desktop({ command: 'signal', state }).catch(() => {});
+  function characterSignal(state,duration) {
+    if (typeof api.character_desktop === 'function') api.character_desktop({ command: 'signal', state,duration }).catch(() => {});
   }
   const desktopBtn = document.getElementById('ov-desktop');
   if (desktopBtn) desktopBtn.addEventListener('click', async () => {
@@ -29,10 +29,14 @@
   const speechCap = speechApi.detectSpeech(window);
   let outputEnabled = false;
   const READING_HINT = 'Reading aloud. Press Read aloud or Esc to stop.';
+  let profile = {};
   const speech = speechApi.createSpeechOutput({
-    engine: speechCap.available ? speechApi.webSpeechEngine(window) : null,
+    engine: speechCap.available ? speechApi.localEngine({
+      web:speechApi.webSpeechEngine(window,u=>window.CompanionCast?.voice(window,u,profile.pack)),
+      invoke:message=>api.character_desktop(message),profile:()=>profile,language:navigator.language
+    }) : null,
     enabled: () => outputEnabled,
-    onBoundary: () => characterSignal('boundary'),
+    onBoundary: duration => characterSignal('boundary',duration),
     onSettled: (st) => {
       characterSignal(st.phase === 'failed' ? 'error' : 'idle');
       readBtn.textContent = 'Read aloud';
@@ -40,6 +44,32 @@
       // A live ask or recording owns the hint; otherwise return to idle.
       if (!busy && !starting && !recording) hint.textContent = 'Enter to ask again. Esc to close.';
     },
+  });
+  const keep=document.getElementById('ov-keep');
+  const expand=document.getElementById('ov-expand');
+  const stop=document.getElementById('ov-stop');
+  let turn=0, active=null, thread=null;
+  function stopAsk(){
+    turn++;
+    if(!active)return;
+    const request_id=active;
+    active=null;busy=false;
+    api.ai_cancel({request_id}).catch(()=>{});
+    input.disabled=keep.disabled=false;
+    stop.hidden=true;
+    readBtn.hidden=true;
+    hint.textContent='Stopped. You can edit your question.';
+    characterSignal('idle');
+  }
+  stop.addEventListener('click',stopAsk);
+  keep.addEventListener('change',()=>{
+    thread=null;expand.hidden=true;
+    hint.textContent=keep.checked?'Next messages will be saved in a new local chat. Screen questions stay separate.':'New questions will be one-off. Previous chats stay in History.';
+  });
+  expand.addEventListener('click',async()=>{
+    if(!thread||busy)return;
+    const res=await api.character_desktop({command:'expand',thread});
+    if(!res.ok)hint.textContent='Open CompanionDesk and choose this chat from History.';
   });
   let busy = false;
   let recording = null; // the active recorder, if any
@@ -61,6 +91,7 @@
   })();
 
   function cancelRecording() {
+    silence();
     characterSignal('idle');
     if (starting) startCancelled = true;
     if (recording) { recording.cancel(); recording = null; }
@@ -73,6 +104,7 @@
   }
 
   function reset() {
+    stopAsk();thread=null;keep.checked=false;expand.hidden=true;
     cancelRecording();
     hidePicker();
     hidePreview();
@@ -96,10 +128,14 @@
   }
 
   // Run one question through `call` (typed, or with the screen) and show the result.
-  async function runAsk(call, thinking) {
+  async function runAsk(call, thinking, source='overlay') {
     const prompt = input.value.trim();
     if (!prompt || busy) return;
     hidePicker();
+    const sequence=++turn;
+    const id=Date.now()+'-'+sequence;
+    active=source+'_'+id;
+    stop.hidden=false;keep.disabled=true;
     busy = true;
     input.disabled = true;
     // Speech stops inline before asking.
@@ -113,8 +149,11 @@
     // reported in place and the input unlocks, like the chat ask path.
     let res;
     try {
-      res = await call(prompt);
+      res = await call(prompt,id);
+      if(sequence!==turn)return;
     } catch (err) {
+      if(sequence!==turn)return;
+      active=null;stop.hidden=true;keep.disabled=false;
       busy = false;
       input.disabled = false;
       showError('ask_failed');
@@ -122,17 +161,22 @@
     }
     busy = false;
     input.disabled = false;
+    active=null;stop.hidden=true;keep.disabled=false;
+    if(source==='overlay'&&res.saved&&res.conversation_id&&keep.checked){
+      thread=res.conversation_id;expand.hidden=false;
+    }
     // The final text replaces whatever streamed, in case a fallback answered.
     if (res.ok) {
       characterSignal('happy');
       answer.textContent = res.answer;
-      hint.textContent = 'Enter to ask again. Esc to close.';
+      hint.textContent = res.saved===false?'This reply could not be saved.':thread&&source==='overlay'?'Saved locally. Ask a follow-up here.':'Enter to ask again. Esc to close.';
       // The Read aloud control appears only after the setting and this
       // machine's speech capability have both said yes, this turn.
       try {
         const vs = await api.voice_status();
+        if(sequence!==turn)return;
         outputEnabled = !!(vs && vs.outputEnabled === true);
-      } catch (e) { outputEnabled = false; }
+      } catch (e) { if(sequence!==turn)return; outputEnabled = false; }
       readBtn.hidden = !(outputEnabled && speechCap.available);
       readBtn.textContent = 'Read aloud';
     }
@@ -142,7 +186,7 @@
     return res;
   }
 
-  const submit = () => runAsk((prompt) => api.overlay_ask({ prompt }), () => `${companionName} is thinking`);
+  const submit = () => runAsk((prompt,request_id) => api.overlay_ask({ prompt,request_id,keep:keep.checked,conversation_id:thread }), () => `${companionName} is thinking`);
 
   // ---- screen: the user picks ONE window; the overlay shows what is sent -----------
   const picker = document.getElementById('ov-picker');
@@ -166,7 +210,8 @@
       return;
     }
     showPreview(win, `Sending only this window to the local model: ${win.name}. Nothing is saved.`);
-    runAsk((prompt) => api.screen_ask({ prompt, windowId: win.id }), 'Looking at that window').then((res) => {
+    runAsk((prompt,request_id) => api.screen_ask({ prompt, request_id, windowId: win.id }), 'Looking at that window','screen').then((res) => {
+      if(!res)return;
       // Only a succeeded ask may claim the window was sent: a failure
       // reports its error in place and the preview updates honestly.
       if (res && res.ok) preview.querySelector('span').textContent = `Sent to the local model: ${win.name}. Not saved.`;
@@ -326,11 +371,68 @@
     else hint.textContent = window.friendlyError(r.reason);
   });
 
+  // Social output is a separate, explicit opt-in. It never starts a recorder.
+  let cue=null;
+  function silence(){
+    if(!cue)return;
+    cue=null;
+    window.speechSynthesis.cancel();
+    characterSignal('idle');
+  }
+  function present(next){
+    if(!next?.ok)return;
+    if(next.pack!==profile.pack||!next.output||next.focus||next.owner==='none'){
+      silence();
+      if(speech.isSpeaking())speech.stop();
+    }
+    if(!next.spoken||(!next.social&&!next.briefPending)||(profile.details&&!next.details)||!next.wanted)silence();
+    profile=next;
+    outputEnabled=next.output;
+    if(!outputEnabled)readBtn.hidden=true;
+    const legacy=document.getElementById('cd-character');
+    if(legacy)legacy.hidden=next.pack==='rin'||next.pack==='kai';
+    if(next.greeting&&!busy&&!recording)hint.textContent=next.greeting;
+    if(!next.speak||!next.output||!next.spoken||(!next.social&&!next.briefPending)||next.focus||busy||
+       recording||starting||processing||speech.isSpeaking()||!speechCap.available)return;
+    const u=new window.SpeechSynthesisUtterance(next.speak);
+    window.CompanionCast.voice(window,u,next.pack);
+    if(!u.voice?.localService)return;
+    cue=u;
+    u.onstart=()=>{if(cue===u)characterSignal('speaking');};
+    u.onboundary=e=>{if(cue===u)characterSignal('boundary',speechApi.wordDuration(e,u.text,u.rate));};
+    u.onend=u.onerror=()=>{if(cue===u){cue=null;characterSignal('idle');}};
+    window.speechSynthesis.speak(u);
+  }
+  if(api.character_desktop&&window.CompanionCast){
+    api.on('character:presence',present);
+    api.character_desktop({command:'status'}).then(present).catch(()=>{});
+    window.addEventListener('pagehide',silence);
+    navigator.mediaDevices?.addEventListener?.('devicechange',()=>{silence();cancelRecording();if(speech.isSpeaking())speech.stop();});
+  }
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden){stopAsk();cancelRecording();}
+  });
   api.on('overlay:reset', reset);
-  api.on('overlay:token', (piece) => { if (busy) answer.textContent += piece; });
+  api.on('overlay:token', (event) => { if (busy && active && event?.id===active) answer.textContent += event.piece; });
 
-  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { cancelRecording(); api.overlay_hide(); } });
-  document.getElementById('ov-close').addEventListener('click', () => { cancelRecording(); api.overlay_hide(); });
+  function sendTyped() {
+    if (busy || starting || recording || processing) return;
+    if (!input.value.trim()) { input.focus(); return; }
+    submit();
+  }
+  document.getElementById('ov-send').addEventListener('click', sendTyped);
+  for (const button of document.querySelectorAll('.ov-starters button')) {
+    button.addEventListener('click', () => {
+      if (busy || starting || recording || processing || input.value) return;
+      input.value = button.dataset.draft;
+      input.focus();
+      input.setSelectionRange(input.value.length, input.value.length);
+    });
+  }
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); sendTyped(); }
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { stopAsk(); cancelRecording(); api.overlay_hide(); } });
+  document.getElementById('ov-close').addEventListener('click', () => { stopAsk(); cancelRecording(); api.overlay_hide(); });
   reset();
 })();

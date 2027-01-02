@@ -20,7 +20,7 @@ const UPDATE_MODES = Object.freeze(['disabled', 'auto', 'manual-download']);
 const MAC_SIGNING_VALUES = Object.freeze(['unsigned', 'developer-id']);
 
 function macSigningFromBuildConfig(identity) {
-  return identity === null || identity === undefined ? 'unsigned' : 'developer-id';
+  return typeof identity==='string'&&identity.trim()&&identity.trim()!=='-' ? 'developer-id' : 'unsigned';
 }
 
 // The updater is wired for the three desktop Electron platforms only.

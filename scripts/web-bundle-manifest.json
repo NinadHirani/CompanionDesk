@@ -1,5 +1,6 @@
 {
   "excluded": [
+    { "file": "cast-policy.js", "reason": "Desktop check-in scheduler and local persona preferences for the Electron host." },
     {
       "file": "agent-delivery.js",
       "reason": "Agent runtime / tool layer (desktop wiring over persistence, IPC and fs): desktop-only."

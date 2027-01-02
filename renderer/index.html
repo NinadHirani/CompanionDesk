@@ -2,26 +2,46 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'none'" />
   <title>CompanionDesk</title>
+  <script src="theme.js"></script>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
+  <div id="scenery" aria-hidden="true">
+    <canvas id="landscape"></canvas>
+    <canvas id="weather"></canvas>
+  </div>
   <header class="topbar">
     <div class="brand"><img src="../build/icon.png" alt="" width="38" height="38" /><h1 id="app-title">CompanionDesk</h1></div>
     <p id="staging-profile" class="hint" hidden>Staging — isolated test profile</p>
+    <div class="rail-actions">
+      <button id="fresh" type="button"><i data-glyph="SquarePen"></i>New chat<kbd>⌘ N</kbd></button>
+      <button id="search" type="button"><i data-glyph="Search"></i>Search<kbd>⌘ K</kbd></button>
+    </div>
     <nav class="tabs" id="tabs" aria-label="Sections">
-      <button data-view="today" class="active"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M8 2v4M16 2v4M3 10h18"/></svg>Today</button>
-      <button data-view="ask"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z"/></svg>Ask</button>
-      <button data-view="grades"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16M7 16V9M12 16V5M17 16v-4"/></svg>Grades</button>
-      <button data-view="about"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0"/></svg>About me</button>
-      <button data-view="workspace"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>Workspace</button>
-      <button data-view="operator"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/><circle cx="12" cy="12" r="3"/></svg>Operator</button>
+      <button data-view="ask"><i data-glyph="MessageCircle"></i>Ask</button>
+      <button data-view="today" class="active"><i data-glyph="CalendarDays"></i>Today</button>
+      <button data-view="grades"><i data-glyph="ChartNoAxesColumn"></i>Grades</button>
+      <button data-view="workspace"><i data-glyph="PanelsTopLeft"></i>Workspace</button>
+      <button data-view="operator"><i data-glyph="Workflow"></i>Operator</button>
+      <button data-view="about"><i data-glyph="Settings2"></i>About me</button>
     </nav>
+    <section class="recents" hidden><h2>Recent chats</h2><div id="recent-list"></div></section>
     <span class="spacer"></span>
+    <div class="theme-switch" role="group" aria-label="Appearance">
+      <button data-theme-mode="light" aria-label="Light" title="Light"><i data-glyph="Sun"></i></button>
+      <button data-theme-mode="system" aria-label="Match system" title="Match system"><i data-glyph="Monitor"></i></button>
+      <button data-theme-mode="dark" aria-label="Dark" title="Dark"><i data-glyph="Moon"></i></button>
+    </div>
     <button id="ai-status" class="status" type="button" aria-live="polite">Checking local model</button>
     <button id="import-btn" class="primary" hidden>Import syllabus</button>
   </header>
+  <dialog id="finder" aria-label="Search chats and actions">
+    <div class="query"><i data-glyph="Search"></i><input type="search" id="query" autofocus autocomplete="off" aria-label="Search chats and actions" placeholder="Search chats and actions…"><button id="dismiss">Esc</button></div>
+    <div id="results"></div>
+    <div class="key-guide"><span>↑ ↓ &nbsp; Navigate</span><span>↵ &nbsp; Open</span></div>
+  </dialog>
 
   <div id="update-bar" class="update-bar" hidden role="status">
     <span id="update-text"></span>
@@ -36,14 +56,11 @@
   <!-- Today -->
   <main id="view-today" class="layout view">
     <div class="col-main">
+      <header class="vista"><h2 class="page-title">Today</h2><span id="today-date"></span></header>
+      <div id="week" role="group" aria-label="Choose a deadline date"></div>
       <section id="brief-card" class="card" aria-labelledby="brief-h">
         <h2 id="brief-h">Next up</h2>
         <div id="brief-body"></div>
-      </section>
-
-      <section id="oll-setup" class="card" hidden aria-labelledby="oll-h">
-        <h2 id="oll-h">Local AI setup</h2>
-        <div id="oll-body"></div>
       </section>
 
       <section id="due-section" class="card" aria-labelledby="due-h">
@@ -72,16 +89,21 @@
         </div>
         <ul id="due-list" class="rows"></ul>
       </section>
+      <section id="oll-setup" class="card" hidden aria-labelledby="oll-h">
+        <h2 id="oll-h">Local AI setup</h2>
+        <div id="oll-body"></div>
+      </section>
+
     </div>
 
     <aside class="col-side">
       <section class="card" aria-labelledby="add-h">
         <h2 id="add-h">Add a deadline</h2>
         <p class="hint">Add any upcoming task, milestone, appointment, or deadline.</p>
-        <div class="field"><label for="dl-title">What</label><input id="dl-title" type="text" maxlength="120" /></div>
+        <div class="field"><label for="dl-title">What</label><input id="dl-title" placeholder="e.g. Submit project report" type="text" maxlength="120" /></div>
         <div class="field"><label for="dl-date">Due</label><input id="dl-date" type="date" /></div>
         <label class="check"><input id="dl-exam" type="checkbox" /> <span id="dl-exam-label">Key milestone or exam</span></label>
-        <button id="dl-add" class="primary">Add</button>
+        <button id="dl-add" class="primary">Add deadline</button>
         <p id="dl-msg" class="hint" role="status"></p>
       </section>
       <section class="card" aria-labelledby="cal-h">
@@ -106,31 +128,19 @@
 
   <!-- Ask -->
   <main id="view-ask" class="narrow view" hidden>
-    <section class="card ask-composer">
-      <div class="presence-hero">
-        <div class="presence-copy">
-          <h2 id="ask-heading">Ask</h2>
-          <p id="ask-greet" class="hint"></p>
-          <p id="ask-sub" class="ask-sub" hidden></p>
-          <input id="ask-rename-input" class="ask-sub" hidden maxlength="80" autocomplete="off" aria-label="Rename conversation">
-          <button id="presence-open" class="presence-open" type="button">Quick overlay <span aria-hidden="true">↗</span></button>
-          <p id="presence-open-status" class="hint" role="status" hidden></p>
-        </div>
-        <div class="presence-visual" id="presence-visual" aria-hidden="true">
-          <div class="presence-fallback"><img src="../build/icon.png" alt="" width="100" height="100" /></div>
-          <div id="presence-stage"></div>
-        </div>
-      </div>
-      <div class="field composer-field"><label for="ask-input">Your question</label>
-        <textarea id="ask-input" rows="3" maxlength="20000" placeholder="Ask anything — plan your week, draft an email, debug code, brainstorm ideas..."></textarea>
-      </div>
-      <div class="composer-actions">
-        <p class="hint">Uses your local AI, schedule and notes you choose to share.</p>
-        <button id="ask-btn" class="primary">Ask</button>
-      </div>
-    </section>
-    <div id="ask-proposals"></div>
-    <div class="field" id="ask-conv-bar">
+    <div class="chat-bar">
+      <button id="rail-toggle" aria-label="Toggle sidebar" title="Toggle sidebar" aria-expanded="true"><i data-glyph="PanelLeft"></i></button>
+      <button id="history" aria-expanded="false" aria-controls="ask-conv-bar">
+        <span id="ask-sub" class="ask-sub" hidden></span><span class="empty-title">New chat</span><i data-glyph="ChevronDown"></i>
+      </button>
+      <input id="ask-rename-input" class="ask-sub" hidden maxlength="80" autocomplete="off" aria-label="Rename conversation">
+      <div class="spacer"></div>
+      <button id="scene-toggle" type="button" aria-label="Pause background" title="Pause background" hidden></button>
+      <button id="presence-open" type="button"><i data-glyph="PictureInPicture2"></i>Quick overlay</button>
+        <p id="presence-open-status" class="hint" role="status" hidden></p>
+      <button id="mobile-new" aria-label="New chat"><i data-glyph="SquarePen"></i></button>
+    </div>
+    <div class="field" id="ask-conv-bar" hidden>
       <label for="ask-conv">Conversation</label>
       <select id="ask-conv"><option value="">New chat</option></select>
       <button id="ask-newchat" type="button">New chat</button>
@@ -139,6 +149,31 @@
       <p class="hint">History stays on this device. The cloud fallback never sees past messages.</p>
     </div>
     <div id="ask-log" role="log"></div>
+    <div id="ask-proposals"></div>
+    <div class="welcome">
+      <div class="presence-visual" id="presence-visual" aria-hidden="true">
+        <div class="presence-fallback"><canvas width="420" height="350"></canvas></div>
+        <div id="presence-stage"></div>
+      </div>
+      <h2 id="ask-heading">What’s on your mind?</h2>
+      <p id="ask-greet" class="sr-only"></p>
+    </div>
+    <section class="ask-composer" aria-label="Message composer">
+      <label class="sr-only" for="ask-input">Your question</label>
+      <textarea id="ask-input" rows="3" maxlength="20000" placeholder="Ask anything…" spellcheck="true"></textarea>
+      <div class="composer-actions">
+        <button id="toolbox" aria-label="Open shortcuts" title="Search chats and actions"><i data-glyph="Plus"></i></button>
+        <button id="plan-toggle" aria-expanded="false" aria-controls="planner-panel" hidden><i data-glyph="ListChecks"></i>Planner</button>
+        <div class="spacer"></div>
+        <button id="local-info" title="Review privacy and local setup"><i data-glyph="ShieldCheck"></i>Privacy</button>
+        <button id="ask-btn" class="primary" aria-label="Send message" title="Send message (Enter)"><i data-glyph="ArrowUp"></i></button>
+      </div>
+    </section>
+    <div class="suggestions" aria-label="Prompt starters">
+      <button data-prompt="Help me plan today around my schedule and deadlines. "><i data-glyph="CalendarDays"></i>Plan my day</button>
+      <button data-prompt="Help me write a concise email about "><i data-glyph="Mail"></i>Draft an email</button>
+      <button data-prompt="Brainstorm three different approaches to "><i data-glyph="Lightbulb"></i>Brainstorm</button>
+    </div>
     <p id="ask-live" class="sr-only" role="status" aria-live="polite"></p>
   </main>
 
@@ -149,6 +184,8 @@
 
   <!-- About me -->
   <main id="view-about" class="narrow view" hidden>
+    <header class="vista"><h2 class="page-title">About me</h2><span>Personalize your companion and privacy settings.</span></header>
+    <nav id="settings-nav" aria-label="Jump to a setting"></nav>
     <section class="card">
       <h2>Setup check</h2>
       <p id="health-summary"></p>
@@ -195,8 +232,8 @@
 
     <section class="card" aria-labelledby="appearance-h">
       <h2 id="appearance-h">Appearance</h2>
-      <label class="check"><input id="presence-toggle" type="checkbox" checked /> Interactive 3D companion mark</label>
-      <p class="hint">Uses local graphics only on the visible chat. Turn off to save graphics resources; reduced-motion mode always uses the static mark.</p>
+      <label class="check"><input id="presence-toggle" type="checkbox" checked /> Interactive 3D Pip</label>
+      <p class="hint">Uses local graphics only on the visible chat. Turn off to save graphics resources; reduced-motion mode always uses the still character.</p>
     </section>
 
     <section class="card">
@@ -321,7 +358,7 @@
        the connector settings section. Read-only rows; connector actions
        happen only on explicit clicks. -->
   <main id="view-workspace" class="narrow view" hidden aria-labelledby="ws-h">
-    <h2 id="ws-h">Workspace</h2>
+    <header class="vista"><h2 id="ws-h">Workspace</h2><span>Browse local records and manage connections.</span></header>
     <div class="controls">
       <select id="ws-view" aria-label="Workspace view"></select>
       <button id="ws-refresh" class="primary">Refresh</button>
@@ -332,7 +369,7 @@
   </main>
 
   <main id="view-operator" class="narrow view" hidden aria-labelledby="op-h">
-    <div class="card-head">
+    <div class="card-head vista">
       <h2 id="op-h">Operator</h2>
       <button id="op-refresh" class="primary" type="button">Refresh</button>
     </div>
@@ -364,6 +401,9 @@
   <script src="app.js"></script>
   <script src="ask.js"></script>
   <script src="about.js"></script>
+  <script src="cast-rig.js"></script>
+  <script src="cast.js"></script>
+  <script src="gallery.js"></script>
   <script src="onboarding.js"></script>
   <script src="update.js"></script>
   <script src="../src/agent-notifications-view.js"></script>
@@ -376,6 +416,7 @@
   <script src="approval-center.js"></script>
   <script src="first-run-gate.js"></script>
   <script src="premium-presence.js"></script>
+  <script src="vendor/studio.js"></script>
   <script src="boot.js"></script>
 </body>
 </html>
