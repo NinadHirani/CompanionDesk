@@ -92,7 +92,8 @@
     if(!desktop){
       if(fields.pack){
         state.pack=fields.pack;
-        try{localStorage.setItem(localKey,state.pack);}catch{}
+        try{localStorage.setItem(localKey,state.pack);
+          if(window.Phone)window.dispatchEvent(new Event("phone-pack"));}catch{}
       }
       render();return;
     }
@@ -158,9 +159,13 @@
     api.on('character:presence',accept);
     send('status');
   }else{
-    try{const key=localStorage.getItem(localKey);if(Object.hasOwn(choices,key))state.pack=key;}catch{}
+    try{const key=localStorage.getItem(localKey);if(Object.hasOwn(choices,key))state.pack=key;else if(window.Phone){state.pack='rin';localStorage.setItem(localKey,'rin');}}catch{}
     render();
   }
+  if (window.Phone) window.addEventListener('phone-turn', ({detail}) => {
+    state.signal=detail.state;
+    paint();
+  });
   window.CompanionGallery={finish:()=>skip.checked?Promise.resolve():send('select',{pack:chosen,setup:true})};
   button.addEventListener('pointerenter',()=>{wave=performance.now()/1000+1.2;paint();});
   button.addEventListener('pointermove',e=>{gaze=(e.clientX-button.getBoundingClientRect().left)/button.clientWidth*2-1;gazeY=(e.clientY-button.getBoundingClientRect().top)/button.clientHeight*2-1;});

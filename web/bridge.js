@@ -368,6 +368,7 @@
       promptParts.push('Question: ' + prompt);
       const answer = await ai.completeRouted({
         system: composeVoice(settings),
+        requestId,
         prompt: promptParts.join('\n\n'),
         model: chat.model,
         history: history && history.length ? history : undefined,
@@ -436,6 +437,7 @@
   }
 
   async function ai_models() {
+    if (window.Phone) return {ok:false,error:'desktop_only'};
     const { profile, res } = await webModelSelection();
     return { ok: true, ...res, defaults: { chat: CompanionModelSelection.chatFallbackForProfile(profile), vision: CompanionModelSelection.DEFAULT_VISION_MODEL } };
   }
@@ -445,6 +447,7 @@
   // material and no cloud health probe exists here: Gemini is contacted only
   // when the user acts, never by a status read.
   async function provider_status() {
+    if (window.Phone) return {ok:false,error:'desktop_only'};
     const { settings, res } = await webModelSelection();
     return {
       ok: true,
@@ -679,6 +682,14 @@
   async function health_check() {
     await readyPromise;
     const status = await ai.status();
+    if (status.phone) {
+      const items = [
+        {id:'phone', label:'On-device chat', status:status.modelLoaded ? 'ok' : 'needed',
+          detail:status.modelLoaded ? 'Ready offline.' : 'Open Phone AI to install the model.'},
+        {id:'storage',label:'Local storage',status:'ok',detail:'Your tasks and conversations stay on this phone.'}
+      ];
+      return {ok:true,ready:status.modelLoaded,items};
+    }
     const items = [];
     items.push(status.ollama
       ? { id: 'ollama', label: 'Ollama', status: 'ok', detail: 'Running.', fix: null }
@@ -712,7 +723,7 @@
     // No cloud key on the web build: there is no secure platform vault
     // behind localStorage, so the key path stays desktop-only rather than
     // falling back to insecure storage. The cloud fallback is therefore off.
-    ai = CompanionAi.createAi({});
+    ai = window.Phone?.ai || CompanionAi.createAi({});
     readyResolve();
   }
 
@@ -737,7 +748,14 @@
     calendar_import, calendar_upcoming, calendar_remove,
     health_check, runtime_status, diagnostics_read, diagnostics_clear, diagnostics_report,
     onboarding_get: desktopOnly, onboarding_answer: desktopOnly, onboarding_complete: desktopOnly,
-    memory_list: desktopOnly, memory_add: desktopOnly, memory_forget: desktopOnly,
+    memory_list: window.Phone ? () => ({
+      ok:true, sections:['Facts','Preferences','Goals','Constraints'], items:webLtm.list(), proposals:[],
+    }) : desktopOnly,
+    memory_add: window.Phone ? data => webLtm.add({text:data?.text,section:data?.section}) : desktopOnly,
+    memory_forget: window.Phone ? data => {
+      const item = webLtm.list().find(row => row.section===data?.section && row.text===data?.text);
+      return item ? webLtm.remove(item.id) : {ok:false,error:'not_found'};
+    } : desktopOnly,
     memory_suggest: desktopOnly, memory_decide: desktopOnly,
     ollama_detect,
     ollama_setupPlan: desktopOnly, ollama_openInstall: desktopOnly,
@@ -752,7 +770,7 @@
     screen_status: desktopOnly, screen_windows: desktopOnly, screen_ask: desktopOnly,
     // Main may push overlay events to the desktop window; the web build has no
     // push channel, so listening is a no-op that returns its own unlistener.
-    on: () => () => {},
+    on: window.Phone?.ai.on || (() => () => {}),
   };
   // Boot gate: a cached page can reload faster than init() opens the saved
   // database (the reload first reads the stored bytes out of IndexedDB), and

@@ -1,0 +1,12 @@
+cmake_minimum_required(VERSION 3.22)
+project(phone LANGUAGES C CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+foreach(flag BUILD_SHARED_LIBS LLAMA_BUILD_COMMON LLAMA_BUILD_EXAMPLES LLAMA_BUILD_SERVER LLAMA_BUILD_TESTS
+        GGML_OPENMP GGML_NATIVE GGML_LLAMAFILE GGML_AVX GGML_AVX2 GGML_FMA GGML_F16C GGML_BACKEND_DL)
+    set(${flag} OFF CACHE BOOL "" FORCE)
+endforeach()
+add_subdirectory("${LLAMA_SOURCE}" engine EXCLUDE_FROM_ALL)
+add_library(phone SHARED phone.cpp)
+target_link_libraries(phone PRIVATE llama android log)
+target_link_options(phone PRIVATE "-Wl,-z,max-page-size=16384")

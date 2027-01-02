@@ -45,3 +45,6 @@ web/gallery.js
 /helpers/macos/window-geometry
 web/cast-rig.js
 /helpers/macos/character-speech
+
+web/phone.js
+web/phone-ui.js
