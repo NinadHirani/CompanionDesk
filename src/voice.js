@@ -36,7 +36,7 @@ function cancelActiveRun() {
 }
 
 // payload: { pcm: bytes }. deps lets tests substitute the finder and transcriber.
-async function transcribe(payload, { modelsDir, preferredModel, find = whisper.findWhisper, run = whisper.transcribe, language = 'en' } = {}) {
+async function transcribe(payload, { modelsDir, preferredModel, find = whisper.findWhisper, run = whisper.transcribe, language = 'en', platform = process.platform } = {}) {
   const buf = payload ? toBuffer(payload.pcm) : null;
   if (!buf || buf.length % 2 !== 0) return { ok: false, error: 'bad_request' };
   if (buf.length > MAX_BYTES) return { ok: false, error: 'too_long' };
@@ -68,9 +68,23 @@ async function transcribe(payload, { modelsDir, preferredModel, find = whisper.f
   if (active) return { ok: false, error: 'already_active' };
   active = { cancel: () => { cancelled = true; } };
   try {
-    const text = await run({ pcm: Buffer.from(trimmed.buffer, trimmed.byteOffset, trimmed.byteLength), bin: w.bin, model: w.model, language: lang, onSpawn: (child) => {
-      active.cancel = () => { cancelled = true; child.kill(); };
-    } });
+    const options = {
+      pcm: Buffer.from(trimmed.buffer, trimmed.byteOffset, trimmed.byteLength),
+      bin: w.bin, model: w.model, language: lang,
+      onSpawn(child) {
+        active.cancel = () => { cancelled = true; child.kill(); };
+        if (cancelled) child.kill();
+      },
+    };
+    let text;
+    try {
+      text = await run(options);
+    } catch (error) {
+      // A cold Metal start can exceed the child process deadline on macOS.
+      // Fall back once on CPU only for a timed-out binary. Cancellation is final.
+      if (cancelled || platform !== 'darwin' || !error?.killed || error.signal !== 'SIGTERM' || error.code != null) throw error;
+      text = await run({ ...options, cpuOnly: true });
+    }
     if (cancelled) return { ok: false, error: 'cancelled' };
     return text ? { ok: true, text } : { ok: false, error: 'no_speech' };
   } catch {
