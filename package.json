@@ -52,6 +52,7 @@
       "renderer/**/*",
       "prompts/**/*",
       "build/icon.png",
+      "helpers/macos/character-speech",
       "helpers/macos/window-geometry",
       "helpers/macos/companion-helper",
       "PRIVACY_POLICY.md",
@@ -60,6 +61,7 @@
       "package.json"
     ],
     "asarUnpack": [
+      "helpers/macos/character-speech",
       "helpers/macos/window-geometry",
       "helpers/macos/companion-helper"
     ],
