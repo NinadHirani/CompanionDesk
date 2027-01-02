@@ -181,3 +181,38 @@ test('voice service: a cancel before the binary spawns still maps to cancelled',
   assert.deepEqual(await pending, { ok: false, error: 'cancelled' });
   assert.deepEqual(voice.cancelActiveRun(), { ok: false, reason: 'nothing_active' }, 'the slot is freed after completion');
 });
+
+test('Mac voice retries a process timeout once on CPU, using the same samples', async () => {
+  const calls = [];
+  const find = () => ({ available: true, bin: 'whisper-cli', model: 'tiny.en.bin' });
+  const run = opts => whisper.transcribe({ ...opts, runner: async (_, args) => {
+    const wav = args[args.indexOf('-f') + 1];
+    calls.push({ args, wav, bytes: fs.readFileSync(wav) });
+    if (calls.length === 1) throw Object.assign(new Error(), { killed: true, signal: 'SIGTERM', code: null });
+    return { stdout: 'hello' };
+  } });
+  const result = await voice.transcribe({ pcm: bytes(tone(800)) }, { find, run, platform: 'darwin' });
+  assert.deepEqual(result, { ok: true, text: 'hello' });
+  assert.deepEqual(calls.map(c => c.args.includes('-ng')), [false, true]);
+  assert.deepEqual(calls[0].bytes, calls[1].bytes);
+  assert.ok(calls.every(c => !fs.existsSync(c.wav)));
+});
+
+test('Mac voice never retries cancellation or ordinary failures and bounds CPU retries', async () => {
+  const find = () => ({ available: true, bin: 'whisper-cli', model: 'tiny.en.bin' });
+  for (const mode of ['cancel', 'error', 'timeout', 'linux', 'cancel-fallback']) {
+    let calls = 0;
+    const run = async opts => {
+      calls++;
+      opts.onSpawn({ kill() {} });
+      if (mode === 'cancel' || (mode === 'cancel-fallback' && opts.cpuOnly)) voice.cancelActiveRun();
+      if (mode === 'error') throw new Error('invalid model');
+      throw Object.assign(new Error(), { killed: true, signal: 'SIGTERM', code: null });
+    };
+    const result = await voice.transcribe({ pcm: bytes(tone(800)) },
+      { find, run, platform: mode === 'linux' ? 'linux' : 'darwin' });
+    assert.equal(result.error, mode.startsWith('cancel') ? 'cancelled' : 'transcribe_failed');
+    assert.equal(calls, mode === 'timeout' || mode === 'cancel-fallback' ? 2 : 1);
+    assert.equal(voice.cancelActiveRun().ok, false);
+  }
+});

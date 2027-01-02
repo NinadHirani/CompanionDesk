@@ -15,7 +15,15 @@ async function verify(file,model){
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cd-voice-loop-'));
   try{
     const pcm=fs.readFileSync(file);
-    const result=await voice.transcribe({pcm});
+    const started=Date.now();
+    const result=await voice.transcribe({pcm},{run:async options=>{
+      console.log('Local Whisper backend',options.cpuOnly?'CPU fallback':'default');
+      try{return await require('../src/whisper').transcribe(options);}
+      catch(error){
+        console.error('Whisper process exited',error.code,error.signal,error.killed,Date.now()-started,'ms');
+        throw error;
+      }
+    }});
     assert.equal(result.ok,true,result.error);
     assert.match(result.text,/capital|france/i);
     console.log('Whisper transcribed the synthetic test question',result.text);

@@ -88,12 +88,12 @@ function run(bin, args, { timeoutMs, onSpawn }) {
 }
 
 // pcm: Buffer of 16 kHz mono Int16 samples. -> transcript text
-async function transcribe({ pcm, bin, model, language = 'en', timeoutMs = 30000, tmpDir = os.tmpdir(), runner = run, onSpawn }) {
+async function transcribe({ pcm, bin, model, language = 'en', timeoutMs = 30000, tmpDir = os.tmpdir(), runner = run, onSpawn, cpuOnly = false }) {
   const dir = await fs.promises.mkdtemp(path.join(tmpDir, 'companiondesk-voice-'));
   try {
     const wavFile = path.join(dir, 'speech.wav');
     await fs.promises.writeFile(wavFile, pcm16ToWav(pcm, 16000));
-    const { stdout } = await runner(bin, ['-m', model, '-f', wavFile, '-l', language, '-nt', '-np'], { timeoutMs, onSpawn });
+    const { stdout } = await runner(bin, ['-m', model, '-f', wavFile, '-l', language, '-nt', '-np', ...(cpuOnly ? ['-ng'] : [])], { timeoutMs, onSpawn });
     return cleanTranscript(stdout);
   } finally {
     await fs.promises.rm(dir, { recursive: true, force: true });
