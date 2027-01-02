@@ -2,6 +2,14 @@
 
 Run `npm ci` and `npm start` for desktop. Use `npm run build:web` before serving the web folder or updating the Capacitor app. Both builds compile the shared interface from ui/studio.js, copy the two Latin variable font subsets, and include upstream licenses. The script uses pinned local dependencies. No CDN or additional IPC channel is required.
 
+## Character controls
+
+Use About me → Character to change the active character. Rin and Kai use the
+local Canvas rig. Pip retains the optional 3D rendering path. Quick chat starts
+as a one-off exchange. Select Keep this chat locally to save a thread and use
+Open in dashboard to resume it. Stop answer retires an active request. Screen
+questions remain separate. See [character delivery](CHARACTER_DELIVERY.md).
+
 ## Using the redesigned interface
 
 - Cmd/Ctrl K searches loaded chat titles and navigation actions. Arrow keys select a result and Enter opens it. Escape closes the dialog. Cmd/Ctrl N opens a new thread.
