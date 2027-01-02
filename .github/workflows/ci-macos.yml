@@ -77,3 +77,52 @@ jobs:
         run: |
           test -d dist
           ls dist
+
+      # A private review build in Actions, separate from GitHub Releases.
+      - name: Build Apple Silicon review DMG
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'feature/studio-redesign'
+        run: npx --no-install electron-builder --mac dmg --arm64 --publish never --config.mac.identity=-
+      - name: Save review image for the owner
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'feature/studio-redesign'
+        uses: actions/upload-artifact@v4
+        with:
+          name: CompanionDesk-Apple-Silicon-preview
+          path: dist/*arm64.dmg
+          if-no-files-found: error
+          retention-days: 7
+
+  voice-integration:
+    name: Local speech and inference
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'feature/studio-redesign'
+    runs-on: macos-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Exercise on-device transcription, streaming and shared history
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          OLLAMA_HOST: 127.0.0.1:11434
+          OLLAMA_NO_CLOUD: '1'
+        run: |
+          set -euo pipefail
+          brew install ollama whisper-cpp
+          export WHISPER_BIN="$(command -v whisper-cli)"
+          export WHISPER_MODEL="$RUNNER_TEMP/ggml-tiny.en.bin"
+          curl --fail --location --retry 3 https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.en.bin -o "$WHISPER_MODEL"
+          echo "921e4cf8686fdd993dcd081a5da5b6c365bfde1162e72b08d75ac75289920b1f  $WHISPER_MODEL" | shasum -a 256 -c -
+          ollama serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          curl --fail --silent --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:11434/api/version
+          ollama pull qwen2.5:0.5b
+          say -o "$RUNNER_TEMP/question.aiff" 'What is the capital of France? Please answer in one word.'
+          afconvert -f WAVE -d LEI16@16000 -c 1 "$RUNNER_TEMP/question.aiff" "$RUNNER_TEMP/question.wav"
+          python3 -c 'import sys,wave; w=wave.open(sys.argv[1]);sys.stdout.buffer.write(w.readframes(w.getnframes()))' "$RUNNER_TEMP/question.wav" > "$RUNNER_TEMP/question.raw"
+          node scripts/check-local-loop.cjs "$RUNNER_TEMP/question.raw"
