@@ -31,7 +31,7 @@
   "devDependencies": {
     "@capacitor/android": "^6.2.2",
     "@capacitor/cli": "^6.2.2",
-    "@capacitor/core": "^6.2.2",
+    "@capacitor/core": "^9.2.1",
     "@fontsource-variable/inter": "6.0.3",
     "@fontsource-variable/newsreader": "6.0.3",
     "@react-three/fiber": "9.8.2",
